@@ -170,7 +170,7 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       reference,
       titleOfWork: titleOfWork || '',
       task: task || '',
-      site: site || '',
+      site: site === undefined ? undefined : (site || ''),
       item: item || '',
       paymentMethod: paymentMethod || '',
       paymentType: paymentType || '',

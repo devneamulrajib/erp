@@ -273,7 +273,6 @@ function ViewModal({ loading, error, bill, onClose }) {
             <DetailRow label="Date" value={bill.date} />
             <DetailRow label="Customer" value={bill.customer?.name} />
             <DetailRow label="Project" value={bill.project?.name} />
-            <DetailRow label="Site" value={bill.site?.name} />
             <DetailRow label="Ledger" value={bill.ledger?.name} />
             <DetailRow label="Ref W/O No." value={bill.refWoNo} />
             <DetailRow label="Start Date" value={bill.startDate} />

@@ -77,7 +77,7 @@ const ICON_RULES = [
   [/bill|invoice|quote|order|agreement/i, FileText],
   [/asset/i, Boxes],
   [/budget|office|salary|pay/i, Wallet],
-  [/project|site|flat|land|share/i, Building2],
+  [/project|flat|land|share/i, Building2],
   [/purchase|product|item|stock|sale|adjust|inventory/i, ShoppingBag],
   [/task|work/i, ListChecks],
   [/requisition|request/i, ClipboardList],

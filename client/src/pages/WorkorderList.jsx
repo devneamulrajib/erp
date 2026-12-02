@@ -103,7 +103,7 @@ export default function WorkorderList() {
               ]}
             />
             <h1 className={`text-3xl font-semibold ${C.ink} mt-1 tracking-tight`}>Work Orders</h1>
-            <p className={`text-sm ${C.inkMuted} mt-1`}>Track work orders across your projects and sites</p>
+            <p className={`text-sm ${C.inkMuted} mt-1`}>Track work orders across your projects</p>
           </div>
           <button
             onClick={() => navigate('/billing/workorder')}

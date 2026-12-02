@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import { getServiceItems } from '../api/serviceItem';
 import { getContacts } from '../api/contactAccounts';
@@ -51,18 +51,17 @@ function today() {
 export default function ServiceRequisitionPage() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const isEdit = !!id;
 
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [serviceItems, setServiceItems] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
 
   const [date, setDate] = useState(today());
   const [code, setCode] = useState('');
-  const [project, setProject] = useState('');
+  const [project, setProject] = useState(() => (id ? '' : (searchParams.get('project') || '')));
   const [titleOfWork, setTitleOfWork] = useState('');
-  const [site, setSite] = useState('');
   const [task, setTask] = useState('');
   const [requiredByDate, setRequiredByDate] = useState('');
   const [priority, setPriority] = useState('normal');
@@ -84,7 +83,6 @@ export default function ServiceRequisitionPage() {
 
   useEffect(() => {
     api.get('/projects').then((res) => setProjects(asList(res))).catch(() => {});
-    api.get('/sites').then((res) => setSites(asList(res))).catch(() => {});
     getServiceItems().then(setServiceItems).catch(() => {});
     // Contractors are Supplier contacts in Chart of Accounts (supplierId belongs to
     // ChartOfAccount), same as Contractor Bill. Loading every ledger was too much.
@@ -104,7 +102,6 @@ export default function ServiceRequisitionPage() {
         setCode(r.code || '');
         setProject(r.projectId ? String(r.projectId) : '');
         setTitleOfWork(r.titleOfWork || '');
-        setSite(r.siteId ? String(r.siteId) : '');
         setTask(r.task || '');
         setRequiredByDate((r.requiredByDate || '').slice(0, 10));
         setPriority(r.priority || 'normal');
@@ -131,18 +128,12 @@ export default function ServiceRequisitionPage() {
 
   function handleProjectChange(value) {
     setProject(value);
-    setSite('');
   }
 
   const supplierOptions = useMemo(() => {
     if (!savedSupplier || suppliers.some((s) => String(s.id) === String(savedSupplier.id))) return suppliers;
     return [savedSupplier, ...suppliers];
   }, [suppliers, savedSupplier]);
-
-  const visibleSites = useMemo(() => {
-    if (!project) return sites;
-    return sites.filter((s) => !s.projectId || String(s.projectId) === String(project));
-  }, [sites, project]);
 
   const subtotal = useMemo(
     () => rows.reduce((sum, r) => sum + num(r.rate) * num(r.qtyDays), 0),
@@ -217,7 +208,6 @@ export default function ServiceRequisitionPage() {
         project,
         titleOfWork,
         task,
-        site,
         supplier,
         requiredByDate,
         priority,
@@ -338,22 +328,6 @@ export default function ServiceRequisitionPage() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
-                    Site Location
-                  </label>
-                  <select
-                    value={site}
-                    onChange={(e) => setSite(e.target.value)}
-                    disabled={!project}
-                    className="w-full text-sm rounded-lg border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 bg-white disabled:bg-slate-50 disabled:text-slate-400"
-                  >
-                    <option value="">{project ? 'Select Site' : 'Select Project First'}</option>
-                    {visibleSites.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import { getContacts } from '../api/contactAccounts';
 import { getCategories } from '../api/category';
@@ -29,11 +29,11 @@ function unwrap(res) {
 export default function PurchasePage() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const isEdit = !!id && id !== 'add';
 
   const [suppliers, setSuppliers] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
 
@@ -41,10 +41,9 @@ export default function PurchasePage() {
   const [supplier, setSupplier] = useState('');
   const [ledger, setLedger] = useState('');
   const [code, setCode] = useState('');
-  const [project, setProject] = useState('');
+  const [project, setProject] = useState(() => (id ? '' : (searchParams.get('project') || '')));
   const [titleOfWork, setTitleOfWork] = useState('');
   const [task, setTask] = useState('');
-  const [site, setSite] = useState('');
   const [category, setCategory] = useState('');
   const [selectedItemId, setSelectedItemId] = useState('');
 
@@ -77,9 +76,6 @@ export default function PurchasePage() {
     api.get('/projects')
       .then((res) => setProjects(unwrap(res)))
       .catch(() => setProjects([]));
-    api.get('/sites')
-      .then((res) => setSites(unwrap(res)))
-      .catch(() => setSites([]));
     getCategories()
       .then((res) => setCategories(unwrap(res)))
       .catch(() => setCategories([]));
@@ -106,7 +102,6 @@ export default function PurchasePage() {
       setProject(p.project?.id || p.projectId || '');
       setTitleOfWork(p.titleOfWork || '');
       setTask(p.task || '');
-      setSite(p.site?.id || p.siteId || '');
       setCategory(p.category?.id || p.categoryId || '');
       // Saved rows come back with itemId; the payload uses `item` (server maps
       // item -> itemId), so keep it set or editing would drop the item link.
@@ -135,7 +130,7 @@ export default function PurchasePage() {
   const grandTotal = subtotal - num(discount) + num(deliveryCharge);
   const dueAmount = grandTotal - num(paid);
   const paymentsTotal = payments.reduce((sum, p) => sum + num(p.amount), 0);
-  const moreFilled = [project, titleOfWork, task, site].filter(Boolean).length;
+  const moreFilled = [project, titleOfWork, task].filter(Boolean).length;
 
   async function addItemRow() {
     const it = items.find((x) => x.id === Number(selectedItemId) || x.id === selectedItemId);
@@ -203,8 +198,7 @@ export default function PurchasePage() {
         // Ledger is no longer asked for on this page. The server still expects
         // one, so an edited purchase keeps its saved ledger and a new one gets
         // the model's default ('Closing Stock'). Ledger isn't used for vouchers.
-        code, date, supplier, ledger: ledger || 'Closing Stock', project, titleOfWork, task,
-        site, category,
+        code, date, supplier, ledger: ledger || 'Closing Stock', project, titleOfWork, task, category,
         items: rows.map((r) => ({ ...r, amount: num(r.rate) * num(r.purchaseQty) })),
         discount: num(discount),
         deliveryCharge: num(deliveryCharge),
@@ -299,7 +293,7 @@ export default function PurchasePage() {
                   className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-700"
                 >
                   <ChevronDown size={15} className={`transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
-                  More options (project, work, task, site)
+                  More options (project, work, task)
                   {!moreOpen && moreFilled > 0 && (
                     <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-700">{moreFilled} filled</span>
                   )}
@@ -319,14 +313,6 @@ export default function PurchasePage() {
                     </Field>
                     <Field label="If Task">
                       <input value={task} onChange={(e) => setTask(e.target.value)} className="input" placeholder="Task" />
-                    </Field>
-                    <Field label="Site">
-                      <select value={site} onChange={(e) => setSite(e.target.value)} className="input">
-                        <option value="">Select site</option>
-                        {sites.map((s) => (
-                          <option key={s.id} value={s.id}>{s.name}</option>
-                        ))}
-                      </select>
                     </Field>
                   </div>
                 )}

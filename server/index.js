@@ -46,7 +46,6 @@ app.use('/api/approvals', require('./routes/approvals'));
 // Project, real estate & CRM
 app.use('/api/projects', require('./routes/project'));
 app.use('/api/project-managers', require('./routes/projectManager'));
-app.use('/api/sites', require('./routes/site'));
 app.use('/api/flats', require('./routes/flat'));
 app.use('/api/flat-sales', require('./routes/flatSale'));
 app.use('/api/agreements', require('./routes/agreement'));

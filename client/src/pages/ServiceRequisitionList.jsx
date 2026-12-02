@@ -350,7 +350,6 @@ function ViewModal({ onClose, loading, error, data, fmtDate, budgetCategories })
                 <InfoField label="Date" value={fmtDate(data.date)} />
                 <InfoField label="Required By" value={fmtDate(data.requiredByDate)} />
                 <InfoField label="Project" value={data.project?.name} />
-                <InfoField label="Site" value={data.site?.name} />
                 <InfoField label="Title/Name of Work" value={data.titleOfWork} />
                 <InfoField label="Task" value={data.task} />
                 <InfoField label="Budget Category" value={category?.name} />

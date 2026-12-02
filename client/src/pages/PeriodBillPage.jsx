@@ -30,14 +30,12 @@ export default function PeriodBillPage() {
 
   const [customers, setCustomers] = useState([]);
   const [ledgers, setLedgers] = useState([]);
-  const [sites, setSites] = useState([]);
   const [projects, setProjects] = useState([]);
 
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [customer, setCustomer] = useState('');
   const [ledger, setLedger] = useState('');
   const [code, setCode] = useState('');
-  const [site, setSite] = useState('');
   const [refWoNo, setRefWoNo] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -55,7 +53,6 @@ export default function PeriodBillPage() {
   useEffect(() => {
     getCustomers().then(setCustomers).catch(() => {});
     getChartOfAccounts().then((res) => setLedgers(res.data || res)).catch(() => {});
-    api.get('/sites').then((res) => setSites(res.data)).catch(() => {});
     api.get('/projects').then((res) => setProjects(res.data)).catch(() => {});
   }, []);
 
@@ -71,7 +68,6 @@ export default function PeriodBillPage() {
       setCustomer(rid(b.customer));
       setLedger(rid(b.ledger));
       setCode(b.code || '');
-      setSite(rid(b.site));
       setRefWoNo(b.refWoNo || '');
       setStartDate(b.startDate || '');
       setEndDate(b.endDate || '');
@@ -102,7 +98,7 @@ export default function PeriodBillPage() {
     setSubmitting(true);
     try {
       const payload = {
-        code, date, customer, ledger: ledger || null, site: site || null, refWoNo,
+        code, date, customer, ledger: ledger || null, refWoNo,
         startDate, endDate, project: project || null, projectCost, percentage,
         contentBody,
       };
@@ -178,12 +174,6 @@ export default function PeriodBillPage() {
               </Field>
               <Field label="Code">
                 <input value={code} readOnly className={`${inputCls} bg-slate-50 text-slate-500 font-mono`} />
-              </Field>
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className={inputCls}>
-                  <option value="">Select Site</option>
-                  {sites.map((s) => <option key={rid(s)} value={rid(s)}>{s.name}</option>)}
-                </select>
               </Field>
               <Field label="Ref W/O No.">
                 <input value={refWoNo} onChange={(e) => setRefWoNo(e.target.value)} className={inputCls} placeholder="PO No." />

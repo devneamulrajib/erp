@@ -63,7 +63,7 @@ export default function CorrectionSheet({ open, onClose, onDone, initialDate = '
             rows={3}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. I was at the site office all day but forgot to check in"
+            placeholder="e.g. I was at the project office all day but forgot to check in"
             className="w-full px-3.5 py-3 rounded-xl border border-slate-200 text-base text-slate-900 outline-none focus:border-slate-900 resize-none"
           />
         </div>

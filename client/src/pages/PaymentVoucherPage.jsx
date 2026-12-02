@@ -15,7 +15,6 @@ import { pageParams, readPage } from '../utils/serverPage';
 
 export default function PaymentVoucherPage() {
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [banks, setBanks] = useState([]);
   const [groupOptions, setGroupOptions] = useState([]);
@@ -27,7 +26,6 @@ export default function PaymentVoucherPage() {
   const [project, setProject] = useState('');
   const [titleOfWork, setTitleOfWork] = useState('');
   const [task, setTask] = useState('');
-  const [site, setSite] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [voucherNo, setVoucherNo] = useState('');
   const [debitAccount, setDebitAccount] = useState('');
@@ -53,7 +51,6 @@ export default function PaymentVoucherPage() {
   const [filterDebit, setFilterDebit] = useState('');
   const [filterProject, setFilterProject] = useState('');
   const [filterTitle, setFilterTitle] = useState('');
-  const [filterSite, setFilterSite] = useState('');
   const [filterTask, setFilterTask] = useState('');
 
   const [search, setSearch] = useState('');
@@ -106,7 +103,6 @@ export default function PaymentVoucherPage() {
 
   useEffect(() => {
     api.get('/projects').then((res) => setProjects(res.data ?? [])).catch(() => setProjects([]));
-    api.get('/sites').then((res) => setSites(res.data ?? [])).catch(() => setSites([]));
     reloadAccounts();
     reloadBanks();
     getChartOfGroupOptions().then((res) => setGroupOptions(res?.data ?? res ?? [])).catch(() => setGroupOptions([]));
@@ -115,7 +111,7 @@ export default function PaymentVoucherPage() {
 
   function resetFormForCreate() {
     setEditingId(null);
-    setProject(''); setTitleOfWork(''); setTask(''); setSite('');
+    setProject(''); setTitleOfWork(''); setTask('');
     setDate(new Date().toISOString().slice(0, 10));
     setDebitAccount(''); setCreditAccount(''); setBank('');
     setIfCheque(false); setChequeReceiptNo('');
@@ -135,7 +131,6 @@ export default function PaymentVoucherPage() {
       setProject(v.projectId ?? '');
       setTitleOfWork(v.titleOfWork || '');
       setTask(v.task || '');
-      setSite(v.site || '');
       setDate(v.date ? new Date(v.date).toISOString().slice(0, 10) : '');
       setVoucherNo(v.voucherNo || '');
       setDebitAccount(debitEntry?.accountId ?? '');
@@ -193,7 +188,7 @@ export default function PaymentVoucherPage() {
         ],
         narration: comment,
         reference: invoiceBill,
-        titleOfWork, task, site, item,
+        titleOfWork, task, item,
         ifCheque, chequeReceiptNo,
         attachmentFile,
       };
@@ -316,12 +311,6 @@ export default function PaymentVoucherPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-            <Field label="Site">
-              <select value={site} onChange={(e) => setSite(e.target.value)} className="input">
-                <option value="">Select Site</option>
-                {(sites || []).map((s) => <option key={s._id ?? s.id} value={s.name}>{s.name}</option>)}
-              </select>
-            </Field>
             <Field label="Date">
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input" />
             </Field>
@@ -416,12 +405,6 @@ export default function PaymentVoucherPage() {
             </Field>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-            <Field label="Site">
-              <select value={filterSite} onChange={(e) => setFilterSite(e.target.value)} className="input">
-                <option value="">Select Site</option>
-                {(sites || []).map((s) => <option key={s._id ?? s.id} value={s.name}>{s.name}</option>)}
-              </select>
-            </Field>
             <Field label="Task">
               <select value={filterTask} onChange={(e) => setFilterTask(e.target.value)} className="input">
                 <option value="">Select Task</option>

@@ -58,7 +58,7 @@ export default function RealEstateBackdrop({ className = '' }) {
           <path d="M1130 50 h40 v-14 h-40 z M1150 36 v-12" />
           <path d="M80 80 l35 -22 l35 22" />
 
-          {/* tower crane over the site at 545-610 */}
+          {/* tower crane over the plot at 545-610 */}
           <path d="M575 290 V48 M587 290 V48" />
           <path d="M575 290 L587 270 L575 250 L587 230 L575 210 L587 190 L575 170 L587 150 L575 130 L587 110 L575 90 L587 70 L575 48" strokeWidth="0.8" />
           <path d="M500 48 H760 M520 36 H760 M581 48 V22 L520 36 M581 22 L760 36" />

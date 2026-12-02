@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
@@ -14,6 +14,7 @@ const MAX_IMAGE_SIZE = 2 * 1024 * 1024; // 2MB
 export default function AgreementForm() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const isEdit = !!id;
 
   const [projects, setProjects] = useState([]);
@@ -31,6 +32,17 @@ export default function AgreementForm() {
   useEffect(() => {
     api.get('/projects').then((res) => setProjects(res.data)).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    // Prefill project from ?project= (id or name) on a new form only.
+    if (id) return;
+    const q = searchParams.get('project');
+    if (!q || !projects.length) return;
+    const match = projects.find((p) => String(p.id) === String(q) || p.name === q || p.code === q);
+    if (match) setProject(match.name || '');
+  }, [id, searchParams, projects]);
+
+
 
   useEffect(() => {
     if (!isEdit) return;

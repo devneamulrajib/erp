@@ -1,21 +1,50 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  AlertCircle,
+  ArrowRight,
+  ArrowUpRight,
+  CalendarClock,
+  FileSpreadsheet,
+  FileText,
+  History,
+  Inbox,
+  Landmark,
+  RefreshCw,
+  Wallet,
+} from 'lucide-react';
 import {
   getInvestorSummary,
   getInvestorAllocation,
   getInvestorHistory,
   getInvestorCompare,
+  getInvestorProjectProgress,
 } from '../api/portalInvestor';
 import ProjectDonutChart from '../investor/components/ProjectDonutChart';
 import StatusChip from '../investor/components/StatusChip';
 import AmountText from '../investor/components/AmountText';
 import ReturnTypeBadge from '../investor/components/ReturnTypeBadge';
 import { PortfolioCardSkeleton, CardSkeleton } from '../investor/components/SkeletonLoader';
+import { useInvestorPrivacy } from '../investor/context/InvestorPrivacyContext';
+import {
+  downloadPdfFromElement,
+  downloadXlsx,
+  formatBdt,
+  formatDate as formatExportDate,
+  reportFileName,
+} from '../../components/inventory/inventoryReportExport';
 
-/* -------------------------------------------------------------------------- */
-/*  Helpers                                                                   */
-/* -------------------------------------------------------------------------- */
-
+const FOREST = '#0f3d33';
+const CREAM = '#f6f5f0';
 const formatDate = (value) => {
   if (!value) return '—';
   const d = new Date(value);
@@ -23,7 +52,14 @@ const formatDate = (value) => {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const formatMonth = (value) => {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value).slice(0, 7);
+  return d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' });
+};
+
+const plural = (n, word) => `${Number(n) || 0} ${word}${Number(n) === 1 ? '' : 's'}`;
 
 const STATUS_FILTERS = [
   ['all', 'All'],
@@ -39,53 +75,20 @@ const matchesStatus = (status, filter) => {
   return s === filter;
 };
 
-const ICONS = {
-  refresh: 'M4 4v5h.6M20 20v-5h-.6M5.6 9A8 8 0 0 1 19.4 7M18.4 15A8 8 0 0 1 4.6 17',
-  print: 'M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M7 14h10v7H7z',
-  arrow: 'M5 12h14M13 6l6 6-6 6',
-  check: 'M5 13l4 4L19 7',
-  alert: 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
-  calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
-  inbox: 'M3 13l3-8h12l3 8M3 13v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6M3 13h5l1 3h6l1-3h5',
-  history: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2',
-  compare: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
-  wallet:
-    'M3 7a2 2 0 0 1 2-2h13v4M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2zM16 14h2',
-  file: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
-  down: 'M12 5v14M6 13l6 6 6-6',
-  up: 'M12 19V5M6 11l6-6 6 6',
-  flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
+const EVENT_META = {
+  investment: { label: 'Deposit', tone: 'bg-[#0f3d33]/10 text-[#0f3d33]' },
+  payment: { label: 'Payout', tone: 'bg-lime-100 text-[#0f3d33]' },
+  maturity: { label: 'Maturity', tone: 'bg-amber-50 text-amber-800' },
 };
-
-function Icon({ name, className = 'h-4 w-4' }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d={ICONS[name]} />
-    </svg>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Small building blocks                                                     */
-/* -------------------------------------------------------------------------- */
 
 function Card({ title, subtitle, action, children, className = '', bodyClass = 'p-5 sm:p-6' }) {
   return (
-    <section className={`overflow-hidden rounded-2xl border border-[#E3E8F2] bg-white shadow-sm ${className}`}>
+    <section className={`overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm ${className}`}>
       {(title || action) && (
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+        <div className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4 sm:px-6">
           <div>
-            <h3 className="font-wealth-display text-[15px] font-semibold text-[#0B1530]">{title}</h3>
-            {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+            <h3 className="text-[15px] font-semibold text-[#0f3d33]">{title}</h3>
+            {subtitle && <p className="mt-0.5 text-xs text-stone-500">{subtitle}</p>}
           </div>
           {action}
         </div>
@@ -98,83 +101,88 @@ function Card({ title, subtitle, action, children, className = '', bodyClass = '
 function EmptyBlock({ title, text }) {
   return (
     <div className="flex flex-col items-center px-6 py-10 text-center">
-      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-        <Icon name="inbox" className="h-5 w-5" />
+      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#f6f5f0] text-stone-400">
+        <Inbox className="h-5 w-5" />
       </span>
-      <p className="mt-3 text-sm font-semibold text-slate-700">{title}</p>
-      <p className="mt-1 text-xs text-slate-400">{text}</p>
+      <p className="mt-3 text-sm font-semibold text-stone-700">{title}</p>
+      <p className="mt-1 text-xs text-stone-400">{text}</p>
     </div>
   );
 }
 
-function HeroStat({ label, hint, chip, children }) {
+function KpiCard({ label, hint, children }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-white/[0.07] p-4 backdrop-blur-sm">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-slate-300">{label}</span>
-        {chip}
-      </div>
-      <div className="mt-1.5">{children}</div>
-      {hint && <p className="mt-1 text-[11px] text-slate-400">{hint}</p>}
+    <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">{label}</p>
+      <div className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight text-[#0f3d33]">{children}</div>
+      {hint ? <p className="mt-1 text-xs text-stone-500">{hint}</p> : null}
     </div>
   );
 }
 
-function QuickAction({ to, icon, title, text, tone }) {
+function QuickAction({ to, icon: Icon, title, text }) {
   return (
     <Link
       to={to}
-      className="no-print group flex items-center gap-3 rounded-2xl border border-[#E3E8F2] bg-white p-3.5 shadow-sm transition hover:border-indigo-300 hover:shadow-md"
+      className="no-print group flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm transition hover:border-[#0f3d33]/30 hover:shadow-md"
     >
-      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}>
-        <Icon name={icon} className="h-5 w-5" />
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f6f5f0] text-[#0f3d33]">
+        <Icon className="h-5 w-5" />
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-[13px] font-bold text-[#0B1530]">{title}</span>
-        <span className="block truncate text-[11px] text-slate-500">{text}</span>
+        <span className="block truncate text-[13px] font-semibold text-[#0f3d33]">{title}</span>
+        <span className="block truncate text-[11px] text-stone-500">{text}</span>
       </span>
-      <Icon name="arrow" className="ml-auto h-4 w-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-indigo-600" />
+      <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-stone-300 transition group-hover:translate-x-0.5 group-hover:text-[#0f3d33]" />
     </Link>
   );
 }
 
-const ACTIVITY_STYLE = {
-  investment: { icon: 'down', tone: 'bg-indigo-50 text-indigo-600' },
-  payment: { icon: 'up', tone: 'bg-emerald-50 text-emerald-600' },
-  maturity: { icon: 'flag', tone: 'bg-amber-50 text-amber-600' },
+const eventStatus = (ev) => {
+  if (ev?.upcoming) return 'upcoming';
+  if (ev?.status) return ev.status;
+  return ev?.type === 'payment' ? 'completed' : 'active';
 };
 
-/* -------------------------------------------------------------------------- */
-/*  Page                                                                      */
-/* -------------------------------------------------------------------------- */
-
 const PortalInvestorDashboard = () => {
+  const { isMasked } = useInvestorPrivacy();
+  const statementRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [exporting, setExporting] = useState('');
   const [summary, setSummary] = useState(null);
   const [allocation, setAllocation] = useState([]);
   const [activity, setActivity] = useState([]);
   const [horizons, setHorizons] = useState([]);
+  const [series, setSeries] = useState([]);
+  const [projectProgress, setProjectProgress] = useState([]);
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState(new Date());
   const [statusFilter, setStatusFilter] = useState('all');
+
+  const money = (value) =>
+    isMasked ? '••••••' : formatBdt(value);
 
   const loadData = async (manual = false) => {
     if (manual) setRefreshing(true);
     else setLoading(true);
     setError('');
     try {
-      const [sumRes, allocRes, histRes, cmpRes] = await Promise.allSettled([
+      const [sumRes, allocRes, histRes, cmpRes, progRes] = await Promise.allSettled([
         getInvestorSummary(),
         getInvestorAllocation(),
-        getInvestorHistory({ limit: 6 }),
+        getInvestorHistory({ limit: 50 }),
         getInvestorCompare({ period: '1y' }),
+        getInvestorProjectProgress(),
       ]);
       if (sumRes.status === 'rejected') throw sumRes.reason;
       setSummary(sumRes.value.data);
       setAllocation(allocRes.status === 'fulfilled' ? allocRes.value.data?.allocation || [] : []);
       setActivity(histRes.status === 'fulfilled' ? histRes.value.data?.events || [] : []);
-      setHorizons(cmpRes.status === 'fulfilled' ? cmpRes.value.data?.horizons || [] : []);
+      const compare = cmpRes.status === 'fulfilled' ? cmpRes.value.data || {} : {};
+      setHorizons(compare.horizons || []);
+      setSeries(Array.isArray(compare.series) ? compare.series : []);
+      setProjectProgress(progRes.status === 'fulfilled' ? progRes.value.data?.projects || [] : []);
       setUpdatedAt(new Date());
     } catch (err) {
       console.error('Failed to load investor portfolio:', err);
@@ -190,20 +198,101 @@ const PortalInvestorDashboard = () => {
   }, []);
 
   const nextDue = summary?.nextDue || null;
-  const schedule = summary?.paymentSchedule || [];
-  const recent = summary?.recentInvestments || [];
-
-  const paid = Number(summary?.payoutsReceived) || 0;
-  const pending = Number(summary?.pendingAmount) || 0;
-  const pipeline = paid + pending;
-  const realizedPct = pipeline > 0 ? Math.min(Math.round((paid / pipeline) * 100), 100) : 0;
+  const payoutSchedule = summary?.paymentSchedule || [];
+  const recent = useMemo(() => summary?.recentInvestments || [], [summary]);
+  const progressRows = projectProgress.length > 0 ? projectProgress : payoutSchedule.map((row) => ({
+    projectId: null,
+    projectName: row.project,
+    invested: null,
+    paidAmount: row.paidAmount,
+    dueAmount: row.dueAmount,
+    payoutPct: row.totalAmount > 0 ? Math.min(Math.round((row.paidAmount / row.totalAmount) * 100), 100) : 0,
+    budget: null,
+    cost: null,
+    budgetUsedPct: null,
+    agreements: null,
+    projectStatus: null,
+  }));
 
   const filteredRecent = useMemo(
     () => recent.filter((item) => matchesStatus(item.status, statusFilter)),
-    [recent, statusFilter]
+    [recent, statusFilter],
   );
 
-  /* ---------------------------- Loading / error ---------------------------- */
+  const recentTx = activity.slice(0, 8);
+  const chartData = useMemo(
+    () =>
+      (series || []).map((point) => ({
+        ...point,
+        label: formatMonth(point.date),
+      })),
+    [series],
+  );
+
+  const statementRows = activity.filter((ev) => ev.type !== 'maturity' || !ev.upcoming);
+
+  const exportSpec = () => ({
+    title: 'Investor Portfolio Statement',
+    period: `As of ${formatExportDate(updatedAt)}`,
+    generatedAt: formatExportDate(updatedAt),
+    reportNo: `INV-STMT-${updatedAt.toISOString().slice(0, 10)}`,
+    filters: summary?.investorName ? `Account: ${summary.investorName}` : 'Own portfolio',
+    summary: [
+      { label: 'Total invested', value: formatBdt(summary?.totalInvested) },
+      { label: 'Current value', value: formatBdt(summary?.currentValue) },
+      { label: 'Expected return', value: formatBdt(summary?.expectedTotalReturn) },
+      { label: 'Profit received', value: formatBdt(summary?.profitEarned) },
+      { label: 'Payouts received', value: formatBdt(summary?.payoutsReceived) },
+      { label: 'Pending payouts', value: formatBdt(summary?.pendingAmount) },
+      { label: 'Agreements', value: String(summary?.totalInvestmentsCount ?? 0) },
+    ],
+    columns: [
+      { key: 'date', header: 'Date', type: 'date' },
+      { key: 'type', header: 'Type' },
+      { key: 'projectName', header: 'Project' },
+      { key: 'reference', header: 'Reference' },
+      { key: 'amount', header: 'Amount', type: 'money' },
+      { key: 'status', header: 'Status' },
+    ],
+    sections: [
+      {
+        title: 'Transactions',
+        rows: statementRows.map((ev) => ({
+          date: ev.date,
+          type: EVENT_META[ev.type]?.label || ev.title || ev.type,
+          projectName: ev.projectName,
+          reference: ev.referenceNo || ev.agreementRef || '',
+          amount: ev.amount,
+          status: eventStatus(ev),
+        })),
+      },
+    ],
+  });
+
+  const handlePdf = async () => {
+    if (!statementRef.current) return;
+    setExporting('pdf');
+    try {
+      await downloadPdfFromElement(statementRef.current, reportFileName('Investor-Portfolio-Statement', 'pdf'));
+    } catch (err) {
+      console.error('Statement PDF failed:', err);
+      setError('The statement PDF could not be prepared. Please try again.');
+    } finally {
+      setExporting('');
+    }
+  };
+
+  const handleExcel = async () => {
+    setExporting('xlsx');
+    try {
+      await downloadXlsx(exportSpec());
+    } catch (err) {
+      console.error('Statement Excel failed:', err);
+      setError('The Excel statement could not be prepared. Please try again.');
+    } finally {
+      setExporting('');
+    }
+  };
 
   if (loading) {
     return (
@@ -214,20 +303,20 @@ const PortalInvestorDashboard = () => {
     );
   }
 
-  if (error) {
+  if (error && !summary) {
     return (
-      <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+      <div className="mx-auto max-w-md rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm">
         <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
-          <Icon name="alert" className="h-6 w-6" />
+          <AlertCircle className="h-6 w-6" />
         </span>
-        <h2 className="mt-4 text-base font-bold text-slate-900">Dashboard unavailable</h2>
-        <p className="mt-2 text-sm leading-relaxed text-slate-500">{error}</p>
+        <h2 className="mt-4 text-base font-bold text-[#0f3d33]">Dashboard unavailable</h2>
+        <p className="mt-2 text-sm leading-relaxed text-stone-500">{error}</p>
         <button
           type="button"
           onClick={() => loadData()}
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#3347B8] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#263691]"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#0f3d33] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0a2e26]"
         >
-          <Icon name="refresh" />
+          <RefreshCw className="h-4 w-4" />
           Try again
         </button>
       </div>
@@ -242,244 +331,229 @@ const PortalInvestorDashboard = () => {
         : `Due in ${plural(nextDue.daysLeft, 'day')}`
     : '';
 
-  const firstName = summary?.investorName ? summary.investorName.split(' ')[0] : '';
-
-  /* --------------------------------- Render -------------------------------- */
-
   return (
-    <div id="printable-statement" className="space-y-6 text-[#0B1530]">
-      {/* ============================ HEADER ============================ */}
+    <div className="space-y-6 text-[#0f3d33]">
+      {error ? (
+        <div className="no-print rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {error}
+        </div>
+      ) : null}
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-wealth-display text-2xl font-bold tracking-tight sm:text-[28px]">
-            {firstName ? `Hello, ${firstName}` : 'Your portfolio'}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Here is where your capital stands today ·{' '}
-            <span className="text-slate-400">
-              updated {updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          <h1 className="text-2xl font-semibold tracking-tight text-[#0f3d33] sm:text-[28px]">Portfolio</h1>
+          <p className="mt-1 text-sm text-stone-500">
+            Capital, returns and payouts on your agreements
+            <span className="text-stone-400">
+              {' '}
+              · updated {updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </span>
           </p>
         </div>
-        <div className="no-print flex items-center gap-2">
+        <div className="no-print flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => loadData(true)}
             disabled={refreshing}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition hover:bg-[#f6f5f0] disabled:opacity-60"
           >
-            <Icon name="refresh" className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             {refreshing ? 'Refreshing' : 'Refresh'}
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
-            aria-label="Print overview"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50"
+            onClick={handlePdf}
+            disabled={!!exporting}
+            className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition hover:bg-[#f6f5f0] disabled:opacity-60"
           >
-            <Icon name="print" className="h-4 w-4" />
+            <FileText className="h-3.5 w-3.5" />
+            {exporting === 'pdf' ? 'Preparing PDF' : 'PDF statement'}
+          </button>
+          <button
+            type="button"
+            onClick={handleExcel}
+            disabled={!!exporting}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0f3d33] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0a2e26] disabled:opacity-60"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            {exporting === 'xlsx' ? 'Preparing Excel' : 'Excel statement'}
           </button>
         </div>
       </div>
 
-      {/* ========================== QUICK ACTIONS ========================== */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <QuickAction
-          to="/portal/investor/history"
-          icon="history"
-          title="Investment history"
-          text="Every deposit and payout"
-          tone="bg-indigo-50 text-indigo-600"
-        />
-        <QuickAction
-          to="/portal/investor/compare"
-          icon="compare"
-          title="Compare returns"
-          text="Invested vs. what you will get"
-          tone="bg-emerald-50 text-emerald-600"
-        />
-        <QuickAction
-          to="/portal/investor/investments"
-          icon="file"
-          title="Agreements"
-          text="Terms and return types"
-          tone="bg-amber-50 text-amber-600"
-        />
-        <QuickAction
-          to="/portal/investor/payments"
-          icon="wallet"
-          title="Payout statement"
-          text="Received payments"
-          tone="bg-slate-100 text-slate-600"
-        />
+        <QuickAction to="/portal/investor/history" icon={History} title="Investment history" text="Every deposit and payout" />
+        <QuickAction to="/portal/investor/investments" icon={Landmark} title="Agreements" text="Terms and return types" />
+        <QuickAction to="/portal/investor/payments" icon={Wallet} title="Payout statement" text="Received payments" />
+        <QuickAction to="/portal/investor/inbox" icon={Inbox} title="Inbox" text="Message the wealth desk" />
       </div>
 
-      {/* ============================== HERO ============================== */}
-      <section className="portfolio-card-glow relative overflow-hidden rounded-3xl p-6 text-white sm:p-8">
-        <div className="relative">
-          <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr] lg:items-end">
-            <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-slate-300">Total invested</p>
-              <div className="mt-1.5">
-                <AmountText
-                  amount={summary?.totalInvested}
-                  className="font-wealth-display text-4xl font-bold tracking-tight text-white sm:text-5xl"
-                />
-              </div>
-              <p className="mt-2 text-sm text-slate-300">
-                Across {plural(summary?.activeProjectsCount ?? 0, 'active project')} ·{' '}
-                {plural(summary?.totalInvestmentsCount ?? 0, 'agreement')}
-              </p>
-              <div className="mt-4 inline-flex items-center gap-3 rounded-xl bg-white/10 px-3.5 py-2 text-xs">
-                <span className="text-slate-300">Current value</span>
-                <AmountText amount={summary?.currentValue} className="text-sm font-bold text-white" />
-              </div>
-            </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiCard
+          label="Total invested"
+          hint={`Across ${plural(summary?.activeProjectsCount ?? 0, 'active project')}`}
+        >
+          <AmountText amount={summary?.totalInvested} />
+        </KpiCard>
+        <KpiCard
+          label="Agreements"
+          hint={`${plural(summary?.activeInvestmentsCount ?? 0, 'active')} of ${summary?.totalInvestmentsCount ?? 0}`}
+        >
+          {summary?.totalInvestmentsCount ?? 0}
+        </KpiCard>
+        <KpiCard label="Current value" hint={summary?.roiPercentage != null ? `${summary.roiPercentage}% ROI to date` : 'Agreed book value'}>
+          <AmountText amount={summary?.currentValue} />
+        </KpiCard>
+        <KpiCard label="Expected return" hint="Agreed total at maturity">
+          <AmountText amount={summary?.expectedTotalReturn} />
+        </KpiCard>
+        <KpiCard label="Profit received" hint="Dividends and profit paid to you">
+          <AmountText amount={summary?.profitEarned} className="text-2xl font-semibold text-[#0f3d33]" />
+        </KpiCard>
+        <KpiCard label="Payouts received" hint="All disbursements to date">
+          <AmountText amount={summary?.payoutsReceived} />
+        </KpiCard>
+        <KpiCard
+          label="Pending payouts"
+          hint={
+            summary?.pendingProjectsCount
+              ? `Across ${plural(summary.pendingProjectsCount, 'project')}`
+              : 'Nothing outstanding'
+          }
+        >
+          <AmountText amount={summary?.pendingAmount} />
+        </KpiCard>
+        <KpiCard
+          label="Next due"
+          hint={nextDue ? `${dueLabel} · ${nextDue.projectName}` : 'No upcoming due date'}
+        >
+          {nextDue ? <AmountText amount={nextDue.dueAmount} /> : '—'}
+        </KpiCard>
+      </div>
 
-            <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
-              <div className="flex items-end justify-between">
-                <div>
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-slate-300">Return received</p>
-                  <p className="mt-1 font-wealth-display text-3xl font-bold">{realizedPct}%</p>
-                </div>
-                <p className="text-right text-[11px] text-slate-400">
-                  of agreed return
-                  <span className="block text-sm font-bold text-white">
-                    <AmountText amount={pipeline} />
-                  </span>
-                </p>
-              </div>
-              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-amber-300 transition-all duration-700"
-                  style={{ width: `${realizedPct}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <HeroStat
-              label="Net return"
-              hint="Profit earned to date"
-              chip={
-                summary?.roiPercentage != null && (
-                  <span className="rounded-full bg-emerald-400/20 px-2 py-0.5 text-[11px] font-bold text-emerald-300">
-                    {summary.roiPercentage}% ROI
-                  </span>
-                )
-              }
-            >
-              <AmountText amount={summary?.profitEarned} className="text-xl font-bold text-emerald-300" />
-            </HeroStat>
-            <HeroStat label="Payouts received" hint="Paid out to you so far">
-              <AmountText amount={summary?.payoutsReceived} className="text-xl font-bold text-white" />
-            </HeroStat>
-            <HeroStat
-              label="Still to receive"
-              hint={
-                summary?.pendingProjectsCount
-                  ? `Across ${plural(summary.pendingProjectsCount, 'project')}`
-                  : 'Nothing outstanding'
-              }
-            >
-              <AmountText amount={summary?.pendingAmount} className="text-xl font-bold text-amber-300" />
-            </HeroStat>
-          </div>
-        </div>
-      </section>
-
-      {/* ============================ NEXT DUE ============================ */}
       {nextDue && (
         <section
-          className={`flex flex-col gap-4 rounded-2xl border-l-4 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between ${
-            nextDue.overdue ? 'border-rose-500 ring-1 ring-rose-100' : 'border-amber-400 ring-1 ring-slate-200/70'
+          className={`flex flex-col gap-4 rounded-2xl border border-stone-200 border-l-4 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between ${
+            nextDue.overdue ? 'border-l-rose-500' : 'border-l-amber-400'
           }`}
         >
           <div className="flex items-start gap-4">
             <span
               className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
-                nextDue.overdue ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-600'
+                nextDue.overdue ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-700'
               }`}
             >
-              <Icon name="calendar" className="h-5 w-5" />
+              <CalendarClock className="h-5 w-5" />
             </span>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                    nextDue.overdue ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-900'
-                  }`}
-                >
-                  {dueLabel}
-                </span>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Next due</span>
+                <StatusChip status={nextDue.overdue ? 'overdue' : 'due_soon'} />
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">Next due</span>
               </div>
-              <h3 className="mt-1 text-base font-bold">{nextDue.projectName}</h3>
-              <p className="text-xs text-slate-500">
-                Scheduled for <span className="font-semibold text-slate-700">{formatDate(nextDue.dueDate)}</span>
+              <h3 className="mt-1 text-base font-semibold">{nextDue.projectName}</h3>
+              <p className="text-xs text-stone-500">
+                Scheduled for <span className="font-semibold text-stone-700">{formatDate(nextDue.dueDate)}</span>
+                {dueLabel ? ` · ${dueLabel}` : ''}
               </p>
             </div>
           </div>
-
           <div className="flex items-center justify-between gap-5 sm:justify-end">
             <div className="sm:text-right">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Amount due</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">Amount due</p>
               <AmountText
                 amount={nextDue.dueAmount}
-                className={`font-wealth-display text-xl font-bold ${nextDue.overdue ? 'text-rose-600' : 'text-[#0B1530]'}`}
+                className={`text-xl font-semibold ${nextDue.overdue ? 'text-rose-600' : 'text-[#0f3d33]'}`}
               />
             </div>
             <Link
               to="/portal/investor/payments"
-              className="no-print inline-flex items-center gap-1.5 rounded-xl bg-[#3347B8] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#263691]"
+              className="no-print inline-flex items-center gap-1.5 rounded-xl bg-[#0f3d33] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0a2e26]"
             >
               Payments
-              <Icon name="arrow" className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </section>
       )}
 
-      {/* ===================== WHERE YOUR MONEY IS HEADING ===================== */}
-      {horizons.length > 0 && (
-        <Card
-          title="Where your money is heading"
-          subtitle="Expected total value of your agreements over time"
-          action={
-            <Link
-              to="/portal/investor/compare"
-              className="no-print inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800"
-            >
-              Compare in detail
-              <Icon name="arrow" className="h-3.5 w-3.5" />
-            </Link>
-          }
-        >
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {horizons.map((h) => (
-              <div key={h.key} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{h.label}</p>
-                <AmountText amount={h.expectedValue} className="mt-1 block font-wealth-display text-lg font-bold" />
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Profit{' '}
-                  <AmountText amount={h.expectedProfit} className="font-semibold text-emerald-600" />
-                </p>
-                <p className="text-[11px] text-slate-400">{formatDate(h.date)}</p>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {/* ===================== ALLOCATION + PROGRESS ====================== */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card
           className="lg:col-span-7"
-          title="Capital allocation"
-          subtitle="How your money is spread across projects"
+          title="Investment timeline"
+          subtitle="Capital in, expected value and amounts already received"
           action={
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+            <Link
+              to="/portal/investor/compare"
+              className="no-print inline-flex items-center gap-1 text-xs font-semibold text-[#0f3d33] hover:underline"
+            >
+              Compare in detail
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          }
+        >
+          {chartData.length === 0 ? (
+            <EmptyBlock title="No timeline yet" text="The chart appears once an agreement is recorded." />
+          ) : (
+            <div className="h-[260px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="invInvested" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={FOREST} stopOpacity={0.28} />
+                      <stop offset="100%" stopColor={FOREST} stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="invExpected" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#c5a44e" stopOpacity={0.28} />
+                      <stop offset="100%" stopColor="#c5a44e" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="invReceived" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#65a30d" stopOpacity={0.3} />
+                      <stop offset="100%" stopColor="#65a30d" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="#e7e5e4" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#78716c' }} axisLine={false} tickLine={false} />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: '#78716c' }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={64}
+                    tickFormatter={(v) => (isMasked ? '••' : `${Math.round(Number(v) / 1000)}k`)}
+                  />
+                  <Tooltip
+                    contentStyle={{ borderRadius: 12, borderColor: '#e7e5e4', fontSize: 12 }}
+                    formatter={(value, name) => [money(value), name]}
+                    labelFormatter={(_, pts) => (pts?.[0]?.payload?.date ? formatDate(pts[0].payload.date) : '')}
+                  />
+                  <Area type="monotone" dataKey="invested" name="Invested" stroke={FOREST} fill="url(#invInvested)" strokeWidth={2} />
+                  <Area type="monotone" dataKey="expectedValue" name="Expected value" stroke="#c5a44e" fill="url(#invExpected)" strokeWidth={2} />
+                  <Area type="monotone" dataKey="received" name="Received" stroke="#65a30d" fill="url(#invReceived)" strokeWidth={2} connectNulls={false} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          {horizons.length > 0 && (
+            <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {horizons.map((h) => (
+                <div key={h.key} className="rounded-xl border border-stone-100 bg-[#f6f5f0] p-3.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">{h.label}</p>
+                  <AmountText amount={h.expectedValue} className="mt-1 block text-lg font-semibold" />
+                  <p className="mt-1 text-[11px] text-stone-500">
+                    Profit <AmountText amount={h.expectedProfit} className="font-semibold" />
+                  </p>
+                  <p className="text-[11px] text-stone-400">{formatDate(h.date)}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card
+          className="lg:col-span-5"
+          title="Allocation by project"
+          subtitle="How your capital is spread"
+          action={
+            <span className="rounded-full bg-[#f6f5f0] px-2.5 py-1 text-[11px] font-semibold text-stone-600">
               {plural(allocation.length, 'project')}
             </span>
           }
@@ -488,70 +562,192 @@ const PortalInvestorDashboard = () => {
             <ProjectDonutChart allocation={allocation} />
           </div>
         </Card>
-
-        <Card
-          className="lg:col-span-5"
-          title="Project progress"
-          subtitle="Paid out versus agreed return"
-          bodyClass="p-5 sm:p-6 space-y-5"
-        >
-          {schedule.length === 0 ? (
-            <EmptyBlock title="No projects yet" text="Progress appears here once you have an agreement." />
-          ) : (
-            schedule.map((row) => {
-              const pct = row.totalAmount > 0 ? Math.min(Math.round((row.paidAmount / row.totalAmount) * 100), 100) : 0;
-              return (
-                <div key={row.project}>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <p className="truncate text-sm font-semibold">{row.project}</p>
-                    <span className="shrink-0 text-xs font-bold text-indigo-600">{pct}%</span>
-                  </div>
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#3347B8] to-[#12B886] transition-all duration-500"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <div className="mt-1.5 flex justify-between text-[11px] text-slate-500">
-                    <span>
-                      Paid <AmountText amount={row.paidAmount} className="font-semibold text-slate-700" />
-                    </span>
-                    <span>
-                      of <AmountText amount={row.totalAmount} className="font-semibold text-slate-700" />
-                    </span>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </Card>
       </div>
 
-      {/* ======================= RECENT INVESTMENTS ======================= */}
       <Card
-        title="Recent investments"
-        subtitle="Your latest agreements"
+        title="Project progress"
+        subtitle="Payout progress on your agreements, plus project cost progress where it is available"
+        bodyClass="p-0"
+      >
+        {progressRows.length === 0 ? (
+          <EmptyBlock title="No projects yet" text="Progress appears here once you have an agreement." />
+        ) : (
+          <ul className="divide-y divide-stone-100">
+            {progressRows.map((row) => {
+              const key = row.projectId || row.projectName;
+              const costPct =
+                row.budgetUsedPct != null
+                  ? Math.min(Math.round(Number(row.budgetUsedPct)), 100)
+                  : row.budget > 0 && row.cost != null
+                    ? Math.min(Math.round((Number(row.cost) / Number(row.budget)) * 100), 100)
+                    : null;
+              return (
+                <li key={key} className="px-5 py-4 sm:px-6">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold">{row.projectName}</p>
+                      <p className="mt-0.5 text-[11px] text-stone-500">
+                        {row.agreements != null ? plural(row.agreements, 'agreement') : 'Payout progress'}
+                        {row.projectStatus ? ` · ${row.projectStatus}` : ''}
+                      </p>
+                    </div>
+                    {row.invested != null && (
+                      <p className="text-xs text-stone-500">
+                        Your capital <AmountText amount={row.invested} className="font-semibold text-stone-700" />
+                      </p>
+                    )}
+                  </div>
+                  <div className="mt-3 space-y-3">
+                    <div>
+                      <div className="flex justify-between text-[11px] text-stone-500">
+                        <span>Payouts received</span>
+                        <span className="font-semibold text-[#0f3d33]">{row.payoutPct || 0}%</span>
+                      </div>
+                      <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-stone-100">
+                        <div
+                          className="h-full rounded-full bg-[#0f3d33] transition-all duration-500"
+                          style={{ width: `${row.payoutPct || 0}%` }}
+                        />
+                      </div>
+                      <div className="mt-1 flex justify-between text-[11px] text-stone-500">
+                        <span>
+                          Paid <AmountText amount={row.paidAmount} className="font-semibold text-stone-700" />
+                        </span>
+                        <span>
+                          Still due <AmountText amount={row.dueAmount} className="font-semibold text-stone-700" />
+                        </span>
+                      </div>
+                    </div>
+                    {costPct != null && (
+                      <div>
+                        <div className="flex justify-between text-[11px] text-stone-500">
+                          <span>Project cost vs budget</span>
+                          <span className="font-semibold text-[#0f3d33]">{costPct}%</span>
+                        </div>
+                        <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-stone-100">
+                          <div
+                            className="h-full rounded-full bg-lime-500/80 transition-all duration-500"
+                            style={{ width: `${Math.min(costPct, 100)}%`, backgroundColor: costPct > 100 ? '#e11d48' : undefined }}
+                          />
+                        </div>
+                        <div className="mt-1 flex justify-between text-[11px] text-stone-500">
+                          <span>
+                            Cost <AmountText amount={row.cost} className="font-semibold text-stone-700" />
+                          </span>
+                          <span>
+                            Budget <AmountText amount={row.budget} className="font-semibold text-stone-700" />
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+
+      <Card
+        title="Recent transactions"
+        subtitle="Deposits, payouts and maturities on your agreements"
         bodyClass="p-0"
         action={
-          <div className="no-print flex items-center gap-3">
-            <Link
-              to="/portal/investor/history"
-              className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800"
-            >
-              <Icon name="history" className="h-3.5 w-3.5" />
-              Full history
-            </Link>
-            <Link
-              to="/portal/investor/investments"
-              className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800"
-            >
-              View all
-              <Icon name="arrow" className="h-3.5 w-3.5" />
-            </Link>
-          </div>
+          <Link
+            to="/portal/investor/history"
+            className="no-print inline-flex items-center gap-1 text-xs font-semibold text-[#0f3d33] hover:underline"
+          >
+            Full history
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         }
       >
-        <div className="no-print flex gap-1.5 overflow-x-auto border-b border-slate-100 px-5 py-3.5 sm:px-6">
+        {recentTx.length === 0 ? (
+          <EmptyBlock title="No activity yet" text="Deposits and payouts will show up here." />
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="bg-[#f6f5f0] text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                    <th className="px-6 py-3">Date</th>
+                    <th className="px-4 py-3">Type</th>
+                    <th className="px-4 py-3">Project</th>
+                    <th className="px-4 py-3">Reference</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    <th className="px-6 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {recentTx.map((ev) => {
+                    const meta = EVENT_META[ev.type] || EVENT_META.investment;
+                    return (
+                      <tr key={ev.key} className="transition hover:bg-[#f6f5f0]/70">
+                        <td className="whitespace-nowrap px-6 py-3.5 text-stone-500">{formatDate(ev.date)}</td>
+                        <td className="px-4 py-3.5">
+                          <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${meta.tone}`}>
+                            {meta.label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 font-medium text-[#0f3d33]">{ev.projectName}</td>
+                        <td className="px-4 py-3.5 text-stone-500">{ev.referenceNo || ev.agreementRef || '—'}</td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold">
+                          <AmountText amount={ev.amount} className={ev.type === 'payment' ? 'text-emerald-700' : ''} />
+                        </td>
+                        <td className="whitespace-nowrap px-6 py-3.5 text-right">
+                          <StatusChip status={eventStatus(ev)} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <ul className="divide-y divide-stone-100 md:hidden">
+              {recentTx.map((ev) => {
+                const meta = EVENT_META[ev.type] || EVENT_META.investment;
+                return (
+                  <li key={ev.key} className="flex items-start gap-3 px-5 py-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${meta.tone}`}>
+                          {meta.label}
+                        </span>
+                        <StatusChip status={eventStatus(ev)} />
+                      </div>
+                      <p className="mt-1.5 truncate text-sm font-semibold">{ev.projectName}</p>
+                      <p className="text-[11px] text-stone-500">
+                        {formatDate(ev.date)}
+                        {ev.referenceNo || ev.agreementRef ? ` · ${ev.referenceNo || ev.agreementRef}` : ''}
+                      </p>
+                    </div>
+                    <AmountText
+                      amount={ev.amount}
+                      className={`shrink-0 text-sm font-semibold ${ev.type === 'payment' ? 'text-emerald-700' : ''}`}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </Card>
+
+      <Card
+        title="Recent agreements"
+        subtitle="Your latest investments"
+        bodyClass="p-0"
+        action={
+          <Link
+            to="/portal/investor/investments"
+            className="no-print inline-flex items-center gap-1 text-xs font-semibold text-[#0f3d33] hover:underline"
+          >
+            View all
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        }
+      >
+        <div className="no-print flex gap-1.5 overflow-x-auto border-b border-stone-100 px-5 py-3.5 sm:px-6">
           {STATUS_FILTERS.map(([key, label]) => (
             <button
               key={key}
@@ -559,8 +755,8 @@ const PortalInvestorDashboard = () => {
               onClick={() => setStatusFilter(key)}
               className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                 statusFilter === key
-                  ? 'bg-[#3347B8] text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  ? 'bg-[#0f3d33] text-white shadow-sm'
+                  : 'bg-[#f6f5f0] text-stone-600 hover:bg-stone-200'
               }`}
             >
               {label}
@@ -575,7 +771,7 @@ const PortalInvestorDashboard = () => {
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <tr className="bg-[#f6f5f0] text-[11px] font-semibold uppercase tracking-wider text-stone-500">
                     <th className="px-6 py-3">Date</th>
                     <th className="px-4 py-3">Project</th>
                     <th className="px-4 py-3">Return type</th>
@@ -585,14 +781,14 @@ const PortalInvestorDashboard = () => {
                     <th className="px-6 py-3 text-right">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-stone-100">
                   {filteredRecent.map((inv) => (
-                    <tr key={inv.id} className="transition hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-6 py-3.5 text-slate-500">{formatDate(inv.investmentDate)}</td>
+                    <tr key={inv.id} className="transition hover:bg-[#f6f5f0]/70">
+                      <td className="whitespace-nowrap px-6 py-3.5 text-stone-500">{formatDate(inv.investmentDate)}</td>
                       <td className="px-4 py-3.5">
                         <Link
                           to={`/portal/investor/investments/${inv.id}`}
-                          className="font-semibold hover:text-indigo-600"
+                          className="font-semibold text-[#0f3d33] hover:underline"
                         >
                           {inv.projectName}
                         </Link>
@@ -600,7 +796,7 @@ const PortalInvestorDashboard = () => {
                       <td className="px-4 py-3.5">
                         <ReturnTypeBadge type={inv.investmentType} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-bold">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold">
                         <AmountText amount={inv.amount} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-right text-emerald-700">
@@ -609,7 +805,7 @@ const PortalInvestorDashboard = () => {
                       <td className="whitespace-nowrap px-4 py-3.5 text-right">
                         <AmountText
                           amount={inv.dueAmount}
-                          className={inv.dueAmount > 0 ? 'font-semibold text-rose-600' : 'text-slate-400'}
+                          className={inv.dueAmount > 0 ? 'font-semibold text-rose-600' : 'text-stone-400'}
                         />
                       </td>
                       <td className="whitespace-nowrap px-6 py-3.5 text-right">
@@ -620,33 +816,32 @@ const PortalInvestorDashboard = () => {
                 </tbody>
               </table>
             </div>
-
-            <ul className="divide-y divide-slate-100 md:hidden">
+            <ul className="divide-y divide-stone-100 md:hidden">
               {filteredRecent.map((inv) => (
                 <li key={inv.id}>
                   <Link to={`/portal/investor/investments/${inv.id}`} className="block space-y-3 px-5 py-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-sm font-bold">{inv.projectName}</p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">{formatDate(inv.investmentDate)}</p>
+                        <p className="text-sm font-semibold">{inv.projectName}</p>
+                        <p className="mt-0.5 text-[11px] text-stone-500">{formatDate(inv.investmentDate)}</p>
                       </div>
                       <StatusChip status={inv.status} />
                     </div>
                     <ReturnTypeBadge type={inv.investmentType} />
                     <div className="grid grid-cols-3 gap-2 text-[11px]">
                       <div>
-                        <p className="text-slate-400">Amount</p>
-                        <AmountText amount={inv.amount} className="text-sm font-bold" />
+                        <p className="text-stone-400">Amount</p>
+                        <AmountText amount={inv.amount} className="text-sm font-semibold" />
                       </div>
                       <div>
-                        <p className="text-slate-400">Paid</p>
+                        <p className="text-stone-400">Paid</p>
                         <AmountText amount={inv.paidAmount} className="text-sm font-semibold text-emerald-700" />
                       </div>
                       <div>
-                        <p className="text-slate-400">Due</p>
+                        <p className="text-stone-400">Due</p>
                         <AmountText
                           amount={inv.dueAmount}
-                          className={`text-sm font-semibold ${inv.dueAmount > 0 ? 'text-rose-600' : 'text-slate-400'}`}
+                          className={`text-sm font-semibold ${inv.dueAmount > 0 ? 'text-rose-600' : 'text-stone-400'}`}
                         />
                       </div>
                     </div>
@@ -658,55 +853,102 @@ const PortalInvestorDashboard = () => {
         )}
       </Card>
 
-      {/* ========================= RECENT ACTIVITY ========================= */}
-      <Card
-        title="Recent activity"
-        subtitle="Latest deposits, payouts and maturities"
-        bodyClass="p-0"
-        action={
-          <Link
-            to="/portal/investor/history"
-            className="no-print inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
-          >
-            <Icon name="history" className="h-3.5 w-3.5" />
-            Investment history
-          </Link>
-        }
+      {/* Hidden A4 statement — off-screen, never display:none, fixed 210mm for PDF capture */}
+      <div
+        ref={statementRef}
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          left: '-10000px',
+          top: 0,
+          width: '210mm',
+          background: '#ffffff',
+          color: '#1c1917',
+          zIndex: -1,
+          pointerEvents: 'none',
+        }}
       >
-        {activity.length === 0 ? (
-          <EmptyBlock title="No activity yet" text="Deposits and payouts will show up here." />
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {activity.map((ev) => {
-              const style = ACTIVITY_STYLE[ev.type] || ACTIVITY_STYLE.investment;
-              return (
-                <li key={ev.key} className="flex items-center gap-3.5 px-5 py-3.5 sm:px-6">
-                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${style.tone}`}>
-                    <Icon name={style.icon} className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-semibold">
-                      {ev.title}
-                      {ev.upcoming && (
-                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          Upcoming
-                        </span>
-                      )}
-                    </p>
-                    <p className="truncate text-[11px] text-slate-500">
-                      {ev.projectName} · {formatDate(ev.date)}
-                    </p>
-                  </div>
-                  <AmountText
-                    amount={ev.amount}
-                    className={`shrink-0 text-sm font-bold ${ev.type === 'payment' ? 'text-emerald-600' : 'text-[#0B1530]'}`}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
+        <header style={{ background: FOREST, color: CREAM, padding: '16px 18px' }}>
+          <div style={{ fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase' }}>TRIKON HOLDINGS</div>
+          <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>Investor Portfolio Statement</div>
+          <div style={{ fontSize: 11, marginTop: 6, opacity: 0.85 }}>
+            Generated {formatExportDate(updatedAt)} · Asia/Dhaka
+            {summary?.investorName ? ` · ${summary.investorName}` : ''}
+          </div>
+        </header>
+        <section style={{ padding: '16px 18px', background: CREAM }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 10, fontSize: 11 }}>
+            {[
+              ['Total invested', formatBdt(summary?.totalInvested)],
+              ['Current value', formatBdt(summary?.currentValue)],
+              ['Expected return', formatBdt(summary?.expectedTotalReturn)],
+              ['Profit received', formatBdt(summary?.profitEarned)],
+              ['Payouts received', formatBdt(summary?.payoutsReceived)],
+              ['Pending payouts', formatBdt(summary?.pendingAmount)],
+              ['Agreements', String(summary?.totalInvestmentsCount ?? 0)],
+              ['Next due', nextDue ? `${formatBdt(nextDue.dueAmount)} · ${formatDate(nextDue.dueDate)}` : '—'],
+            ].map(([label, value]) => (
+              <div key={label} style={{ background: '#fff', border: '1px solid #e7e5e4', borderRadius: 8, padding: '8px 10px' }}>
+                <div style={{ color: '#78716c', textTransform: 'uppercase', letterSpacing: '0.06em', fontSize: 9 }}>{label}</div>
+                <div style={{ fontWeight: 700, marginTop: 4, color: FOREST }}>{value}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section style={{ padding: '14px 18px' }}>
+          <h2 style={{ fontSize: 12, fontWeight: 700, color: FOREST, margin: '0 0 8px' }}>Allocation by project</h2>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
+            <thead>
+              <tr style={{ background: CREAM, textAlign: 'left' }}>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4' }}>Project</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4', textAlign: 'right' }}>Agreements</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4', textAlign: 'right' }}>Share</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4', textAlign: 'right' }}>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(allocation.length ? allocation : [{ project: 'None recorded', count: 0, percentage: 0, amount: 0 }]).map((row) => (
+                <tr key={row.project}>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4' }}>{row.project}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4', textAlign: 'right' }}>{row.count}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4', textAlign: 'right' }}>{row.percentage}%</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4', textAlign: 'right' }}>{formatBdt(row.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+        <section style={{ padding: '4px 18px 14px' }}>
+          <h2 style={{ fontSize: 12, fontWeight: 700, color: FOREST, margin: '0 0 8px' }}>Transactions</h2>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
+            <thead>
+              <tr style={{ background: CREAM, textAlign: 'left' }}>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4' }}>Date</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4' }}>Type</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4' }}>Project</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4' }}>Reference</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4', textAlign: 'right' }}>Amount</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4', textAlign: 'right' }}>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(statementRows.length ? statementRows : [{ key: 'empty', date: '', type: '', projectName: 'No transactions', amount: 0, status: '' }]).map((ev) => (
+                <tr key={ev.key || `${ev.date}-${ev.projectName}`}>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4' }}>{ev.date ? formatDate(ev.date) : '—'}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4' }}>{EVENT_META[ev.type]?.label || ev.title || ev.type || '—'}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4' }}>{ev.projectName}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4' }}>{ev.referenceNo || ev.agreementRef || '—'}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4', textAlign: 'right' }}>{formatBdt(ev.amount)}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4', textAlign: 'right' }}>{eventStatus(ev)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+        <footer style={{ padding: '10px 18px 16px', fontSize: 9, color: '#78716c' }}>
+          TRIKON HOLDINGS · Confidential investor statement · Figures are in Bangladeshi Taka (BDT)
+        </footer>
+      </div>
     </div>
   );
 };

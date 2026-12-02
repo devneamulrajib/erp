@@ -15,6 +15,10 @@ const {
   BudgetCategory,
   PaySlip,
   Employee,
+  Sale,
+  SaleApproval,
+  Project,
+  ChartOfAccount,
 } = require('../models/associations');
 const logActivity = require('../utils/activityLog');
 const { notifyAccountant } = require('../utils/notify');
@@ -258,6 +262,47 @@ router.get('/', auth, async (req, res) => {
       }
     }
 
+
+    // 6. Module: Item Sales (status is derived from SaleApproval rows; no Sale.status column)
+    if (!type || type === 'Sale') {
+      try {
+        const sales = await Sale.findAll({
+          include: [
+            { model: SaleApproval },
+            { model: Project, attributes: ['id', 'name'] },
+            { model: ChartOfAccount, attributes: ['id', 'name'] },
+          ],
+          order: [['createdAt', 'DESC']],
+        });
+        sales.forEach((s) => {
+          const apps = s.SaleApprovals || [];
+          const itemStatus = (apps.length === 0 || apps.every((x) => x.approved)) ? 'approved' : 'pending';
+          if (targetStatus === 'all' || itemStatus === targetStatus) {
+            results.push({
+              id: s.id,
+              requestType: 'Sale',
+              typeLabel: 'Item Sale',
+              reference: s.code || `SAL-${s.id}`,
+              title: s.titleOfWork || s.code || 'Item Sale',
+              category: s.Project?.name || 'Sales',
+              amount: Number(s.grandTotal || 0),
+              requestedBy: s.addedBy || 'Staff',
+              date: s.date || s.createdAt,
+              status: itemStatus,
+              attachment: s.attachment,
+              details: {
+                customer: s.ChartOfAccount?.name,
+                paid: s.paid,
+                due: s.due,
+              },
+            });
+          }
+        });
+      } catch (err) {
+        console.error('Approvals fetch error (Sale):', err.message);
+      }
+    }
+
     // Sort newest requests first
     results.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
@@ -404,6 +449,43 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
 
     if (requestType === 'PaySlip') {
       return res.status(400).json({ message: 'Salary disbursements are approved from the Payroll (PaySlip) page, not here.' });
+    }
+
+
+    if (requestType === 'Sale') {
+      const sale = await Sale.findByPk(id, { include: [{ model: SaleApproval }] });
+      if (!sale) return res.status(404).json({ message: 'Record not found' });
+
+      const apps = sale.SaleApprovals || [];
+      if (apps.length === 0) {
+        await SaleApproval.create({
+          name: adminName,
+          approved: action === 'approved',
+          saleId: sale.id,
+        });
+      } else {
+        for (const a of apps) {
+          a.approved = action === 'approved';
+          await a.save();
+        }
+      }
+
+      await safeLog({
+        module: 'Sale',
+        action: action === 'approved' ? 'Approved' : 'Rejected',
+        message: `${action.toUpperCase()} item sale "${sale.code || sale.id}"${remarks ? ` - Note: ${remarks}` : ''}`,
+        amount: sale.grandTotal,
+        relatedType: 'Sale',
+        relatedId: sale.id,
+        performedBy: adminName,
+      });
+
+      const notifType = action === 'approved' ? 'SaleApproved' : 'SaleRejected';
+      const notifMsg = action === 'approved'
+        ? `Item sale "${sale.code || sale.id}" (৳${Number(sale.grandTotal || 0).toLocaleString()}) was approved by Admin.`
+        : `Item sale "${sale.code || sale.id}" was rejected by Admin. Reason: ${remarks || 'Not specified'}`;
+      await safeNotify(null, notifType, notifMsg, 'Sale', sale.id);
+      return res.json({ success: true, message: `Item sale ${action}` });
     }
 
     res.status(400).json({ message: 'Unsupported request type' });

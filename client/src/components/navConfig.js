@@ -111,25 +111,32 @@ const DASHBOARD_SUBPAGES = [
   { key: 'project', label: 'Project', icon: Building2, route: '/dashboard/project' },
   { key: 'inventory', label: 'Inventory', icon: ShoppingBag, route: '/dashboard/inventory' },
   { key: 'accounts', label: 'Accounts', icon: FileText, route: '/dashboard/accounts' },
-  { key: 'hrm', label: 'HRM', icon: UserRound, route: null },
+  { key: 'hrm', label: 'HRM', icon: UserRound, route: '/workspace?tab=hrm' },
   { key: 'crm', label: 'CRM', icon: Waypoints, route: null },
   { key: 'all', label: 'All', icon: Grid3x3, route: '/dashboard' },
   { key: 'workspace', label: 'My Workspace', icon: Sparkles, route: '/workspace' },
 ];
 
-const PROJECT_SUBPAGES = [
-  { key: 'project', label: 'Project', route: '/project-module/projects' },
-  { key: 'agreement', label: 'Agreement', route: '/accounts-module/agreement_list' },
-  { key: 'party-list', label: 'Party List', route: '/accounts-module/party_list' },
-  { key: 'site', label: 'Site', route: '/project-module/site' },
+export const PROJECT_SUBPAGES = [
+  { key: 'project', label: 'Projects', route: '/project-module/projects' },
+  { key: 'project-financials', label: 'Project P&L', route: '/project-module/project-financials' },
   {
-    key: 'flat-land',
-    label: 'Flat/Land',
+    key: 'units-sales',
+    label: 'Units & Sales',
     route: null,
     children: [
       { key: 'flat-land-item', label: 'Flat/Land', route: '/inventory-module/flat' },
       { key: 'flat-land-sale', label: 'Flat/Land Sale', route: '/inventory-module/flat-sale' },
       { key: 'installment-report', label: 'Installment Report', route: '/inventory-module/installment-report' },
+    ],
+  },
+  {
+    key: 'parties',
+    label: 'Parties & Agreements',
+    route: null,
+    children: [
+      { key: 'agreement', label: 'Agreement', route: '/accounts-module/agreement_list' },
+      { key: 'party-list', label: 'Party List', route: '/accounts-module/party_list' },
     ],
   },
   {
@@ -139,8 +146,8 @@ const PROJECT_SUBPAGES = [
     children: [
       { key: 'assign-share', label: 'Assign Share', route: '/project-module/share-project/assign-share' },
       { key: 'share-report', label: 'Share Report', route: '/project-module/share-project/share-report' },
-      { key: 'penalty-report', label: 'Penalty Report', route: '/project-module/share-project/penalty-report' },
-      { key: 'project-share-configuration', label: 'Project Share Configuration', route: '/project-module/share-project/configuration' },
+      { key: 'penalty-report', label: 'Penalty Report', route: '/project-module/share-project/penalty-report', comingSoon: true },
+      { key: 'project-share-configuration', label: 'Project Share Configuration', route: '/project-module/share-project/configuration', comingSoon: true },
     ],
   },
   {
@@ -152,7 +159,6 @@ const PROJECT_SUBPAGES = [
       { key: 'project-summary-report', label: 'Project Summary Report', route: '/project-module/reports/project-summary' },
       { key: 'project-progress-report', label: 'Project Progress Report', route: '/project-module/reports/project-progress' },
       { key: 'project-wise-income-statement', label: 'Project Wise Income Statement', route: '/project-module/reports/project-wise-income' },
-      { key: 'site-wise-income-statement', label: 'Site Wise Income Statement', route: '/project-module/reports/site-wise-income' },
       { key: 'amount-usage-report', label: 'Amount Usage Report', route: '/project-module/reports/amount-usage' },
     ],
   },
@@ -330,24 +336,26 @@ const INVESTOR_SUBPAGES = [
 
 const HRM_SUBPAGES = [
   { key: 'employee-list-direct', label: 'Employees & Salary', icon: Users, route: '/hrm-module/employee' },
-  { key: 'advance-loan-direct', label: 'Advance Salary / Loan', icon: HandCoins, route: '/hrm-module/employee' },
+  { key: 'advance-loan-direct', label: 'Advance Salary / Loan', icon: HandCoins, route: '/hrm-module/employee?tab=advance' },
   {
     key: 'employee-setup',
     label: 'Employee Setup',
     route: null,
     children: [
       { key: 'employee-list', label: 'Employee Directory', route: '/hrm-module/employee' },
-      { key: 'department', label: 'Department', route: '/hrm-module/department' },
-      { key: 'designation', label: 'Designation', route: '/hrm-module/designation' },
-      { key: 'shift', label: 'Shift', route: '/hrm-module/shift' },
-      { key: 'section', label: 'Section', route: '/hrm-module/section' },
-      { key: 'unit', label: 'Unit', route: '/hrm-module/unit' },
-      { key: 'increment', label: 'Increment', route: '/hrm-module/increment' },
+      // The catch-all /hrm-module/:subpage route only opens the employee list.
+      // These setup pages have no dedicated UI or APIs yet.
+      { key: 'department', label: 'Department', route: '/hrm-module/department', comingSoon: true },
+      { key: 'designation', label: 'Designation', route: '/hrm-module/designation', comingSoon: true },
+      { key: 'shift', label: 'Shift', route: '/hrm-module/shift', comingSoon: true },
+      { key: 'section', label: 'Section', route: '/hrm-module/section', comingSoon: true },
+      { key: 'unit', label: 'Unit', route: '/hrm-module/unit', comingSoon: true },
+      { key: 'increment', label: 'Increment', route: '/hrm-module/increment', comingSoon: true },
     ],
   },
-  { key: 'deduction-rules', label: 'Deduction Rules', route: '/hrm-module/deduction-rules' },
-  { key: 'allowance-deduction', label: 'Allowance & Deduction', route: '/hrm-module/allowance-deduction' },
-  { key: 'salary-grade', label: 'Salary Grade', route: '/hrm-module/salary-grade' },
+  { key: 'deduction-rules', label: 'Deduction Rules', route: '/hrm-module/deduction-rules', comingSoon: true },
+  { key: 'allowance-deduction', label: 'Allowance & Deduction', route: '/hrm-module/allowance-deduction', comingSoon: true },
+  { key: 'salary-grade', label: 'Salary Grade', route: '/hrm-module/salary-grade', comingSoon: true },
   { key: 'attendance-log', label: 'Attendance Log', route: '/hrm-module/attendance-log' },
   {
     key: 'tasks-worklog',
@@ -363,9 +371,9 @@ const HRM_SUBPAGES = [
   { key: 'attendance', label: 'Attendance', route: '/hrm-module/attendance' },
   { key: 'pay-slip-process', label: 'Pay Slip Process', route: '/hrm-module/pay-slip-process' },
   { key: 'pay-slip', label: 'Pay Slip', route: '/hrm-module/pay-slip' },
-  { key: 'bonus', label: 'Bonus', route: '/hrm-module/bonus' },
-  { key: 'bonus-generate', label: 'Bonus Generate', route: '/hrm-module/bonus-generate' },
-  { key: 'leave-type', label: 'Leave Type', route: '/hrm-module/leave-type' },
+  { key: 'bonus', label: 'Bonus', route: '/hrm-module/bonus', comingSoon: true },
+  { key: 'bonus-generate', label: 'Bonus Generate', route: '/hrm-module/bonus-generate', comingSoon: true },
+  { key: 'leave-type', label: 'Leave Type', route: '/hrm-module/leave-type', comingSoon: true },
   { key: 'leave-application', label: 'Leave Application', route: '/hrm-module/leave-application' },
   {
     key: 'reports',
@@ -373,12 +381,13 @@ const HRM_SUBPAGES = [
     icon: FileBarChart2,
     route: null,
     children: [
-      { key: 'daily-attendance-report', label: 'Daily Attendance Report', route: '/hrm-module/reports/daily-attendance' },
-      { key: 'attendance-register', label: 'Attendance Register', route: '/hrm-module/reports/attendance-register' },
-      { key: 'job-card', label: 'Job Card', route: '/hrm-module/reports/job-card' },
-      { key: 'leave-report', label: 'Leave Report', route: '/hrm-module/reports/leave-report' },
-      { key: 'salary-sheet', label: 'Salary Sheet', route: '/hrm-module/reports/salary-sheet' },
-      { key: 'salary-due-report', label: 'Salary Due Report', route: '/hrm-module/reports/salary-due' },
+      // /hrm-module/reports/:reportName currently renders the employee list, not a report.
+      { key: 'daily-attendance-report', label: 'Daily Attendance Report', route: '/hrm-module/reports/daily-attendance', comingSoon: true },
+      { key: 'attendance-register', label: 'Attendance Register', route: '/hrm-module/reports/attendance-register', comingSoon: true },
+      { key: 'job-card', label: 'Job Card', route: '/hrm-module/reports/job-card', comingSoon: true },
+      { key: 'leave-report', label: 'Leave Report', route: '/hrm-module/reports/leave-report', comingSoon: true },
+      { key: 'salary-sheet', label: 'Salary Sheet', route: '/hrm-module/reports/salary-sheet', comingSoon: true },
+      { key: 'salary-due-report', label: 'Salary Due Report', route: '/hrm-module/reports/salary-due', comingSoon: true },
     ],
   },
 ];
@@ -434,7 +443,7 @@ const SETTINGS_SUBPAGES = [
    ============================================================ */
 export const TOP_MODULES = [
   { key: 'dashboards',  label: 'Dashboards', shortLabel: 'Home',      icon: LayoutGrid,    route: '/dashboard',           children: DASHBOARD_SUBPAGES,   ui: { priority: 1, accent: 'slate' } },
-  { key: 'project',     label: 'Project',    shortLabel: 'Projects',  icon: Building2,     route: null,                   children: PROJECT_SUBPAGES,     ui: { priority: 2, accent: 'blue' } },
+  { key: 'project',     label: 'Project',    shortLabel: 'Projects',  icon: Building2,     route: '/project-module/projects', children: PROJECT_SUBPAGES,     ui: { priority: 2, accent: 'blue' } },
   { key: 'inventory',   label: 'Inventory',  shortLabel: 'Stock',     icon: ShoppingBag,   route: '/dashboard/inventory', children: INVENTORY_SUBPAGES,   ui: { priority: 3, accent: 'emerald' } },
   { key: 'requisition', label: 'Requisition',shortLabel: 'Requests',  icon: ClipboardList, route: null,                   children: REQUISITION_SUBPAGES, ui: { priority: 4, accent: 'amber' } },
   { key: 'accounts',    label: 'Accounting', shortLabel: 'Accounts',  icon: Calculator,    route: null,                   children: ACCOUNTING_SUBPAGES,  ui: { priority: 5, accent: 'violet' } },
@@ -525,18 +534,35 @@ export const findMenuItemByRoute = (pathname) => {
   return search(TOP_MODULES);
 };
 
+
+// Hide menu entries marked comingSoon or hidden, and parents left with no children.
+// Pages and routes stay in App.jsx so they can be turned back on later.
+function dropUnavailableNav(items) {
+  return (items || [])
+    .map((item) => {
+      if (item.comingSoon || item.hidden) return null;
+      if (item.children?.length) {
+        const children = dropUnavailableNav(item.children);
+        if (!children.length) return item.route ? { ...item, children: [] } : null;
+        return { ...item, children };
+      }
+      return item;
+    })
+    .filter(Boolean);
+}
+
 export const getModulesForRole = (userOrRole) => {
-  if (!userOrRole) return TOP_MODULES;
+  if (!userOrRole) return dropUnavailableNav(TOP_MODULES);
 
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole.role;
 
-  return TOP_MODULES.filter((m) => {
+  return dropUnavailableNav(TOP_MODULES.filter((m) => {
     // If the top module has an explicit role restriction, check that first
     if (m.roles && Array.isArray(m.roles) && role) {
       if (!m.roles.includes(role)) return false;
     }
     return canAccessModule(userOrRole, m.key);
-  });
+  }));
 };
 
 /* ============================================================
@@ -597,8 +623,8 @@ const roleDefaultNav = (user) => {
 // - Users WITH a list (Settings > Team Members) see only their sections, with
 //   "My Workspace" first; Tasks-only users get Tasks & Work Log as its own menu.
 export const getNavForUser = (user) => {
-  if (!user || isAdminUser(user)) return TOP_MODULES;
-  if (!hasExplicitModules(user)) return roleDefaultNav(user);
+  if (!user || isAdminUser(user)) return dropUnavailableNav(TOP_MODULES);
+  if (!hasExplicitModules(user)) return dropUnavailableNav(roleDefaultNav(user));
 
   const out = [];
   if (!canAccessModule(user, 'dashboards')) out.push(WORKSPACE_MODULE);
@@ -621,11 +647,11 @@ export const getNavForUser = (user) => {
       shortLabel: 'Tasks',
       icon: ListChecks,
       route: null,
-      children: tasks.children,
+      children: dropUnavailableNav(tasks.children),
       ui: { priority: 7, accent: 'rose' },
     });
   }
-  return out;
+  return dropUnavailableNav(out);
 };
 
 // Left sidebar for every staff user except admins and superadmins (they keep
@@ -637,7 +663,7 @@ export const shouldShowSidebar = (user) => Boolean(user) && !isAdminUser(user);
 const dropDeadLeaves = (items) =>
   items
     .map((item) => {
-      if (item.comingSoon) return null;
+      if (item.comingSoon || item.hidden) return null;
       if (item.children?.length) {
         const children = dropDeadLeaves(item.children);
         if (!children.length) return item.route ? { ...item, children: [] } : null;

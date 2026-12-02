@@ -1,0 +1,371 @@
+// server/utils/projectFinancials.js
+// Read-only project P&L: pulls every project-linked record in the ERP into one
+// picture (funds in, cost to build, revenue earned, collections) without new
+// tables. One authoritative source per money flow, so nothing is counted twice:
+//
+//   FUNDS IN (financing, not revenue)
+//     Investment.principalAmount (projectId; cancelled excluded)
+//     AssignShare.paidAmount     (projectId; share money collected)
+//   COST TO BUILD
+//     Material    Purchase.grandTotal (projectId)
+//                 Bill.grandTotal where the bill's contact is a Supplier
+//                 (purchase orders become these bills, so POs are not counted)
+//     Contractor  ContractorBill.grandTotal (projectId)
+//     Labour      LabourBill.totalPayable || grandTotal (projectId)
+//     Site cash   FundRequisition.paidAmount (projectId; cancelled/rejected excluded)
+//     Other       Expense.amount and PaymentVoucher.amount matched by project
+//                 NAME (rejected excluded; payment vouchers that settle a bill,
+//                 i.e. have invoiceBill, are skipped because the bill is counted)
+//   REVENUE EARNED
+//     FlatSale.grandTotal, Sale.grandTotal, AdjustmentBill.grandTotal,
+//     PeriodBill.grandTotal, Bill.grandTotal where the contact is not a
+//     Supplier (projectId); ReceiptVoucher.amount by project NAME when it is
+//     not tied to a bill or installment.
+//   NOT COUNTED (shown as info only): the general `vouchers` ledger (it mirrors
+//     expenses/payments above), journal and contra vouchers (adjustments and
+//     transfers), material usage (consumption of stock already bought), open
+//     purchase orders and work orders (commitments), agreement schedules.
+// Any record whose status reads rejected/cancelled is excluded everywhere.
+const { Op } = require('sequelize');
+
+const load = (name) => {
+  try {
+    return require(`../models/${name}`);
+  } catch {
+    return null;
+  }
+};
+const Project = load('Project');
+const Investment = load('Investment');
+const AssignShare = load('AssignShare');
+const Purchase = load('Purchase');
+const Bill = load('Bill');
+const ContractorBill = load('ContractorBill');
+const LabourBill = load('LabourBill');
+const FundRequisition = load('FundRequisition');
+const Expense = load('Expense');
+const PaymentVoucher = load('PaymentVoucher');
+const ReceiptVoucher = load('ReceiptVoucher');
+const FlatSale = load('FlatSale');
+const Sale = load('Sale');
+const AdjustmentBill = load('AdjustmentBill');
+const PeriodBill = load('PeriodBill');
+const Flat = load('Flat');
+const Task = load('Task');
+const PurchaseOrder = load('PurchaseOrder');
+const MaterialUsage = load('MaterialUsage');
+const JournalVoucher = load('JournalVoucher');
+const Workorder = load('Workorder');
+const ContractorWorkorder = load('ContractorWorkorder');
+const Agreement = load('Agreement');
+const ChartOfAccount = load('ChartOfAccount');
+
+const num = (v) => Number(v) || 0;
+const dead = (status) => /reject|cancel/i.test(String(status || ''));
+const toDate = (v) => {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+const rows = (Model, where) => (Model ? Model.findAll({ where, raw: true }).catch(() => []) : Promise.resolve([]));
+
+const COST_LABELS = {
+  material: 'Material',
+  contractor: 'Contractor & services',
+  labour: 'Labour',
+  site: 'Site cash (fund requisitions)',
+  other: 'Other project expenses',
+};
+const REVENUE_LABELS = {
+  flatSales: 'Flat / land sales',
+  sales: 'Item sales',
+  invoices: 'Client bills & invoices',
+  receipts: 'Other receipts',
+};
+const FUND_LABELS = { investors: 'Investor capital', shares: 'Share money' };
+
+function parseRange(query = {}) {
+  const from = toDate(query.from);
+  const to = toDate(query.to);
+  if (to) to.setHours(23, 59, 59, 999);
+  return { from, to };
+}
+const inRange = (d, { from, to }) => {
+  if (!from && !to) return true;
+  if (!d) return false;
+  if (from && d < from) return false;
+  if (to && d > to) return false;
+  return true;
+};
+
+async function supplierIds(contactIds) {
+  const ids = [...new Set(contactIds.filter(Boolean))];
+  if (!ids.length || !ChartOfAccount) return new Set();
+  const list = await ChartOfAccount.findAll({ where: { id: ids }, attributes: ['id', 'contactType'], raw: true }).catch(() => []);
+  return new Set(list.filter((c) => c.contactType === 'Supplier').map((c) => c.id));
+}
+
+// Every counted record for one project as a flat transaction list.
+async function collect(project, range) {
+  const id = project.id;
+  const byId = { projectId: id };
+  const byName = { project: project.name };
+  const [
+    investments, shares, purchases, bills, cBills, lBills, fundReqs, expenses, pVouchers, rVouchers,
+    flatSales, sales, adjBills, periodBills,
+  ] = await Promise.all([
+    rows(Investment, byId), rows(AssignShare, byId), rows(Purchase, byId), rows(Bill, byId),
+    rows(ContractorBill, byId), rows(LabourBill, byId), rows(FundRequisition, byId),
+    rows(Expense, byName), rows(PaymentVoucher, byName), rows(ReceiptVoucher, byName),
+    rows(FlatSale, byId), rows(Sale, byId), rows(AdjustmentBill, byId), rows(PeriodBill, byId),
+  ]);
+  const suppliers = await supplierIds(bills.map((b) => b.customerId));
+
+  const tx = [];
+  const add = (kind, category, source, r, f) => {
+    if (dead(r.status)) return;
+    const date = toDate(f.date);
+    if (!inRange(date, range)) return;
+    const amount = num(f.amount);
+    if (!amount) return;
+    tx.push({
+      key: `${source}-${r.id}`,
+      kind,
+      category,
+      categoryLabel: (kind === 'cost' ? COST_LABELS : kind === 'revenue' ? REVENUE_LABELS : FUND_LABELS)[category],
+      source,
+      ref: f.ref || `${source} #${r.id}`,
+      description: f.description || '',
+      date: date ? date.toISOString() : null,
+      amount,
+      settled: Math.min(amount, num(f.settled ?? amount)),
+      link: f.link || null,
+      siteId: r.siteId || null,
+      site: r.site || null,
+    });
+  };
+
+  investments.forEach((r) => add('fund', 'investors', 'Investment', r, {
+    date: r.investmentDate, amount: r.principalAmount, ref: r.investmentCode,
+    description: `${String(r.investmentType || '').replace(/_/g, ' ')} investment`, link: `/investments/${r.id}`,
+  }));
+  shares.forEach((r) => add('fund', 'shares', 'Share', r, {
+    date: r.createdAt, amount: r.paidAmount, ref: r.shareCode,
+    description: `${num(r.noOfShare)} shares`, link: '/project-module/share-project/share-report',
+  }));
+
+  purchases.forEach((r) => add('cost', 'material', 'Purchase', r, {
+    date: r.date, amount: r.grandTotal, settled: r.paid, ref: r.code, description: r.titleOfWork || r.note || 'Material purchase',
+    link: '/inventory-module/purchase-list',
+  }));
+  bills.forEach((r) => {
+    const supplier = suppliers.has(r.customerId);
+    add(supplier ? 'cost' : 'revenue', supplier ? 'material' : 'invoices', supplier ? 'Supplier bill' : 'Bill', r, {
+      date: r.date, amount: r.grandTotal, settled: r.paid, ref: r.code,
+      description: (r.contentBody || '').replace(/<[^>]+>/g, '').slice(0, 120) || (supplier ? 'Supplier bill' : 'Client bill'),
+      link: `/billing/bill/${r.id}`,
+    });
+  });
+  cBills.forEach((r) => add('cost', 'contractor', 'Contractor bill', r, {
+    date: r.date, amount: r.grandTotal, settled: r.paid, ref: r.code, description: r.titleOfWork || r.task || 'Contractor bill',
+    link: `/billing/contract_bill/${r.id}`,
+  }));
+  lBills.forEach((r) => add('cost', 'labour', 'Labour bill', r, {
+    date: r.date, amount: num(r.totalPayable) || r.grandTotal, settled: r.paid, ref: r.code,
+    description: r.titleOfWork || r.task || 'Labour / worker bill', link: `/service/labor-worker-bill-add/${r.id}`,
+  }));
+  fundReqs.forEach((r) => {
+    if (r.cancelled || r.rejected) return;
+    add('cost', 'site', 'Fund requisition', r, {
+      date: r.date, amount: r.paidAmount, ref: r.reference, description: r.purpose || r.category || 'Site fund',
+      link: '/requisition-module/fund-requisition',
+    });
+  });
+  expenses.forEach((r) => add('cost', 'other', 'Expense', r, {
+    date: r.date, amount: r.amount, settled: /approved/i.test(r.status) ? r.amount : 0, ref: r.reference || `EXP-${r.id}`,
+    description: r.category ? `${r.category} expense` : 'Expense', link: `/accounts-module/expense/${r.id}`,
+  }));
+  pVouchers.forEach((r) => {
+    if (r.invoiceBill) return; // settles a bill that is already counted
+    add('cost', 'other', 'Payment voucher', r, {
+      date: r.date, amount: r.amount, ref: r.voucherNo || `PV-${r.id}`, description: r.titleOfWork || r.item || r.comment || 'Payment',
+      link: '/accounts-module/payment-list',
+    });
+  });
+
+  flatSales.forEach((r) => add('revenue', 'flatSales', 'Flat sale', r, {
+    date: r.date, amount: r.grandTotal, settled: r.paid, ref: r.code || r.bookingNo, description: `Flat / land sale (${r.status || 'Booked'})`,
+    link: `/inventory-module/flat-sale/add/${r.id}`,
+  }));
+  sales.forEach((r) => add('revenue', 'sales', 'Sale', r, {
+    date: r.date, amount: r.grandTotal, settled: r.paid, ref: r.code, description: r.titleOfWork || 'Item sale',
+    link: `/billing/item-sale-create/${r.id}`,
+  }));
+  adjBills.forEach((r) => add('revenue', 'invoices', 'Adjustment bill', r, {
+    date: r.date, amount: r.grandTotal, settled: r.paid, ref: r.code, description: 'Adjustment bill',
+    link: `/billing/adjustment-bill/${r.id}`,
+  }));
+  periodBills.forEach((r) => add('revenue', 'invoices', 'Period bill', r, {
+    date: r.date, amount: r.grandTotal, settled: 0, ref: r.code, description: 'Period (percentage) bill',
+    link: `/billing/period-bill-add/${r.id}`,
+  }));
+  rVouchers.forEach((r) => {
+    if (r.invoiceBill || r.installment) return; // collection against a bill / sale already counted
+    add('revenue', 'receipts', 'Receipt voucher', r, {
+      date: r.date, amount: r.amount, ref: r.voucherNo || `RV-${r.id}`, description: r.titleOfWork || r.comment || 'Receipt',
+      link: '/accounts-module/receipt-list',
+    });
+  });
+
+  tx.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+  return tx;
+}
+
+function totalsOf(tx) {
+  const cost = Object.fromEntries(Object.keys(COST_LABELS).map((k) => [k, 0]));
+  const revenue = Object.fromEntries(Object.keys(REVENUE_LABELS).map((k) => [k, 0]));
+  const funds = Object.fromEntries(Object.keys(FUND_LABELS).map((k) => [k, 0]));
+  let paidOut = 0;
+  let collected = 0;
+  tx.forEach((t) => {
+    if (t.kind === 'cost') { cost[t.category] += t.amount; paidOut += t.settled; }
+    if (t.kind === 'revenue') { revenue[t.category] += t.amount; collected += t.settled; }
+    if (t.kind === 'fund') funds[t.category] += t.amount;
+  });
+  const sum = (o) => Object.values(o).reduce((s, v) => s + v, 0);
+  const costTotal = sum(cost);
+  const revenueTotal = sum(revenue);
+  const fundsTotal = sum(funds);
+  const profit = revenueTotal - costTotal;
+  return {
+    funds: { ...funds, total: fundsTotal },
+    cost: { ...cost, total: costTotal, paid: paidOut, payable: Math.max(0, costTotal - paidOut) },
+    revenue: { ...revenue, total: revenueTotal, collected, due: Math.max(0, revenueTotal - collected) },
+    profit,
+    margin: revenueTotal > 0 ? Math.round((profit / revenueTotal) * 1000) / 10 : null,
+    cashPosition: fundsTotal + collected - paidOut,
+  };
+}
+
+function monthlyOf(tx) {
+  const map = {};
+  tx.forEach((t) => {
+    if (!t.date || t.kind === 'fund') return;
+    const k = t.date.slice(0, 7);
+    map[k] = map[k] || { cost: 0, revenue: 0 };
+    map[k][t.kind] += t.amount;
+  });
+  const keys = Object.keys(map).sort();
+  if (!keys.length) return [];
+  const out = [];
+  const [y0, m0] = keys[0].split('-').map(Number);
+  const [y1, m1] = keys[keys.length - 1].split('-').map(Number);
+  for (let y = y0, m = m0; y < y1 || (y === y1 && m <= m1); m += 1) {
+    if (m > 12) { m = 1; y += 1; if (y > y1) break; }
+    const k = `${y}-${String(m).padStart(2, '0')}`;
+    const d = new Date(y, m - 1, 1);
+    out.push({ month: k, label: `${d.toLocaleString('en-US', { month: 'short' })} '${String(y).slice(2)}`, ...(map[k] || { cost: 0, revenue: 0 }) });
+  }
+  return out.slice(-24);
+}
+
+async function infoFor(project) {
+  const byId = { projectId: project.id };
+  const [flats, tasks, pos, usages, journals, workorders, cWorkorders, agreements] = await Promise.all([
+    rows(Flat, byId), rows(Task, byId), rows(PurchaseOrder, byId), rows(MaterialUsage, byId),
+    rows(JournalVoucher, { project: project.name }), rows(Workorder, byId), rows(ContractorWorkorder, byId),
+    rows(Agreement, { project: project.name }),
+  ]);
+  const flatCount = (s) => flats.filter((f) => (f.status || 'Available') === s).length;
+  const doneTasks = tasks.filter((t) => /complete|done/i.test(t.status || '')).length;
+  const taskProgress = tasks.length ? Math.round(tasks.reduce((s, t) => s + num(t.progress), 0) / tasks.length) : null;
+  const ratio = num(project.totalTask) > 0 ? Math.round((num(project.completeTask) / num(project.totalTask)) * 100) : null;
+  const openPos = pos.filter((p) => !p.convertedToBillId && !dead(p.status));
+  return {
+    units: {
+      total: flats.length,
+      available: flatCount('Available'),
+      booked: flatCount('Booked'),
+      sold: flatCount('Sold'),
+      unsoldValue: flats.filter((f) => f.status !== 'Sold').reduce((s, f) => s + (num(f.grandTotal) || num(f.price)), 0),
+    },
+    progress: {
+      percent: taskProgress ?? ratio,
+      tasks: tasks.length,
+      tasksDone: doneTasks,
+      projectTasks: num(project.totalTask),
+      projectTasksDone: num(project.completeTask),
+    },
+    notCounted: {
+      openPurchaseOrders: { count: openPos.length, amount: openPos.reduce((s, p) => s + num(p.grandTotal), 0) },
+      materialUsage: { count: usages.length, amount: usages.reduce((s, u) => s + num(u.grandTotal), 0) },
+      journalVouchers: { count: journals.length, amount: journals.reduce((s, j) => s + num(j.totalDebit), 0) },
+      clientWorkOrders: { count: workorders.length, amount: workorders.reduce((s, w) => s + num(w.grandTotal), 0) },
+      contractorWorkOrders: { count: cWorkorders.length, amount: cWorkorders.reduce((s, w) => s + num(w.grandTotal), 0) },
+      agreements: { count: agreements.length },
+    },
+  };
+}
+
+async function projectFinancials(id, query = {}) {
+  const project = await Project.findByPk(id, { attributes: { exclude: ['image'] }, raw: true });
+  if (!project) return null;
+  const range = parseRange(query);
+  const [tx, info] = await Promise.all([collect(project, range), infoFor(project)]);
+  const totals = totalsOf(tx);
+  const budget = num(project.budget);
+  return {
+    project: {
+      id: project.id, code: project.code, name: project.name, location: project.location, status: project.status,
+      projectManager: project.projectManager, startDate: project.startDate, endDate: project.endDate, budget,
+    },
+    range: { from: query.from || null, to: query.to || null },
+    labels: { cost: COST_LABELS, revenue: REVENUE_LABELS, funds: FUND_LABELS },
+    ...totals,
+    budgetUsedPct: budget > 0 ? Math.round((totals.cost.total / budget) * 1000) / 10 : null,
+    ...info,
+    monthly: monthlyOf(tx),
+    transactions: tx.slice(0, 500),
+    transactionCount: tx.length,
+  };
+}
+
+// Records pointing at a project id that no longer exists (e.g. a deleted and
+// re-created project) — surfaced so they are not silently lost.
+async function unlinkedRecords(projectIds) {
+  const sources = [
+    ['Investment', Investment, 'principalAmount'], ['Share', AssignShare, 'paidAmount'], ['Purchase', Purchase, 'grandTotal'],
+    ['Bill', Bill, 'grandTotal'], ['Contractor bill', ContractorBill, 'grandTotal'], ['Labour bill', LabourBill, 'grandTotal'],
+    ['Fund requisition', FundRequisition, 'paidAmount'], ['Flat sale', FlatSale, 'grandTotal'], ['Sale', Sale, 'grandTotal'],
+    ['Adjustment bill', AdjustmentBill, 'grandTotal'], ['Period bill', PeriodBill, 'grandTotal'],
+  ];
+  const out = [];
+  for (const [label, Model, field] of sources) {
+    const list = await rows(Model, { projectId: { [Op.ne]: null, [Op.notIn]: projectIds.length ? projectIds : [0] } });
+    const live = list.filter((r) => !dead(r.status));
+    if (live.length) {
+      out.push({ source: label, count: live.length, amount: live.reduce((s, r) => s + num(r[field]), 0), projectIds: [...new Set(live.map((r) => r.projectId))] });
+    }
+  }
+  return out;
+}
+
+async function projectsFinancialOverview(query = {}) {
+  const projects = await Project.findAll({ attributes: { exclude: ['image'] }, order: [['createdAt', 'DESC']], raw: true });
+  const range = parseRange(query);
+  const list = [];
+  for (const p of projects) {
+    const t = totalsOf(await collect(p, range));
+    list.push({
+      id: p.id, code: p.code, name: p.name, location: p.location, status: p.status, budget: num(p.budget),
+      funds: t.funds.total, cost: t.cost.total, costPaid: t.cost.paid, revenue: t.revenue.total,
+      collected: t.revenue.collected, profit: t.profit, margin: t.margin,
+    });
+  }
+  const sum = (k) => list.reduce((s, r) => s + num(r[k]), 0);
+  const totals = { funds: sum('funds'), cost: sum('cost'), revenue: sum('revenue'), collected: sum('collected'), costPaid: sum('costPaid') };
+  totals.profit = totals.revenue - totals.cost;
+  return { projects: list, totals, unlinked: await unlinkedRecords(projects.map((p) => p.id)) };
+}
+
+module.exports = { projectFinancials, projectsFinancialOverview };

@@ -199,7 +199,6 @@ function PurchaseOrderOverviewModal({ orderId, initialRow, onClose, onEdit }) {
               <OverviewField label="Date" value={data?.date || '-'} />
               <OverviewField label="Supplier" value={data?.supplier?.name || '-'} />
               <OverviewField label="Project" value={data?.project?.name || '-'} />
-              <OverviewField label="Site" value={data?.site?.name || '-'} />
               <OverviewField label="Task" value={data?.task || '-'} />
               <OverviewField label="Added By" value={data?.addedBy || '-'} />
               <OverviewField label="Attachment" value={

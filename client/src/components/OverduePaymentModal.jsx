@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { payInstallment } from '../api/flatSale';
+import { btnOutline, btnPrimary, inputClass } from './inventory/AdjustmentKit';
 
-export default function OverduePaymentModal({ open, saleId, installmentId, defaultAmount, onClose, onPaid }) {
+export default function OverduePaymentModal({
+  open, saleId, installmentId, defaultAmount, onClose, onPaid, title = 'Collect payment',
+}) {
   const [method, setMethod] = useState('Cash');
-  const [ifCheque, setIfCheque] = useState(false);
   const [amount, setAmount] = useState('');
   const [receiptNo, setReceiptNo] = useState('');
   const [comment, setComment] = useState('');
@@ -14,7 +16,6 @@ export default function OverduePaymentModal({ open, saleId, installmentId, defau
   useEffect(() => {
     if (!open) return;
     setMethod('Cash');
-    setIfCheque(false);
     setAmount(defaultAmount != null ? String(defaultAmount) : '');
     setReceiptNo('');
     setComment('');
@@ -23,24 +24,14 @@ export default function OverduePaymentModal({ open, saleId, installmentId, defau
 
   if (!open) return null;
 
-  function toggleCheque(checked) {
-    setIfCheque(checked);
-    setMethod(checked ? 'Cheque' : 'Cash');
-  }
-
-  function selectMethod(value) {
-    setMethod(value);
-    setIfCheque(value === 'Cheque');
-  }
-
   async function handleSubmit() {
     const numAmount = Number(amount);
     if (!method) {
-      setError('Payment Method is required');
+      setError('Choose how this payment was made.');
       return;
     }
     if (!numAmount || numAmount <= 0) {
-      setError('Amount is required');
+      setError('Enter an amount greater than zero.');
       return;
     }
     setSaving(true);
@@ -55,89 +46,73 @@ export default function OverduePaymentModal({ open, saleId, installmentId, defau
       onPaid?.(updatedSale);
       onClose();
     } catch (e) {
-      setError(e.response?.data?.message || e.message || 'Failed to record payment');
+      setError(e.response?.data?.message || e.message || 'Could not record this payment.');
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[60] p-4">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-md">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <h2 className="text-lg font-semibold">Overdue Payment</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
+      <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-stone-100 px-6 py-4">
+          <h2 className="text-lg font-semibold text-[#0f3d33]">{title}</h2>
+          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-[#f6f5f0] hover:text-slate-600" aria-label="Close">
             <X size={20} />
           </button>
         </div>
 
-        <div className="p-6 space-y-4">
-          {error && (
-            <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-              {error}
-            </div>
-          )}
+        <div className="space-y-4 p-6">
+          {error ? (
+            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>
+          ) : null}
 
           <div>
-            <label className="flex items-center gap-2 text-sm text-gray-700 mb-1">
-              Payment Method<span className="text-red-500">*</span>
-              <span className="ml-2 flex items-center gap-1 text-xs font-normal">
-                <input type="checkbox" checked={ifCheque} onChange={(e) => toggleCheque(e.target.checked)} />
-                if Cheque
-              </span>
-            </label>
-            <select
-              value={method}
-              onChange={(e) => selectMethod(e.target.value)}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-            >
+            <label className="mb-1 block text-sm font-medium text-slate-700">Payment method <span className="text-rose-500">*</span></label>
+            <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
               <option value="Cash">Cash</option>
               <option value="Cheque">Cheque</option>
             </select>
           </div>
 
           <div>
-            <label className="block text-sm text-gray-700 mb-1">Amount<span className="text-red-500">*</span></label>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Amount <span className="text-rose-500">*</span></label>
             <input
               type="number"
+              min="0"
+              step="any"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+              className={inputClass}
               placeholder="Amount"
             />
           </div>
 
           <div>
-            <label className="block text-sm text-gray-700 mb-1">Cheque/Receipt No</label>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Cheque / receipt no.</label>
             <input
               value={receiptNo}
               onChange={(e) => setReceiptNo(e.target.value)}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-              placeholder="Enter Cheque/Receipt No"
+              className={inputClass}
+              placeholder="Optional"
             />
           </div>
 
           <div>
-            <label className="block text-sm text-gray-700 mb-1">Comment</label>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Comment</label>
             <input
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-              placeholder="Enter Comment"
+              className={inputClass}
+              placeholder="Optional note"
             />
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-100">
-          <button onClick={onClose} className="px-4 py-2 text-sm rounded-md bg-gray-200 hover:bg-gray-300 text-gray-700">
-            Close
-          </button>
-          <button
-            onClick={handleSubmit}
-            disabled={saving}
-            className="px-5 py-2 text-sm rounded-md bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-60"
-          >
-            {saving ? 'Saving…' : 'Submit'}
+        <div className="flex items-center justify-end gap-3 border-t border-stone-100 px-6 py-4">
+          <button type="button" onClick={onClose} className={btnOutline}>Close</button>
+          <button type="button" onClick={handleSubmit} disabled={saving} className={btnPrimary}>
+            {saving ? 'Saving…' : 'Record payment'}
           </button>
         </div>
       </div>

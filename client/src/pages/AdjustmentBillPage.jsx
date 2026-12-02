@@ -44,7 +44,6 @@ export default function AdjustmentBillPage() {
   const [ledgers, setLedgers] = useState([]);
   const [chartGroups, setChartGroups] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [categories, setCategories] = useState([]);
   const [brands, setBrands] = useState([]);
   const [units, setUnits] = useState([]);
@@ -54,7 +53,6 @@ export default function AdjustmentBillPage() {
   const [ledger, setLedger] = useState('');
   const [code, setCode] = useState('');
   const [project, setProject] = useState('');
-  const [site, setSite] = useState('');
   const [refWoNo, setRefWoNo] = useState('');
   const [contentBody, setContentBody] = useState('');
   const [attachmentName, setAttachmentName] = useState('');
@@ -88,7 +86,6 @@ export default function AdjustmentBillPage() {
     getChartOfAccounts().then((res) => setLedgers(res.data || res)).catch(() => {});
     getChartOfGroups().then((res) => setChartGroups(res.data || res)).catch(() => {});
     api.get('/projects').then((res) => setProjects(res.data)).catch(() => {});
-    api.get('/sites').then((res) => setSites(res.data)).catch(() => {});
     getCategories().then(setCategories).catch(() => {});
     getBrands().then((res) => setBrands(res.data || res)).catch(() => {});
     getUnits().then((res) => setUnits(res.data || res)).catch(() => {});
@@ -107,7 +104,6 @@ export default function AdjustmentBillPage() {
       setLedger(rid(b.ledger));
       setCode(b.code || '');
       setProject(rid(b.project));
-      setSite(rid(b.site));
       setRefWoNo(b.refWoNo || '');
       setContentBody(b.contentBody || '');
       setProposedRows(b.proposedItems || []);
@@ -202,7 +198,7 @@ export default function AdjustmentBillPage() {
     try {
       const payload = {
         code, date, customer, ledger: ledger || null,
-        project: project || null, site: site || null, refWoNo, contentBody,
+        project: project || null, refWoNo, contentBody,
         proposedItems: proposedRows.map((r) => ({ ...r, amount: num(r.rate) * num(r.quantity) })),
         adjustmentItems: adjustmentRows.map((r) => ({ ...r, amount: num(r.rate) * num(r.quantity) })),
         attachment: attachmentName,
@@ -301,12 +297,6 @@ export default function AdjustmentBillPage() {
                 <select value={project} onChange={(e) => setProject(e.target.value)} className={inputCls}>
                   <option value="">Select Project</option>
                   {projects.map((p) => <option key={rid(p)} value={rid(p)}>{p.name}</option>)}
-                </select>
-              </Field>
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className={inputCls}>
-                  <option value="">Select Site</option>
-                  {sites.map((s) => <option key={rid(s)} value={rid(s)}>{s.name}</option>)}
                 </select>
               </Field>
               <Field label="Ref W/O No.">

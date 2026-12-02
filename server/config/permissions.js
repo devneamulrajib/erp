@@ -17,7 +17,7 @@ const MODULE_KEYS = [
   'accounts', // Accounting: vouchers, billing, assets, office budget, reports
   'hrm', // HRM & payroll
   'inventory', // Inventory & procurement
-  'project', // Projects, sites, flats, share project
+  'project', // Projects, flats, share project
   'requisition', // Material / service / fund requisitions
   'investors', // Investor management
   'crm', // CRM & leads

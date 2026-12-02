@@ -7,7 +7,6 @@ import SearchableSelect from '../components/SearchableSelect';
 import api from '../api/axios';
 import { getProjects } from '../api/project';
 import { getCustomers } from '../api/customer';
-import { getSites } from '../api/site';
 import { getFlats } from '../api/flat';
 
 function generateShareCode() {
@@ -18,7 +17,6 @@ function generateShareCode() {
 const emptyAssignForm = {
   project: '',
   shareCode: generateShareCode(),
-  site: '',
   flatLandNo: '',
   customer: '',
   noOfShare: 0,
@@ -53,7 +51,6 @@ export default function AssignShare() {
   const [bulkForm, setBulkForm] = useState(emptyBulkForm);
 
   const [projectListOptions, setProjectListOptions] = useState([]);
-  const [allSites, setAllSites] = useState([]);
   const [allFlats, setAllFlats] = useState([]);
   const [customerOptions, setCustomerOptions] = useState([]);
   const [optionsError, setOptionsError] = useState(null);
@@ -77,10 +74,9 @@ export default function AssignShare() {
     let cancelled = false;
     async function loadOptions() {
       try {
-        const [projectsRes, customers, sitesRes, flatsData] = await Promise.all([
+        const [projectsRes, customers, flatsData] = await Promise.all([
           getProjects(),
           getCustomers(),
-          getSites(),
           getFlats(),
         ]);
 
@@ -88,7 +84,6 @@ export default function AssignShare() {
 
         setProjectListOptions(projectsRes.data.map((p) => ({ value: p.id, label: p.name })));
         setCustomerOptions(customers.map((c) => ({ value: c.id, label: c.name })));
-        setAllSites(sitesRes.data);
         setAllFlats(Array.isArray(flatsData) ? flatsData : flatsData.flats || []);
       } catch (err) {
         console.error(err);
@@ -99,20 +94,14 @@ export default function AssignShare() {
     return () => { cancelled = true; };
   }, []);
 
-  const siteOptions = useMemo(() => {
-    if (!addForm.project) return [];
-    return allSites
-      .filter((s) => String(s.projectId) === String(addForm.project))
-      .map((s) => ({ value: s.id, label: s.name }));
-  }, [allSites, addForm.project]);
 
   const flatLandOptions = useMemo(() => {
     if (!addForm.project) return [];
     return allFlats
       .filter((f) => String(f.projectId) === String(addForm.project))
-      .filter((f) => !addForm.site || String(f.siteId) === String(addForm.site))
+      
       .map((f) => ({ value: f.id, label: f.flatLandNo }));
-  }, [allFlats, addForm.project, addForm.site]);
+  }, [allFlats, addForm.project]);
 
   const filteredRows = useMemo(() => {
     let data = rows;
@@ -159,12 +148,9 @@ export default function AssignShare() {
   }
 
   function handleProjectChange(value) {
-    setAddForm((prev) => ({ ...prev, project: value, site: '', flatLandNo: '' }));
+    setAddForm((prev) => ({ ...prev, project: value, flatLandNo: '' }));
   }
 
-  function handleSiteChange(value) {
-    setAddForm((prev) => ({ ...prev, site: value, flatLandNo: '' }));
-  }
 
   function handleBulkChange(field, value) {
     setBulkForm((prev) => ({ ...prev, [field]: value }));
@@ -209,7 +195,6 @@ export default function AssignShare() {
     setAddForm({
       project: row.projectId || '',
       shareCode: row.shareCode || generateShareCode(),
-      site: row.site || '',
       flatLandNo: row.flatLandNo || '',
       customer: row.customerId || '',
       noOfShare: row.noOfShare || 0,
@@ -485,17 +470,6 @@ export default function AssignShare() {
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-500 mb-1.5">Site</label>
-            <SearchableSelect
-              options={siteOptions}
-              value={addForm.site}
-              onChange={handleSiteChange}
-              placeholder={addForm.project ? 'Select Site' : 'Select a Project first'}
-              disabled={!addForm.project}
-              clearable
-            />
-          </div>
 
           <div>
             <label className="block text-xs font-medium text-slate-500 mb-1.5">Flat/Land No</label>

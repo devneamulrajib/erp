@@ -36,7 +36,6 @@ export default function QuotePage() {
   const [customers, setCustomers] = useState([]);
   const [chartGroups, setChartGroups] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [categories, setCategories] = useState([]);
   const [brands, setBrands] = useState([]);
   const [units, setUnits] = useState([]);
@@ -46,7 +45,6 @@ export default function QuotePage() {
   const [customer, setCustomer] = useState('');
   const [code, setCode] = useState('');
   const [project, setProject] = useState('');
-  const [site, setSite] = useState('');
   const [attachmentName, setAttachmentName] = useState('');
   const [contentBody, setContentBody] = useState('');
   const [contentFooter, setContentFooter] = useState('');
@@ -69,7 +67,6 @@ export default function QuotePage() {
       .catch(() => {});
     getChartOfGroups().then((res) => setChartGroups(res.data || res)).catch(() => {});
     api.get('/projects').then((res) => setProjects(res.data)).catch(() => {});
-    api.get('/sites').then((res) => setSites(res.data)).catch(() => {});
     getCategories().then(setCategories).catch(() => {});
     getBrands().then((res) => setBrands(res.data || res)).catch(() => {});
     getUnits().then((res) => setUnits(res.data || res)).catch(() => {});
@@ -88,7 +85,6 @@ export default function QuotePage() {
       setCustomer(rid(q.customer));
       setCode(q.code || '');
       setProject(rid(q.project));
-      setSite(rid(q.site));
       setContentBody(q.contentBody || '');
       setContentFooter(q.contentFooter || '');
       setRows(q.items || []);
@@ -147,7 +143,7 @@ export default function QuotePage() {
     try {
       const payload = {
         code, date, customer,
-        project: project || null, site: site || null,
+        project: project || null,
         contentBody, contentFooter,
         items: rows.map((r) => ({ ...r, amount: num(r.rate) * num(r.quantity) })),
         attachment: attachmentName,
@@ -238,12 +234,6 @@ export default function QuotePage() {
                 <select value={project} onChange={(e) => setProject(e.target.value)} className={inputCls}>
                   <option value="">Select Project</option>
                   {projects.map((p) => <option key={rid(p)} value={rid(p)}>{p.name}</option>)}
-                </select>
-              </Field>
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className={inputCls}>
-                  <option value="">Select Site</option>
-                  {sites.map((s) => <option key={rid(s)} value={rid(s)}>{s.name}</option>)}
                 </select>
               </Field>
               <Field label="Attachment">

@@ -36,7 +36,6 @@ export default function BillPage() {
   const [ledgers, setLedgers] = useState([]);
   const [chartGroups, setChartGroups] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [categories, setCategories] = useState([]);
   const [brands, setBrands] = useState([]);
   const [units, setUnits] = useState([]);
@@ -46,7 +45,6 @@ export default function BillPage() {
   const [ledger, setLedger] = useState('');
   const [code, setCode] = useState('');
   const [project, setProject] = useState('');
-  const [site, setSite] = useState('');
   const [refWoNo, setRefWoNo] = useState('');
   const [contentBody, setContentBody] = useState('');
   const [status, setStatus] = useState('Unpaid');
@@ -87,7 +85,6 @@ export default function BillPage() {
       .then((data) => setChartGroups(Array.isArray(data) ? data : (data?.rows || [])))
       .catch(() => {});
     api.get('/projects').then((res) => setProjects(Array.isArray(res.data) ? res.data : [])).catch(() => {});
-    api.get('/sites').then((res) => setSites(Array.isArray(res.data) ? res.data : [])).catch(() => {});
     getCategories().then((data) => setCategories(Array.isArray(data) ? data : [])).catch(() => {});
     getBrands().then((data) => setBrands(Array.isArray(data) ? data : [])).catch(() => {});
     getUnits().then((data) => setUnits(Array.isArray(data) ? data : [])).catch(() => {});
@@ -106,7 +103,6 @@ export default function BillPage() {
       setLedger(b.ledgerId || getId(b.Ledger) || getId(b.ledger) || '');
       setCode(b.code || '');
       setProject(b.projectId || getId(b.Project) || getId(b.project) || '');
-      setSite(b.siteId || getId(b.Site) || getId(b.site) || '');
       setRefWoNo(b.refWoNo || '');
       setContentBody(b.contentBody || '');
       setAttachmentUrl(b.attachment || '');
@@ -208,7 +204,7 @@ export default function BillPage() {
     setSubmitting(true);
     try {
       const payload = {
-        code, date, customer, ledger, project, site, refWoNo, contentBody,
+        code, date, customer, ledger, project, refWoNo, contentBody,
         items: rows.map((r) => ({ ...r, amount: num(r.rate) * num(r.quantity) })),
         attachment: attachmentUrl, status, vatIncluded, vatPercent, aitIncluded, aitPercent,
         interestRate, payments,
@@ -325,14 +321,6 @@ export default function BillPage() {
                   <option value="">Select Project</option>
                   {projects.map((p) => (
                     <option key={getId(p)} value={getId(p)}>{p.name}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className="input">
-                  <option value="">Select Site</option>
-                  {sites.map((s) => (
-                    <option key={getId(s)} value={getId(s)}>{s.name}</option>
                   ))}
                 </select>
               </Field>

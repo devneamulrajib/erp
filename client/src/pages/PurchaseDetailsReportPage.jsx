@@ -1,220 +1,306 @@
-import { useState, useEffect, useCallback } from 'react';
-import { LayoutGrid, ShoppingCart } from 'lucide-react';
-import Topbar from '../components/Topbar';
-import Breadcrumb from '../components/Breadcrumb';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../api/axios';
+import InventoryReportShell, { FilterField } from '../components/inventory/InventoryReportShell';
+import {
+  eid,
+  formatBdt,
+  formatDhaka,
+  isPoReceived,
+  listOf,
+  num,
+  orderedQty,
+  periodLabel,
+  purchaseItemList,
+  relName,
+  reportNo,
+} from '../components/inventory/inventoryReportExport';
 
-const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
+function voucherPaidDue(row) {
+  return { paid: num(row.paid), due: num(row.due) };
+}
 
 export default function PurchaseDetailsReportPage() {
-  const [rows, setRows] = useState([]);
+  const [purchases, setPurchases] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [project, setProject] = useState('');
+  const [supplier, setSupplier] = useState('');
   const [search, setSearch] = useState('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [pageSize, setPageSize] = useState(10);
-  const [page, setPage] = useState(1);
+  const [generatedAt, setGeneratedAt] = useState(() => formatDhaka());
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const params = {};
-      if (fromDate) params.from = fromDate;
-      if (toDate) params.to = toDate;
-      const res = await api.get('/purchase', { params });
-      setRows(res.data || []);
+      if (from) params.from = from;
+      if (to) params.to = to;
+      if (project) params.project = project;
+      const [pRes, oRes, projRes] = await Promise.all([
+        api.get('/purchase', { params }),
+        api.get('/purchase-order', { params }),
+        api.get('/projects'),
+      ]);
+      setPurchases(listOf(pRes.data));
+      setOrders(listOf(oRes.data));
+      setProjects(listOf(projRes.data));
+      setGeneratedAt(formatDhaka());
     } catch (err) {
-      console.error('Failed to load purchase details', err);
-      setError('Failed to load purchase details.');
+      setError(err.response?.data?.message || 'Could not load purchase details.');
+      setPurchases([]);
+      setOrders([]);
     } finally {
       setLoading(false);
     }
-  }, [fromDate, toDate]);
+  }, [from, to, project]);
 
   useEffect(() => { load(); }, [load]);
 
-  const filtered = rows.filter((r) => {
-    if (!search) return true;
-    const q = search.toLowerCase();
-    return r.code?.toLowerCase().includes(q) || r.reference?.toLowerCase().includes(q);
-  });
+  const vouchers = useMemo(() => {
+    const fromPurchases = purchases.map((p) => {
+      const items = purchaseItemList(p);
+      return {
+        id: `purchase-${eid(p)}`,
+        source: 'Purchase bill',
+        href: eid(p) ? `/inventory-module/purchase/${eid(p)}` : '',
+        code: p.code,
+        date: p.date,
+        supplier: relName(p, 'supplier', 'ChartOfAccount') || 'Unassigned supplier',
+        project: relName(p, 'project', 'Project') || '—',
+        site: relName(p, 'site', 'Site'),
+        items,
+        amount: num(p.grandTotal),
+        paid: num(p.paid),
+        due: num(p.due),
+      };
+    });
+    const fromOrders = orders.map((o) => {
+      const items = listOf(o.items);
+      const bill = o.bill;
+      const paid = bill ? num(bill.paid) : (o.paymentStatus === 'Paid' ? num(o.grandTotal) : 0);
+      const due = bill ? num(bill.due) : Math.max(0, num(o.grandTotal) - paid);
+      return {
+        id: `order-${eid(o)}`,
+        source: isPoReceived(o) ? 'Purchase order (received)' : 'Purchase order',
+        href: eid(o) ? `/procurement-module/purchase-order/${eid(o)}` : '',
+        code: o.code,
+        date: o.date,
+        supplier: relName(o, 'supplier') || 'Unassigned supplier',
+        project: relName(o, 'project') || '—',
+        site: relName(o, 'site'),
+        items,
+        amount: num(o.grandTotal),
+        paid,
+        due,
+      };
+    });
+    return [...fromPurchases, ...fromOrders];
+  }, [purchases, orders]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [search, pageSize, fromDate, toDate]);
+  const suppliers = useMemo(
+    () => [...new Set(vouchers.map((v) => v.supplier).filter(Boolean))].sort(),
+    [vouchers],
+  );
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return vouchers.filter((v) => {
+      if (supplier && v.supplier !== supplier) return false;
+      if (!q) return true;
+      const hay = [v.code, v.supplier, v.project, v.site, v.source, ...v.items.map((it) => it.itemName)]
+        .filter(Boolean).join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+  }, [vouchers, supplier, search]);
 
-  const totalAmount = filtered.reduce((sum, r) => sum + (Number(r.grandTotal) || 0), 0);
-  const totalDue = filtered.reduce((sum, r) => sum + (Number(r.due) || 0), 0);
+  const lines = useMemo(() => {
+    const out = [];
+    filtered.forEach((v) => {
+      const items = v.items.length ? v.items : [{ itemName: '—', unit: '', purchaseQty: 0, quantity: 0, rate: 0, amount: v.amount }];
+      items.forEach((it, i) => {
+        const qty = orderedQty(it) || num(it.purchaseQty) || num(it.quantity);
+        const first = i === 0;
+        const pd = voucherPaidDue(v);
+        out.push({
+          __id: `${v.id}-${i}`,
+          __voucher: v,
+          date: v.date,
+          code: v.code,
+          source: v.source,
+          href: v.href,
+          supplier: v.supplier,
+          project: v.project,
+          item: it.itemName || '—',
+          unit: it.unit || '',
+          qty,
+          rate: num(it.rate),
+          amount: num(it.amount ?? num(it.rate) * qty),
+          paid: first ? pd.paid : '',
+          due: first ? pd.due : '',
+        });
+      });
+    });
+    out.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.code || '').localeCompare(String(b.code || '')));
+    return out;
+  }, [filtered]);
+
+  const bySupplier = useMemo(() => {
+    const map = new Map();
+    lines.forEach((r) => {
+      const key = r.supplier || 'Unassigned supplier';
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(r);
+    });
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [lines]);
+
+  const sections = useMemo(() => bySupplier.map(([name, rows]) => ({
+    title: name,
+    rows,
+    subtotal: {
+      qty: rows.reduce((s, r) => s + num(r.qty), 0),
+      amount: rows.reduce((s, r) => s + num(r.amount), 0),
+      paid: rows.reduce((s, r) => s + num(r.paid), 0),
+      due: rows.reduce((s, r) => s + num(r.due), 0),
+    },
+  })), [bySupplier]);
+
+  const itemSections = useMemo(() => {
+    const map = new Map();
+    lines.forEach((r) => {
+      const key = r.item || '—';
+      const cur = map.get(key) || { item: key, qty: 0, amount: 0 };
+      cur.qty += num(r.qty);
+      cur.amount += num(r.amount);
+      map.set(key, cur);
+    });
+    const rows = [...map.values()].sort((a, b) => b.amount - a.amount);
+    if (!rows.length) return [];
+    return [{
+      title: 'Item-wise summary',
+      rows: rows.map((r) => ({
+        __id: `item-${r.item}`,
+        date: '',
+        code: '',
+        source: '',
+        supplier: '',
+        project: '',
+        item: r.item,
+        qty: r.qty,
+        rate: r.qty ? r.amount / r.qty : 0,
+        amount: r.amount,
+        paid: '',
+        due: '',
+      })),
+      subtotal: {
+        qty: rows.reduce((s, r) => s + r.qty, 0),
+        amount: rows.reduce((s, r) => s + r.amount, 0),
+      },
+    }];
+  }, [lines]);
+
+  const allSections = [...sections, ...itemSections];
+
+  const grandTotal = {
+    label: 'Grand Total',
+    qty: lines.reduce((s, r) => s + num(r.qty), 0),
+    amount: filtered.reduce((s, v) => s + v.amount, 0),
+    paid: filtered.reduce((s, v) => s + v.paid, 0),
+    due: filtered.reduce((s, v) => s + v.due, 0),
+  };
+
+  const summary = [
+    { label: 'Vouchers', value: String(filtered.length) },
+    { label: 'Purchase value', value: formatBdt(grandTotal.amount) },
+    { label: 'Paid', value: formatBdt(grandTotal.paid) },
+    { label: 'Due', value: formatBdt(grandTotal.due) },
+  ];
+
+  const charts = [
+    {
+      title: 'Value by supplier',
+      money: true,
+      items: sections.map((s) => ({ name: s.title, value: s.subtotal.amount })),
+    },
+    {
+      title: 'Value by item',
+      money: true,
+      items: (itemSections[0]?.rows || []).map((r) => ({ name: r.item, value: r.amount })),
+    },
+  ];
+
+  const columns = [
+    { key: 'date', header: 'Date', type: 'date', xlsxWidth: 14, pdfWidth: 22 },
+    {
+      key: 'code',
+      header: 'Voucher',
+      xlsxWidth: 16,
+      render: (row) => (row.href && row.code
+        ? <Link to={row.href} className="font-semibold text-[#0f3d33] underline-offset-2 hover:underline" onClick={(e) => e.stopPropagation()}>{row.code}</Link>
+        : (row.code || '')),
+    },
+    { key: 'source', header: 'Source', xlsxWidth: 22 },
+    { key: 'project', header: 'Project', xlsxWidth: 18 },
+    { key: 'item', header: 'Item', xlsxWidth: 22 },
+    { key: 'qty', header: 'Qty', type: 'qty' },
+    { key: 'rate', header: 'Rate', type: 'money' },
+    { key: 'amount', header: 'Amount', type: 'money' },
+    { key: 'paid', header: 'Paid', type: 'money' },
+    { key: 'due', header: 'Due', type: 'money' },
+  ];
+
+  const hasFilters = Boolean(from || to || project || supplier || search.trim());
+  const projectName = projects.find((p) => String(eid(p)) === String(project))?.name;
+  const filterSummary = [
+    projectName ? `Project: ${projectName}` : null,
+    supplier ? `Supplier: ${supplier}` : null,
+    search.trim() ? `Search: ${search.trim()}` : null,
+  ].filter(Boolean).join(' · ') || 'All suppliers and projects';
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 text-left">
-      <Topbar />
-
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
-          <div>
-            <Breadcrumb
-              items={[
-                { label: 'Home', to: '/dashboard' },
-                { label: 'Inventory', to: '/dashboard/inventory' },
-                { label: 'Purchase Details' },
-              ]}
-            />
-            <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">Purchase Details Report</h1>
-            <p className="text-sm text-slate-500 mt-0.5">All purchases with amounts and due balances</p>
-          </div>
-        </div>
-
-        {error && (
-          <div className="bg-red-50 border border-red-100 text-red-700 text-sm rounded-xl px-4 py-3 mb-5">{error}</div>
-        )}
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Purchases</div>
-            <div className="text-xl font-semibold text-slate-900">{filtered.length}</div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 col-span-2 sm:col-span-1">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Amount</div>
-            <div className="text-xl font-semibold text-slate-900">{totalAmount.toLocaleString()}</div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Due</div>
-            <div className="text-xl font-semibold text-red-600">{totalDue.toLocaleString()}</div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 bg-slate-50/50">
-            <div className="flex items-center gap-2 text-sm text-slate-500">
-              <span>Show</span>
-              <select
-                value={pageSize}
-                onChange={(e) => setPageSize(Number(e.target.value))}
-                className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-              >
-                {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-              <span>entries</span>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-              />
-              <span className="text-slate-400 text-sm">to</span>
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-              />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search code / reference..."
-                className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-56 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
-              />
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50 text-slate-500 whitespace-nowrap">
-                  <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Code</th>
-                  <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Date</th>
-                  <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Reference</th>
-                  <th className="px-5 py-3 text-right font-medium text-xs uppercase tracking-wide">Subtotal</th>
-                  <th className="px-5 py-3 text-right font-medium text-xs uppercase tracking-wide">Grand Total</th>
-                  <th className="px-5 py-3 text-right font-medium text-xs uppercase tracking-wide">Paid</th>
-                  <th className="px-5 py-3 text-right font-medium text-xs uppercase tracking-wide">Due</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loading ? (
-                  <tr><td colSpan={7} className="text-center py-16 text-slate-400 text-sm">Loading...</td></tr>
-                ) : pageRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="text-center py-16">
-                      <div className="flex flex-col items-center gap-2 text-slate-400">
-                        <LayoutGrid size={28} strokeWidth={1.5} />
-                        <p className="text-sm">No purchases found.</p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  pageRows.map((row) => (
-                    <tr key={row.id} className="hover:bg-slate-50/70 transition-colors whitespace-nowrap">
-                      <td className="px-5 py-3.5">
-                        <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 text-indigo-600 px-2.5 py-1 text-xs font-mono font-medium ring-1 ring-inset ring-indigo-600/10">
-                          <ShoppingCart size={12} />
-                          {row.code}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-slate-600">{row.date}</td>
-                      <td className="px-5 py-3.5 text-slate-600">{row.reference || '-'}</td>
-                      <td className="px-5 py-3.5 text-right text-slate-600">{Number(row.subtotal || 0).toLocaleString()}</td>
-                      <td className="px-5 py-3.5 text-right text-slate-700 font-medium">{Number(row.grandTotal || 0).toLocaleString()}</td>
-                      <td className="px-5 py-3.5 text-right text-emerald-600">{Number(row.paid || 0).toLocaleString()}</td>
-                      <td className="px-5 py-3.5 text-right">
-                        <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${
-                          Number(row.due) > 0 ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'
-                        }`}>
-                          {Number(row.due || 0).toLocaleString()}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="flex items-center justify-between px-5 py-4 border-t border-slate-100">
-            <span className="text-sm text-slate-500">
-              Showing <span className="font-medium text-slate-700">{filtered.length === 0 ? 0 : (page - 1) * pageSize + 1}</span> to{' '}
-              <span className="font-medium text-slate-700">{Math.min(page * pageSize, filtered.length)}</span> of{' '}
-              <span className="font-medium text-slate-700">{filtered.length}</span> entries
-            </span>
-            <div className="flex gap-1.5">
-              <button
-                disabled={page === 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="px-3 py-1.5 rounded-lg text-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white transition-colors"
-              >
-                Previous
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-                <button
-                  key={n}
-                  onClick={() => setPage(n)}
-                  className={`w-9 h-9 rounded-lg text-sm font-medium transition-colors ${
-                    n === page ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-50'
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
-              <button
-                disabled={page === totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="px-3 py-1.5 rounded-lg text-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white transition-colors"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <InventoryReportShell
+      title="Purchase Details"
+      loading={loading}
+      error={error}
+      onRetry={load}
+      hasFilters={hasFilters}
+      onReset={() => { setFrom(''); setTo(''); setProject(''); setSupplier(''); setSearch(''); }}
+      period={periodLabel(from, to)}
+      generatedAt={generatedAt}
+      reportNo={reportNo('PD')}
+      filterSummary={filterSummary}
+      summary={summary}
+      charts={charts}
+      columns={columns}
+      sections={allSections}
+      grandTotal={grandTotal}
+      emptyText="No purchase bills or purchase orders in this period."
+      filters={(
+        <>
+          <FilterField label="From"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label="To"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label="Project">
+            <select value={project} onChange={(e) => setProject(e.target.value)}>
+              <option value="">All projects</option>
+              {projects.map((p) => <option key={eid(p)} value={eid(p)}>{p.name}</option>)}
+            </select>
+          </FilterField>
+          <FilterField label="Supplier">
+            <select value={supplier} onChange={(e) => setSupplier(e.target.value)}>
+              <option value="">All suppliers</option>
+              {suppliers.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </FilterField>
+          <FilterField label="Search">
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Voucher, item…" />
+          </FilterField>
+        </>
+      )}
+    />
   );
 }

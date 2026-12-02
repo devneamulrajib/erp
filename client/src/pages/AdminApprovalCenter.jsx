@@ -1,5 +1,6 @@
 // client/src/pages/AdminApprovalCenter.jsx
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2, XCircle, Clock, Search, RefreshCw, FileText,
   Filter, Eye, ArrowUpRight, ShieldCheck, Check, X, AlertCircle
@@ -12,10 +13,11 @@ import { getApprovalRequests, submitApprovalAction } from '../api/approvals';
 const STATUS_TABS = ['pending', 'approved', 'rejected', 'all'];
 
 export default function AdminApprovalCenter() {
+  const [searchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('pending');
-  const [typeFilter, setTypeFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState(searchParams.get('type') || '');
   const [search, setSearch] = useState('');
   const [viewing, setViewing] = useState(null);
   const [rejectionModal, setRejectionModal] = useState(null);
@@ -156,6 +158,7 @@ export default function AdminApprovalCenter() {
                 <option value="ReceiptVoucher">Receipt Voucher</option>
                 <option value="JournalVoucher">Journal Voucher</option>
                 <option value="ContraVoucher">Contra Voucher</option>
+                <option value="Sale">Item Sale</option>
               </select>
 
               <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/80 text-xs">

@@ -31,7 +31,7 @@ export const ACCESS_MODULES = [
   { key: 'accounts', label: 'Accounting', description: 'Vouchers, billing, assets, office budget, bank & reports' },
   { key: 'hrm', label: 'HRM & Payroll', description: 'Employees, salary, attendance, leave, pay slips, bonus' },
   { key: 'inventory', label: 'Inventory & Procurement', description: 'Products, purchases, purchase orders, stock, sales' },
-  { key: 'project', label: 'Projects', description: 'Projects, sites, flats/land, agreements, share project' },
+  { key: 'project', label: 'Projects', description: 'Projects, flats/land, agreements, share project' },
   { key: 'requisition', label: 'Requisition', description: 'Material, service/work and fund requisitions' },
   { key: 'investors', label: 'Investors', description: 'Investor list, investments, portfolio reports' },
   { key: 'crm', label: 'CRM', description: 'Leads, call center, visits, CRM setup' },
@@ -89,6 +89,13 @@ export function isApproverRole(userOrRole) {
 export function isAccountantRole(userOrRole) {
   const roles = getAllUserRoles(userOrRole);
   return roles.includes('accountant');
+}
+
+// Approve, reject, pay or cancel a fund requisition.
+// Includes extra roles on the user, not only the primary role.
+export function canApproveFundRequisition(userOrRole) {
+  const roles = getAllUserRoles(userOrRole);
+  return roles.includes('superadmin') || roles.includes('admin') || roles.includes('accountant');
 }
 
 const ROUTE_MODULE_MAP = [

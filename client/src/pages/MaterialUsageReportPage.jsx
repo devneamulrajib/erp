@@ -1,222 +1,207 @@
-import { useState, useEffect, useCallback } from 'react';
-import { LayoutGrid, Wrench } from 'lucide-react';
-import Topbar from '../components/Topbar';
-import Breadcrumb from '../components/Breadcrumb';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../api/axios';
+import InventoryReportShell, { FilterField } from '../components/inventory/InventoryReportShell';
+import {
+  eid,
+  formatBdt,
+  formatDhaka,
+  formatQty,
+  listOf,
+  num,
+  periodLabel,
+  relName,
+  reportNo,
+} from '../components/inventory/inventoryReportExport';
+import { employeeLabel } from '../components/inventory/AdjustmentKit';
 
-const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
+function usageLines(entries, employees) {
+  const rows = [];
+  entries.forEach((u) => {
+    const items = listOf(u.items || u.MaterialUsageItems);
+    const project = relName(u, 'project', 'Project') || 'Unassigned project';
+      const staff = employeeLabel(employees, u.employee) || u.employee || '';
+    const list = items.length ? items : [{ itemName: '—', unit: '', useQty: 0, rate: 0, amount: num(u.grandTotal) }];
+    list.forEach((it, i) => {
+      rows.push({
+        __id: `${eid(u)}-${i}`,
+        date: u.date,
+        code: u.code,
+        project,
+            staff,
+        titleOfWork: u.titleOfWork || '',
+        item: it.itemName || '—',
+        unit: it.unit || '',
+        qty: num(it.useQty),
+        rate: num(it.rate),
+        amount: num(it.amount ?? num(it.rate) * num(it.useQty)),
+        projectId: u.projectId ?? u.project?.id ?? u.Project?.id,
+          });
+    });
+  });
+  return rows;
+}
 
 export default function MaterialUsageReportPage() {
-  const [rows, setRows] = useState([]);
+  const [entries, setEntries] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [project, setProject] = useState('');
   const [search, setSearch] = useState('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [pageSize, setPageSize] = useState(10);
-  const [page, setPage] = useState(1);
+  const [generatedAt, setGeneratedAt] = useState(() => formatDhaka());
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const params = {};
-      if (fromDate) params.from = fromDate;
-      if (toDate) params.to = toDate;
-      const res = await api.get('/material-usage', { params });
-      setRows(res.data || []);
+      if (from) params.from = from;
+      if (to) params.to = to;
+      if (project) params.project = project;
+      const [uRes, pRes, eRes] = await Promise.all([
+        api.get('/material-usage', { params }),
+        api.get('/projects'),
+        api.get('/employee').catch(() => ({ data: [] })),
+      ]);
+      setEntries(listOf(uRes.data));
+      setProjects(listOf(pRes.data));
+      setEmployees(listOf(eRes.data));
+      setGeneratedAt(formatDhaka());
     } catch (err) {
-      console.error('Failed to load material usage report', err);
-      setError('Failed to load material usage report.');
+      setError(err.response?.data?.message || 'Could not load the material usage report.');
+      setEntries([]);
     } finally {
       setLoading(false);
     }
-  }, [fromDate, toDate]);
+  }, [from, to, project]);
 
   useEffect(() => { load(); }, [load]);
 
-  const filtered = rows.filter((r) => {
-    if (!search) return true;
-    const q = search.toLowerCase();
-    return (
-      r.code?.toLowerCase().includes(q) ||
-      r.employee?.toLowerCase().includes(q) ||
-      r.Project?.name?.toLowerCase().includes(q) ||
-      r.Site?.name?.toLowerCase().includes(q)
-    );
-  });
+  const lines = useMemo(() => usageLines(entries, employees), [entries, employees]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [search, pageSize, fromDate, toDate]);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return lines.filter((r) => {
+      if (!q) return true;
+      return [r.code, r.project, r.staff, r.item, r.titleOfWork]
+        .filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
+    }).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  }, [lines, search]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const sections = useMemo(() => {
+    const map = new Map();
+    filtered.forEach((r) => {
+      const key = r.project || 'No project';
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(r);
+    });
+    return [...map.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([key, rows]) => {
+        return {
+          title: key,
+          rows,
+          subtotal: {
+            qty: rows.reduce((s, r) => s + r.qty, 0),
+            amount: rows.reduce((s, r) => s + r.amount, 0),
+          },
+        };
+      });
+  }, [filtered]);
 
-  const totalAmount = filtered.reduce((sum, r) => sum + (Number(r.grandTotal) || 0), 0);
-  const totalItemsUsed = filtered.reduce(
-    (sum, r) => sum + (r.MaterialUsageItems || []).reduce((s, it) => s + (Number(it.useQty) || 0), 0),
-    0
-  );
+  const grandTotal = {
+    label: 'Grand Total',
+    qty: filtered.reduce((s, r) => s + r.qty, 0),
+    amount: filtered.reduce((s, r) => s + r.amount, 0),
+  };
+
+  const byProject = useMemo(() => {
+    const map = new Map();
+    filtered.forEach((r) => {
+      const cur = map.get(r.project) || { name: r.project, amount: 0 };
+      cur.amount += r.amount;
+      map.set(r.project, cur);
+    });
+    return [...map.values()].sort((a, b) => b.amount - a.amount);
+  }, [filtered]);
+
+  const byItem = useMemo(() => {
+    const map = new Map();
+    filtered.forEach((r) => {
+      const cur = map.get(r.item) || { name: r.item, value: 0 };
+      cur.value += r.qty;
+      map.set(r.item, cur);
+    });
+    return [...map.values()].sort((a, b) => b.value - a.value).slice(0, 6);
+  }, [filtered]);
+
+  const entryCount = new Set(filtered.map((r) => r.code)).size;
+  const summary = [
+    { label: 'Usage entries', value: String(entryCount) },
+    { label: 'Line items', value: String(filtered.length) },
+    { label: 'Quantity used', value: formatQty(grandTotal.qty) },
+    { label: 'Value used', value: formatBdt(grandTotal.amount) },
+  ];
+
+  const charts = [
+    { title: 'Usage by project', money: true, items: byProject.map((p) => ({ name: p.name, value: p.amount })) },
+    { title: 'Most used items', money: false, items: byItem },
+  ];
+
+  const columns = [
+    { key: 'date', header: 'Date', type: 'date', xlsxWidth: 14 },
+    { key: 'code', header: 'Voucher', xlsxWidth: 16 },
+    { key: 'item', header: 'Item', xlsxWidth: 24 },
+    { key: 'unit', header: 'Unit', xlsxWidth: 8 },
+    { key: 'qty', header: 'Qty', type: 'qty' },
+    { key: 'rate', header: 'Rate', type: 'money' },
+    { key: 'amount', header: 'Amount', type: 'money' },
+    { key: 'staff', header: 'Issued by', xlsxWidth: 18 },
+  ];
+
+  const hasFilters = Boolean(from || to || project || search.trim());
+  const projectName = projects.find((p) => String(eid(p)) === String(project))?.name;
+  const filterSummary = [
+    projectName ? `Project: ${projectName}` : null,
+    search.trim() ? `Search: ${search.trim()}` : null,
+  ].filter(Boolean).join(' · ') || 'All projects';
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 text-left">
-      <Topbar />
-
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
-          <div>
-            <Breadcrumb
-              items={[
-                { label: 'Home', to: '/dashboard' },
-                { label: 'Inventory', to: '/dashboard/inventory' },
-                { label: 'Material Usage Report' },
-              ]}
-            />
-            <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">Material Usage Report</h1>
-            <p className="text-sm text-slate-500 mt-0.5">Materials consumed across projects and sites</p>
-          </div>
-        </div>
-
-        {error && (
-          <div className="bg-red-50 border border-red-100 text-red-700 text-sm rounded-xl px-4 py-3 mb-5">{error}</div>
-        )}
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Entries</div>
-            <div className="text-xl font-semibold text-slate-900">{filtered.length}</div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 col-span-2 sm:col-span-1">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Amount</div>
-            <div className="text-xl font-semibold text-slate-900">{totalAmount.toLocaleString()}</div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Qty Used</div>
-            <div className="text-xl font-semibold text-slate-900">{totalItemsUsed.toLocaleString()}</div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 bg-slate-50/50">
-            <div className="flex items-center gap-2 text-sm text-slate-500">
-              <span>Show</span>
-              <select
-                value={pageSize}
-                onChange={(e) => setPageSize(Number(e.target.value))}
-                className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-              >
-                {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-              <span>entries</span>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-              />
-              <span className="text-slate-400 text-sm">to</span>
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-              />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search code / employee / project..."
-                className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-64 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
-              />
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50 text-slate-500 whitespace-nowrap">
-                  <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Code</th>
-                  <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Date</th>
-                  <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Employee</th>
-                  <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Project</th>
-                  <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Site</th>
-                  <th className="px-5 py-3 text-right font-medium text-xs uppercase tracking-wide">Items</th>
-                  <th className="px-5 py-3 text-right font-medium text-xs uppercase tracking-wide">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loading ? (
-                  <tr><td colSpan={7} className="text-center py-16 text-slate-400 text-sm">Loading...</td></tr>
-                ) : pageRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="text-center py-16">
-                      <div className="flex flex-col items-center gap-2 text-slate-400">
-                        <LayoutGrid size={28} strokeWidth={1.5} />
-                        <p className="text-sm">No material usage records found.</p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  pageRows.map((row) => (
-                    <tr key={row.id} className="hover:bg-slate-50/70 transition-colors whitespace-nowrap">
-                      <td className="px-5 py-3.5">
-                        <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 text-indigo-600 px-2.5 py-1 text-xs font-mono font-medium ring-1 ring-inset ring-indigo-600/10">
-                          <Wrench size={12} />
-                          {row.code}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-slate-600">{row.date}</td>
-                      <td className="px-5 py-3.5 text-slate-600">{row.employee || '-'}</td>
-                      <td className="px-5 py-3.5 text-slate-600">{row.Project?.name || '-'}</td>
-                      <td className="px-5 py-3.5 text-slate-600">{row.Site?.name || '-'}</td>
-                      <td className="px-5 py-3.5 text-right text-slate-600">{(row.MaterialUsageItems || []).length}</td>
-                      <td className="px-5 py-3.5 text-right text-slate-700 font-medium">{Number(row.grandTotal || 0).toLocaleString()}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="flex items-center justify-between px-5 py-4 border-t border-slate-100">
-            <span className="text-sm text-slate-500">
-              Showing <span className="font-medium text-slate-700">{filtered.length === 0 ? 0 : (page - 1) * pageSize + 1}</span> to{' '}
-              <span className="font-medium text-slate-700">{Math.min(page * pageSize, filtered.length)}</span> of{' '}
-              <span className="font-medium text-slate-700">{filtered.length}</span> entries
-            </span>
-            <div className="flex gap-1.5">
-              <button
-                disabled={page === 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="px-3 py-1.5 rounded-lg text-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white transition-colors"
-              >
-                Previous
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-                <button
-                  key={n}
-                  onClick={() => setPage(n)}
-                  className={`w-9 h-9 rounded-lg text-sm font-medium transition-colors ${
-                    n === page ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-50'
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
-              <button
-                disabled={page === totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="px-3 py-1.5 rounded-lg text-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white transition-colors"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <InventoryReportShell
+      title="Material Usage Report"
+      loading={loading}
+      error={error}
+      onRetry={load}
+      hasFilters={hasFilters}
+      onReset={() => { setFrom(''); setTo(''); setProject(''); setSearch(''); }}
+      period={periodLabel(from, to)}
+      generatedAt={generatedAt}
+      reportNo={reportNo('MU')}
+      filterSummary={filterSummary}
+      summary={summary}
+      charts={charts}
+      columns={columns}
+      sections={sections}
+      grandTotal={grandTotal}
+      emptyText="No material usage has been recorded in this period. When materials are issued to a project, each line will appear here by project, item and date."
+      filters={(
+        <>
+          <FilterField label="From"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
+          <FilterField label="To"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FilterField>
+          <FilterField label="Project">
+            <select value={project} onChange={(e) => setProject(e.target.value)}>
+              <option value="">All projects</option>
+              {projects.map((p) => <option key={eid(p)} value={eid(p)}>{p.name}</option>)}
+            </select>
+          </FilterField>
+          <FilterField label="Search">
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Item, project, voucher…" />
+          </FilterField>
+        </>
+      )}
+    />
   );
 }

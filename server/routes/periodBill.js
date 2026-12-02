@@ -94,7 +94,7 @@ router.post('/', auth, async (req, res) => {
       date: req.body.date,
       customerId: customer,
       ledgerId: ledger || null,
-      siteId: site || null,
+      siteId: site === undefined ? undefined : (site || null),
       refWoNo: req.body.refWoNo,
       startDate: req.body.startDate,
       endDate: req.body.endDate,

@@ -131,7 +131,7 @@ router.post('/', auth, async (req, res) => {
     const order = await PurchaseOrder.create({
       code: code || generateCode(),
       date, supplierId: supplier, projectId: project || null,
-      titleOfWork, task, siteId: site || null, categoryId: category || null, reference,
+      titleOfWork, task, siteId: site === undefined ? undefined : (site || null), categoryId: category || null, reference,
       subtotal,
       grandTotal: subtotal,
       attachment,

@@ -1,306 +1,481 @@
-import { useEffect, useState, useCallback } from 'react';
-import api from '../api/axios';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Banknote, RotateCcw, Search, Wallet } from 'lucide-react';
+import logo from '../assets/trikon-logo.png';
 import { getInstallmentReport } from '../api/flatSale';
-import Topbar from '../components/Topbar';
-import Breadcrumb from '../components/Breadcrumb';
+import { getProjects } from '../api/project';
 import OverduePaymentModal from '../components/OverduePaymentModal';
-import { Check, Search, LayoutGrid } from 'lucide-react';
+import {
+  Accordion, EmptyState, ErrorBanner, KpiCard, PageHeader, PageShell,
+  btnOutline, btnPrimary, cardClass, inputClass, listOf, num, todayISO, useToast, Toast,
+} from '../components/inventory/AdjustmentKit';
+import {
+  Chip, DownloadMenu, FlatLandTabs, eid, formatBdt, projectName, unitNo,
+} from '../components/inventory/FlatLandKit';
+import {
+  COMPANY, COMPANY_SUB, downloadCsv, downloadPdfFromElement, downloadXlsx,
+  formatDate, formatDhaka, periodLabel, reportFileName, reportNo,
+} from '../components/inventory/inventoryReportExport';
 
-function num(v) {
-  return Number(v) || 0;
+function asList(data) {
+  return Array.isArray(data) ? data : listOf(data);
 }
+
+function isOverdue(row, today) {
+  if (num(row.installmentDue) <= 0) return false;
+  const d = row.installmentDate ? String(row.installmentDate).slice(0, 10) : '';
+  return d && d < today;
+}
+
+function instStatus(row, today) {
+  if (num(row.installmentDue) <= 0) return 'Paid';
+  if (isOverdue(row, today)) return 'Overdue';
+  return 'Due';
+}
+
+const PRINT_CSS = `
+  .inv-rpt { --forest: #0f3d33; --cream: #f6f5f0; --lime: #d9f99d; }
+  .inv-paper {
+    width: 210mm; max-width: 100%; margin: 0 auto; background: #fff;
+    color: #1c1917; box-shadow: 0 18px 50px rgba(15,61,51,.10);
+    border: 1px solid #e7e5e4; padding: 14mm 14mm 16mm;
+  }
+  .inv-paper table { width: 100%; border-collapse: collapse; }
+  .inv-paper thead th {
+    background: #0f3d33; color: #d9f99d; font-size: 9px; font-weight: 700;
+    letter-spacing: .06em; text-transform: uppercase; padding: 6px 6px;
+    border: 1px solid #0f3d33;
+  }
+  .inv-paper td { border: 1px solid #e7e5e4; padding: 5px 6px; font-size: 11px; vertical-align: middle; }
+  .inv-paper .grp td { background: #0f3d33; color: #d9f99d; font-weight: 700; letter-spacing: .05em; font-size: 10px; text-transform: uppercase; border-color: #0f3d33; }
+  .inv-paper .sub td { background: #f6f5f0; color: #0f3d33; font-weight: 700; border-top: 1px solid #0f3d33; }
+  .inv-paper .grand td { background: #0f3d33; color: #d9f99d; font-weight: 700; border-color: #0f3d33; }
+  .inv-paper .alert td { background: #fff1f2; color: #9f1239; }
+  .inv-paper .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .inv-paper-host {
+    position: fixed; left: -10000px; top: 0; width: 210mm; min-height: 1px;
+    overflow: visible; pointer-events: none; z-index: -1;
+  }
+  .inv-paper-host .inv-paper { width: 210mm !important; max-width: 210mm !important; margin: 0 !important; }
+  .inv-paper.inv-capture { box-shadow: none !important; border: none !important; width: 210mm !important; max-width: none !important; margin: 0 !important; }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm 10mm 12mm; }
+    html, body { background: #fff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    .inv-print-hide { display: none !important; }
+    .inv-paper-host { position: static !important; left: auto !important; top: auto !important; width: auto !important; z-index: auto !important; pointer-events: auto !important; }
+    .inv-paper { width: 100% !important; max-width: none !important; margin: 0 !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
+    .inv-paper thead { display: table-header-group; }
+    .inv-paper tr { break-inside: avoid; page-break-inside: avoid; }
+  }
+`;
 
 export default function InstallmentReport() {
   const [rows, setRows] = useState([]);
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [toast, setToast] = useToast();
+  const [busy, setBusy] = useState(false);
 
+  const [filterProject, setFilterProject] = useState('');
+  const [filterCustomer, setFilterCustomer] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [salesBy, setSalesBy] = useState('');
-  const [filterProject, setFilterProject] = useState('');
   const [search, setSearch] = useState('');
-  const [pageSize, setPageSize] = useState(10);
-  const [page, setPage] = useState(1);
 
-  const [payModal, setPayModal] = useState(null); // { saleId, installmentId, defaultAmount }
+  const [pay, setPay] = useState(null);
+  const paperRef = useRef(null);
+  const today = todayISO();
 
-  const loadRows = useCallback(async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const data = await getInstallmentReport({ from, to, salesBy, project: filterProject });
-      setRows(Array.isArray(data) ? data : []);
+      const params = {};
+      if (from) params.from = from;
+      if (to) params.to = to;
+      if (filterProject) params.project = filterProject;
+      const [data, pData] = await Promise.all([getInstallmentReport(params), getProjects()]);
+      setRows(asList(data));
+      setProjects(asList(pData));
     } catch (e) {
-      setError(e.response?.data?.message || e.message || 'Failed to load installment report');
+      setError(e.response?.data?.message || e.message || 'Could not load the installment report.');
+      setRows([]);
     } finally {
       setLoading(false);
     }
-  }, [from, to, salesBy, filterProject]);
+  }, [from, to, filterProject]);
 
-  useEffect(() => {
-    loadRows();
-  }, [loadRows]);
+  useEffect(() => { load(); }, [load]);
 
-  useEffect(() => {
-    api.get('/projects').then((res) => setProjects(res.data)).catch(() => {});
-  }, []);
+  const customers = useMemo(() => {
+    const names = [...new Set(rows.map((r) => r.customerName).filter((n) => n && n !== '-'))];
+    return names.sort((a, b) => a.localeCompare(b));
+  }, [rows]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [search, pageSize]);
-
-  const filtered = rows.filter((r) => {
-    if (!search.trim()) return true;
+  const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return [r.customerName, r.project?.name, r.flat?.flatLandNo, r.salesBy]
-      .filter(Boolean)
-      .some((v) => String(v).toLowerCase().includes(q));
-  });
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
-  const totalDue = filtered.reduce((s, r) => s + num(r.installmentDue), 0);
-  const totalRecovered = filtered.reduce((s, r) => s + num(r.recovered), 0);
+    return rows.filter((r) => {
+      if (filterCustomer && r.customerName !== filterCustomer) return false;
+      if (filterStatus && instStatus(r, today) !== filterStatus) return false;
+      if (!q) return true;
+      return [r.customerName, projectName(r, projects), unitNo(r), r.salesBy]
+        .filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [rows, filterCustomer, filterStatus, search, today, projects]);
 
-  function handlePaid(updatedSale) {
-    setRows((prev) => prev.map((r) => {
-      if (String(r.saleId) !== String(updatedSale._id)) return r;
-      const inst = (updatedSale.installments || []).find((i) => String(i._id) === String(r.installmentId));
-      if (!inst) return r;
-      return {
+  const kpis = useMemo(() => {
+    const receivable = filtered.reduce((s, r) => s + num(r.installmentAmount), 0);
+    const collected = filtered.reduce((s, r) => s + num(r.recovered), 0);
+    const due = filtered.reduce((s, r) => s + num(r.installmentDue), 0);
+    const overdue = filtered.reduce((s, r) => s + (isOverdue(r, today) ? num(r.installmentDue) : 0), 0);
+    const overdueCount = filtered.filter((r) => isOverdue(r, today)).length;
+    return { receivable, collected, due, overdue, overdueCount };
+  }, [filtered, today]);
+
+  const groups = useMemo(() => {
+    const map = new Map();
+    filtered.forEach((r) => {
+      const key = r.customerName || 'Unknown customer';
+      if (!map.has(key)) map.set(key, { customer: key, rows: [] });
+      map.get(key).rows.push(r);
+    });
+    return [...map.values()].map((g) => {
+      const due = g.rows.reduce((s, r) => s + num(r.installmentDue), 0);
+      const overdue = g.rows.reduce((s, r) => s + (isOverdue(r, today) ? num(r.installmentDue) : 0), 0);
+      const amount = g.rows.reduce((s, r) => s + num(r.installmentAmount), 0);
+      const recovered = g.rows.reduce((s, r) => s + num(r.recovered), 0);
+      return { ...g, due, overdue, amount, recovered };
+    }).sort((a, b) => b.overdue - a.overdue || a.customer.localeCompare(b.customer));
+  }, [filtered, today]);
+
+  const hasFilters = Boolean(filterProject || filterCustomer || filterStatus || from || to || search.trim());
+  const period = periodLabel(from, to);
+  const generatedAt = formatDhaka();
+  const number = reportNo('FLI');
+  const filterSummary = [
+    filterProject ? projects.find((p) => String(eid(p)) === String(filterProject))?.name : null,
+    filterCustomer || null,
+    filterStatus || null,
+  ].filter(Boolean).join(' · ') || 'None';
+
+  const exportSpec = useMemo(() => ({
+    title: 'Installment Report',
+    period,
+    generatedAt,
+    reportNo: number,
+    filters: filterSummary,
+    filterSummary,
+    columns: [
+      { key: 'customerName', header: 'Customer' },
+      { key: 'projectName', header: 'Project' },
+      { key: 'unit', header: 'Unit' },
+      { key: 'installmentDate', header: 'Date', type: 'date' },
+      { key: 'status', header: 'Status' },
+      { key: 'installmentAmount', header: 'Amount', type: 'money' },
+      { key: 'recovered', header: 'Collected', type: 'money' },
+      { key: 'installmentDue', header: 'Due', type: 'money' },
+    ],
+    sections: groups.map((g) => ({
+      title: g.customer,
+      rows: g.rows.map((r) => ({
         ...r,
-        paid: updatedSale.paid,
-        due: updatedSale.due,
-        recovered: inst.recovered || 0,
-        installmentDue: (inst.amount || 0) - (inst.recovered || 0),
-      };
-    }));
+        projectName: projectName(r, projects),
+        unit: unitNo(r),
+        status: instStatus(r, today),
+      })),
+      subtotal: { installmentAmount: g.amount, recovered: g.recovered, installmentDue: g.due },
+    })),
+    grandTotal: {
+      label: 'Grand total',
+      installmentAmount: kpis.receivable,
+      recovered: kpis.collected,
+      installmentDue: kpis.due,
+    },
+  }), [groups, period, generatedAt, number, filterSummary, projects, today, kpis]);
+
+  async function onAction(kind) {
+    if (kind === 'print') { window.print(); return; }
+    setBusy(true);
+    try {
+      if (kind === 'csv') downloadCsv(exportSpec);
+      else if (kind === 'xlsx') await downloadXlsx(exportSpec);
+      else if (kind === 'pdf') await downloadPdfFromElement(paperRef.current, reportFileName('Installment Report', 'pdf'));
+    } catch (e) {
+      setToast({ type: 'err', message: e.message || 'Could not download the report.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handlePaid() {
+    setPay(null);
+    setToast({ type: 'ok', message: 'Payment recorded.' });
+    load();
   }
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 text-left">
-      <Topbar />
-
-      <div className="max-w-[1500px] mx-auto px-4 sm:px-6 py-6">
-        {/* Header */}
-        <div className="mb-6">
-          <Breadcrumb
-            items={[
+    <div className="inv-rpt">
+      <style>{PRINT_CSS}</style>
+      <div className="inv-print-hide">
+        <PageShell>
+          <PageHeader
+            crumbs={[
               { label: 'Home', to: '/dashboard' },
-              { label: 'Flat/Land', to: '/inventory-module/flat-sale' },
-              { label: 'Installment Report' },
+              { label: 'Project', to: '/project-module/projects' },
+              { label: 'Installment report' },
             ]}
-          />
-          <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">Installment Report</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Track installment recoveries and outstanding dues</p>
-        </div>
+            title="Installment report"
+            subtitle="See what is still due, highlight overdue payments, and collect when a customer pays."
+          >
+            <FlatLandTabs />
+            <DownloadMenu onAction={onAction} busy={busy} />
+          </PageHeader>
 
-        {error && (
-          <div className="bg-red-50 border border-red-100 text-red-700 text-sm rounded-xl px-4 py-3 mb-5">{error}</div>
-        )}
+          {error ? <ErrorBanner message={error} onRetry={load} /> : null}
 
-        {/* Summary strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Rows</div>
-            <div className="text-xl font-semibold text-slate-900">{rows.length}</div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Matching Search</div>
-            <div className="text-xl font-semibold text-slate-900">{filtered.length}</div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Recovered</div>
-            <div className="text-xl font-semibold text-emerald-600">{totalRecovered.toLocaleString()}</div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Outstanding Due</div>
-            <div className="text-xl font-semibold text-red-600">{totalDue.toLocaleString()}</div>
-          </div>
-        </div>
-
-        {/* Filters panel */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 mb-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">From</label>
-              <input
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">To</label>
-              <input
-                type="date"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">Sales By</label>
-              <input
-                value={salesBy}
-                onChange={(e) => setSalesBy(e.target.value)}
-                placeholder="Select value"
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">Project</label>
-              <select
-                value={filterProject}
-                onChange={(e) => setFilterProject(e.target.value)}
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
-              >
-                <option value="">Select Project</option>
-                {projects.map((p) => (
-                  <option key={p._id} value={p._id}>{p.name}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Table panel */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          {/* Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 bg-slate-50/50">
-            <div className="flex items-center gap-2 text-sm text-slate-500">
-              <span>Show</span>
-              <select
-                value={pageSize}
-                onChange={(e) => setPageSize(Number(e.target.value))}
-                className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-              >
-                {[10, 25, 50].map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-              <span>entries</span>
-            </div>
-
-            <div className="relative">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search installments..."
-                className="border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm w-64 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
-              />
-            </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <KpiCard label="Receivable" value={formatBdt(kpis.receivable)} icon={Wallet} loading={loading} />
+            <KpiCard label="Collected" value={formatBdt(kpis.collected)} icon={Banknote} tone="lime" loading={loading} />
+            <KpiCard label="Due" value={formatBdt(kpis.due)} tone="amber" loading={loading} />
+            <KpiCard
+              label="Overdue"
+              value={formatBdt(kpis.overdue)}
+              hint={kpis.overdueCount ? `${kpis.overdueCount} installment${kpis.overdueCount === 1 ? '' : 's'}` : 'None overdue'}
+              icon={AlertTriangle}
+              tone="slate"
+              loading={loading}
+            />
           </div>
 
-          {/* Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50 text-slate-500 whitespace-nowrap">
-                  {['ID', 'Project', 'Flat/Land', 'Customer Name', 'Total Value', 'Paid', 'Due',
-                    'Installment Date', 'Installment Amount', 'Recovered', 'Installment Due', 'Sales By'].map((h) => (
-                    <th key={h} className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wide">{h}</th>
-                  ))}
-                  <th className="px-4 py-3 text-right font-medium text-xs uppercase tracking-wide">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loading ? (
-                  <tr><td colSpan={13} className="text-center py-16 text-slate-400 text-sm">Loading…</td></tr>
-                ) : paged.length === 0 ? (
-                  <tr>
-                    <td colSpan={13} className="text-center py-16">
-                      <div className="flex flex-col items-center gap-2 text-slate-400">
-                        <LayoutGrid size={28} strokeWidth={1.5} />
-                        <p className="text-sm">No entries found. Try adjusting your filters.</p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  paged.map((row, i) => (
-                    <tr key={`${row.saleId}-${row.installmentId}`} className="hover:bg-slate-50/70 transition-colors whitespace-nowrap">
-                      <td className="px-4 py-3.5 text-slate-400 font-mono text-xs">{(page - 1) * pageSize + i + 1}</td>
-                      <td className="px-4 py-3.5 text-slate-600">{row.project?.name || '-'}</td>
-                      <td className="px-4 py-3.5 text-indigo-600 font-medium">{row.flat?.flatLandNo || '-'}</td>
-                      <td className="px-4 py-3.5 text-slate-600">{row.customerName || '-'}</td>
-                      <td className="px-4 py-3.5 text-slate-600">{num(row.totalValue).toLocaleString()}</td>
-                      <td className="px-4 py-3.5 text-emerald-600 font-medium">{num(row.paid).toLocaleString()}</td>
-                      <td className="px-4 py-3.5 text-red-500 font-medium">{num(row.due).toLocaleString()}</td>
-                      <td className="px-4 py-3.5 text-slate-600">{row.installmentDate || '-'}</td>
-                      <td className="px-4 py-3.5 text-slate-600">{num(row.installmentAmount).toLocaleString()}</td>
-                      <td className="px-4 py-3.5 text-slate-600">{num(row.recovered).toLocaleString()}</td>
-                      <td className="px-4 py-3.5 font-semibold text-slate-900">{num(row.installmentDue).toLocaleString()}</td>
-                      <td className="px-4 py-3.5 text-slate-600">{row.salesBy || '-'}</td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex justify-end">
-                          <button
-                            title="Record recovery payment"
-                            onClick={() => setPayModal({
-                              saleId: row.saleId,
-                              installmentId: row.installmentId,
-                              defaultAmount: row.installmentDue,
-                            })}
-                            disabled={num(row.installmentDue) <= 0}
-                            className="w-8 h-8 flex items-center justify-center rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 transition-colors disabled:opacity-40 disabled:hover:bg-indigo-50"
-                          >
-                            <Check size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Pagination */}
-          <div className="flex items-center justify-between px-5 py-4 border-t border-slate-100">
-            <span className="text-sm text-slate-500">
-              Showing <span className="font-medium text-slate-700">{filtered.length === 0 ? 0 : (page - 1) * pageSize + 1}</span> to{' '}
-              <span className="font-medium text-slate-700">{Math.min(page * pageSize, filtered.length)}</span> of{' '}
-              <span className="font-medium text-slate-700">{filtered.length}</span> entries
-            </span>
-            <div className="flex gap-1.5">
-              <button
-                disabled={page === 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="px-3 py-1.5 rounded-lg text-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white transition-colors"
-              >
-                Previous
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-                <button
-                  key={n}
-                  onClick={() => setPage(n)}
-                  className={`w-9 h-9 rounded-lg text-sm font-medium transition-colors ${
-                    n === page ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-50'
-                  }`}
-                >
-                  {n}
-                </button>
+          <div className={`${cardClass} p-4`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Chip active={!filterStatus} onClick={() => setFilterStatus('')}>All</Chip>
+              {['Due', 'Overdue', 'Paid'].map((s) => (
+                <Chip key={s} active={filterStatus === s} onClick={() => setFilterStatus(s)}>{s}</Chip>
               ))}
-              <button
-                disabled={page === totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="px-3 py-1.5 rounded-lg text-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white transition-colors"
-              >
-                Next
-              </button>
+              {projects.length > 0 && (
+                <>
+                  <span className="mx-1 h-4 w-px bg-stone-200" />
+                  <Chip active={!filterProject} onClick={() => setFilterProject('')}>All projects</Chip>
+                  {projects.map((p) => (
+                    <Chip key={eid(p)} active={String(filterProject) === String(eid(p))} onClick={() => setFilterProject(eid(p))}>
+                      {p.name}
+                    </Chip>
+                  ))}
+                </>
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <label className="text-xs text-slate-500">
+                From
+                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={`${inputClass} mt-1`} />
+              </label>
+              <label className="text-xs text-slate-500">
+                To
+                <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={`${inputClass} mt-1`} />
+              </label>
+              {customers.length > 0 && (
+                <label className="text-xs text-slate-500">
+                  Customer
+                  <select value={filterCustomer} onChange={(e) => setFilterCustomer(e.target.value)} className={`${inputClass} mt-1 min-w-[180px]`}>
+                    <option value="">All customers</option>
+                    {customers.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </label>
+              )}
+              <div className="relative min-w-[200px] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-8 size-4 text-slate-400" />
+                <label className="block text-xs text-slate-500">
+                  Search
+                  <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Customer, unit or project…" className={`${inputClass} mt-1 pl-9`} />
+                </label>
+              </div>
+              {hasFilters && (
+                <button type="button" onClick={() => { setFilterProject(''); setFilterCustomer(''); setFilterStatus(''); setFrom(''); setTo(''); setSearch(''); }} className={btnOutline}>
+                  <RotateCcw className="size-4" /> Reset
+                </button>
+              )}
             </div>
           </div>
-        </div>
+
+          {loading ? (
+            <div className={`${cardClass} px-6 py-16 text-center text-sm text-slate-500`}>Loading installments…</div>
+          ) : filtered.length === 0 ? (
+            <div className={cardClass}>
+              <EmptyState
+                icon={Wallet}
+                title={hasFilters ? 'No installments match these filters' : 'No installment schedule yet'}
+                text={hasFilters ? 'Try a different project, customer or date range.' : 'When you book a unit and generate a plan, the schedule will show up here.'}
+                resetLabel="Clear filters"
+                onReset={hasFilters ? () => { setFilterProject(''); setFilterCustomer(''); setFilterStatus(''); setFrom(''); setTo(''); setSearch(''); } : undefined}
+              />
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {groups.map((g) => (
+                <div key={g.customer} className={`${cardClass} overflow-hidden ${g.overdue > 0 ? 'ring-1 ring-rose-200' : ''}`}>
+                  <Accordion
+                    title={g.customer}
+                    hint={`${g.rows.length} installment${g.rows.length === 1 ? '' : 's'} · due ${formatBdt(g.due)}${g.overdue > 0 ? ` · overdue ${formatBdt(g.overdue)}` : ''}`}
+                    defaultOpen={g.overdue > 0 || groups.length <= 4}
+                    forceOpen={filterStatus === 'Overdue' ? true : undefined}
+                  >
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full text-sm">
+                        <thead className="text-slate-500">
+                          <tr>
+                            {['Date', 'Unit', 'Project', 'Amount', 'Collected', 'Due', 'Status', ''].map((h) => (
+                              <th key={h} className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide">{h}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {g.rows.map((r) => {
+                            const status = instStatus(r, today);
+                            const overdue = status === 'Overdue';
+                            return (
+                              <tr key={`${r.saleId}-${r.installmentId}`} className={`border-t border-stone-100 ${overdue ? 'bg-rose-50' : ''}`}>
+                                <td className="px-3 py-2">{formatDate(r.installmentDate)}</td>
+                                <td className="px-3 py-2">{unitNo(r)}</td>
+                                <td className="px-3 py-2 text-slate-600">{projectName(r, projects)}</td>
+                                <td className="px-3 py-2 tabular-nums">{formatBdt(r.installmentAmount)}</td>
+                                <td className="px-3 py-2 tabular-nums">{formatBdt(r.recovered)}</td>
+                                <td className={`px-3 py-2 tabular-nums font-medium ${overdue ? 'text-rose-700' : ''}`}>{formatBdt(r.installmentDue)}</td>
+                                <td className="px-3 py-2">
+                                  <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    status === 'Paid' ? 'bg-emerald-50 text-emerald-800'
+                                      : overdue ? 'bg-rose-100 text-rose-800'
+                                        : 'bg-amber-50 text-amber-800'
+                                  }`}>{status}</span>
+                                </td>
+                                <td className="px-3 py-2 text-right">
+                                  {num(r.installmentDue) > 0 ? (
+                                    <button
+                                      type="button"
+                                      className={overdue ? btnPrimary : btnOutline}
+                                      onClick={() => setPay({
+                                        saleId: r.saleId,
+                                        installmentId: r.installmentId,
+                                        amount: r.installmentDue,
+                                      })}
+                                    >
+                                      Collect payment
+                                    </button>
+                                  ) : null}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Accordion>
+                </div>
+              ))}
+            </div>
+          )}
+        </PageShell>
+      </div>
+
+      <div className="inv-paper-host" aria-hidden="true">
+        <article ref={paperRef} className="inv-paper" aria-label="Installment Report">
+          <header className="flex items-start justify-between gap-6 border-b-2 border-[#0f3d33] pb-4">
+            <div className="flex items-center gap-3">
+              <img src={logo} alt="Trikon Holdings" className="h-12 w-auto object-contain" />
+              <div>
+                <div className="text-lg font-bold tracking-tight text-[#0f3d33]">{COMPANY}</div>
+                <div className="text-[11px] text-stone-500">{COMPANY_SUB}</div>
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-500">Official report</div>
+              <h1 className="text-xl font-bold text-[#0f3d33]">Installment Report</h1>
+              <div className="mt-1 text-[11px] text-stone-600">
+                Period: <strong>{period}</strong>
+                <span className="mx-1.5 text-stone-300">·</span>
+                Generated: {generatedAt}
+              </div>
+              <div className="text-[11px] text-stone-500">
+                Report no. <span className="font-mono font-semibold text-[#0f3d33]">{number}</span>
+              </div>
+            </div>
+          </header>
+          <p className="mt-3 text-[11px] text-stone-500">Filters applied: <span className="text-stone-700">{filterSummary}</span></p>
+          <section className="mt-5 grid grid-cols-4 gap-px overflow-hidden rounded border border-[#0f3d33] bg-[#0f3d33]">
+            {[
+              ['Receivable', kpis.receivable],
+              ['Collected', kpis.collected],
+              ['Due', kpis.due],
+              ['Overdue', kpis.overdue],
+            ].map(([label, value]) => (
+              <div key={label} className="bg-white px-3 py-3">
+                <div className="text-[9px] font-bold uppercase tracking-[0.1em] text-stone-500">{label}</div>
+                <div className="mt-1 text-lg font-bold tabular-nums text-[#0f3d33]">{formatBdt(value)}</div>
+              </div>
+            ))}
+          </section>
+          <section className="mt-6">
+            {filtered.length === 0 ? (
+              <p className="py-8 text-center text-sm text-stone-500">No installments in this period.</p>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    {['Customer', 'Project', 'Unit', 'Date', 'Status', 'Amount', 'Collected', 'Due'].map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.flatMap((g) => [
+                    <tr key={`g-${g.customer}`} className="grp"><td colSpan={8}>{g.customer}</td></tr>,
+                    ...g.rows.map((r) => {
+                      const status = instStatus(r, today);
+                      return (
+                        <tr key={`${r.saleId}-${r.installmentId}`} className={status === 'Overdue' ? 'alert' : ''}>
+                          <td>{r.customerName}</td>
+                          <td>{projectName(r, projects)}</td>
+                          <td>{unitNo(r)}</td>
+                          <td>{formatDate(r.installmentDate)}</td>
+                          <td>{status}</td>
+                          <td className="num">{formatBdt(r.installmentAmount)}</td>
+                          <td className="num">{formatBdt(r.recovered)}</td>
+                          <td className="num">{formatBdt(r.installmentDue)}</td>
+                        </tr>
+                      );
+                    }),
+                    <tr key={`s-${g.customer}`} className="sub">
+                      <td colSpan={5}>Subtotal</td>
+                      <td className="num">{formatBdt(g.amount)}</td>
+                      <td className="num">{formatBdt(g.recovered)}</td>
+                      <td className="num">{formatBdt(g.due)}</td>
+                    </tr>,
+                  ])}
+                  <tr className="grand">
+                    <td colSpan={5}>Grand total</td>
+                    <td className="num">{formatBdt(kpis.receivable)}</td>
+                    <td className="num">{formatBdt(kpis.collected)}</td>
+                    <td className="num">{formatBdt(kpis.due)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+          </section>
+        </article>
       </div>
 
       <OverduePaymentModal
-        open={!!payModal}
-        saleId={payModal?.saleId}
-        installmentId={payModal?.installmentId}
-        defaultAmount={payModal?.defaultAmount}
-        onClose={() => setPayModal(null)}
+        open={!!pay}
+        saleId={pay?.saleId}
+        installmentId={pay?.installmentId}
+        defaultAmount={pay?.amount}
+        onClose={() => setPay(null)}
         onPaid={handlePaid}
       />
+      <div className="inv-print-hide">
+        <Toast toast={toast} onClose={() => setToast(null)} />
+      </div>
     </div>
   );
 }

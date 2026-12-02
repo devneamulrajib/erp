@@ -1,12 +1,12 @@
 import React from 'react';
 import AmountText from './AmountText';
 
-const PALETTE = ['#3347B8', '#12B886', '#7C3AED', '#0284C7', '#64748B'];
+const PALETTE = ['#0f3d33', '#65a30d', '#c5a44e', '#1d6b5c', '#78716c'];
 
 const ProjectDonutChart = ({ allocation = [] }) => {
   if (!allocation || allocation.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-100 bg-white p-6 text-center text-xs text-slate-400">
+      <div className="rounded-2xl border border-stone-200 bg-[#f6f5f0] p-6 text-center text-xs text-stone-500">
         No active capital distribution.
       </div>
     );
@@ -56,7 +56,7 @@ const ProjectDonutChart = ({ allocation = [] }) => {
         </svg>
         <div className="absolute text-center">
           <span className="block text-[11px] text-slate-400 font-medium uppercase tracking-wider">Spread</span>
-          <span className="block text-lg font-bold text-[#0B1530] font-wealth-display">{allocation.length} Projects</span>
+          <span className="block text-lg font-bold text-[#0f3d33] font-wealth-display">{allocation.length} Projects</span>
         </div>
       </div>
 

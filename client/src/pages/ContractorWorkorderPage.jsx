@@ -37,7 +37,6 @@ export default function ContractorWorkorderPage() {
   const [suppliers, setSuppliers] = useState([]);
   const [chartGroups, setChartGroups] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [brands, setBrands] = useState([]);
@@ -47,7 +46,6 @@ export default function ContractorWorkorderPage() {
   const [supplier, setSupplier] = useState('');
   const [code, setCode] = useState('');
   const [project, setProject] = useState('');
-  const [site, setSite] = useState('');
   const [category, setCategory] = useState('');
   const [selectedItemId, setSelectedItemId] = useState('');
   const [contentBody, setContentBody] = useState('');
@@ -72,7 +70,6 @@ export default function ContractorWorkorderPage() {
     getParties({ type: 'contractor' }).then(setSuppliers).catch(() => {});
     getChartOfGroups().then((res) => setChartGroups(res.data || res)).catch(() => {});
     api.get('/projects').then((res) => setProjects(res.data)).catch(() => {});
-    api.get('/sites').then((res) => setSites(res.data)).catch(() => {});
     getCategories().then(setCategories).catch(() => {});
     getBrands().then((res) => setBrands(res.data || res)).catch(() => {});
     getUnits().then((res) => setUnits(res.data || res)).catch(() => {});
@@ -94,7 +91,6 @@ export default function ContractorWorkorderPage() {
       setSupplier(rid(o.supplier));
       setCode(o.code || '');
       setProject(rid(o.project));
-      setSite(rid(o.site));
       setCategory(rid(o.category));
       setContentBody(o.contentBody || '');
       setRows(o.items || []);
@@ -149,7 +145,7 @@ export default function ContractorWorkorderPage() {
     setSubmitting(true);
     try {
       const payload = {
-        code, date, supplier, project, site, category, contentBody,
+        code, date, supplier, project, category, contentBody,
         items: rows.map((r) => ({ ...r, amount: num(r.rate) * num(r.quantity) })),
         vatIncluded, vatPercent, aitIncluded, aitPercent,
       };
@@ -242,12 +238,6 @@ export default function ContractorWorkorderPage() {
                 <select value={project} onChange={(e) => setProject(e.target.value)} className={inputCls}>
                   <option value="">Select Project</option>
                   {projects.map((p) => <option key={rid(p)} value={rid(p)}>{p.name}</option>)}
-                </select>
-              </Field>
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className={inputCls}>
-                  <option value="">Select Site</option>
-                  {sites.map((s) => <option key={rid(s)} value={rid(s)}>{s.name}</option>)}
                 </select>
               </Field>
               <Field label="Attachment">

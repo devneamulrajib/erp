@@ -19,7 +19,6 @@ const API_MODULES = {
 
   '/projects': ['accounts', 'crm', 'inventory', 'investors', 'project', 'requisition'],
   '/project-managers': ['project'],
-  '/sites': ['accounts', 'inventory', 'project', 'requisition'],
   '/flats': ['crm', 'inventory', 'project'],
   '/flat-sales': ['inventory', 'project'],
   '/agreements': ['accounts', 'project'],

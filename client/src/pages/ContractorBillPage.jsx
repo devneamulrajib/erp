@@ -49,7 +49,6 @@ export default function ContractorBillPage() {
   const [ledgers, setLedgers] = useState([]);
   const [chartGroups, setChartGroups] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [brands, setBrands] = useState([]);
@@ -61,7 +60,6 @@ export default function ContractorBillPage() {
   const [code, setCode] = useState('');
   const [project, setProject] = useState('');
   const [titleOfWork, setTitleOfWork] = useState('');
-  const [site, setSite] = useState('');
   const [refWoNo, setRefWoNo] = useState('');
   const [task, setTask] = useState('');
   const [category, setCategory] = useState('');
@@ -97,7 +95,6 @@ export default function ContractorBillPage() {
     getChartOfAccounts().then((res) => setLedgers(asArray(res))).catch((err) => console.error('Failed to load ledgers', err));
     getChartOfGroups().then((res) => setChartGroups(asArray(res))).catch((err) => console.error('Failed to load chart groups', err));
     api.get('/projects').then((res) => setProjects(asArray(res))).catch((err) => console.error('Failed to load projects', err));
-    api.get('/sites').then((res) => setSites(asArray(res))).catch((err) => console.error('Failed to load sites', err));
     getCategories().then((res) => setCategories(asArray(res))).catch((err) => console.error('Failed to load categories', err));
     getBrands().then((res) => setBrands(asArray(res))).catch((err) => console.error('Failed to load brands', err));
     getUnits().then((res) => setUnits(asArray(res))).catch((err) => console.error('Failed to load units', err));
@@ -122,7 +119,6 @@ export default function ContractorBillPage() {
       setCode(b.code || '');
       setProject(b.projectId != null ? String(b.projectId) : '');
       setTitleOfWork(b.titleOfWork || '');
-      setSite(b.siteId != null ? String(b.siteId) : '');
       setRefWoNo(b.refWoNo || '');
       setTask(b.task || '');
       setCategory(b.categoryId != null ? String(b.categoryId) : '');
@@ -252,8 +248,7 @@ export default function ContractorBillPage() {
       }
 
       const payload = {
-        code, date, party: resolvedPartyId, ledger, project, titleOfWork, task,
-        site, category, refWoNo,
+        code, date, party: resolvedPartyId, ledger, project, titleOfWork, task, category, refWoNo,
         items: rows.map((r) => ({ ...r, amount: num(r.rate) * num(r.quantity) })),
         vatIncluded, vatPercent, securityDeposit,
         payments,
@@ -382,12 +377,6 @@ export default function ContractorBillPage() {
               </Field>
               <Field label="Title/Name of Work">
                 <input value={titleOfWork} onChange={(e) => setTitleOfWork(e.target.value)} className={inputCls} placeholder="Select Title/Name of Work" />
-              </Field>
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className={inputCls}>
-                  <option value="">Select Site</option>
-                  {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
               </Field>
               <Field label="Ref W/O No.">
                 <input value={refWoNo} onChange={(e) => setRefWoNo(e.target.value)} className={inputCls} placeholder="PO No." />

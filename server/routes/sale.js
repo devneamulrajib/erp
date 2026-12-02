@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const auth = require('../middleware/auth');
 const { Op } = require('sequelize');
-const { Sale, SaleItem, SalePayment, SaleApproval, Customer, Project } = require('../models/associations');
+const { Sale, SaleItem, SalePayment, SaleApproval, ChartOfAccount, Project } = require('../models/associations');
 const { listOrPage } = require('../utils/paginate');
 
 async function generateSaleCode() {
@@ -14,7 +14,13 @@ async function generateSaleCode() {
   return `Sale${Date.now()}`;
 }
 
-const includeAll = [{ model: SaleItem }, { model: SalePayment }, { model: SaleApproval }];
+const includeAll = [
+  { model: SaleItem },
+  { model: SalePayment },
+  { model: SaleApproval },
+  { model: Project, attributes: ['id', 'name'] },
+  { model: ChartOfAccount, attributes: ['id', 'name', 'code', 'mobile'] },
+];
 
 router.get('/next-code', auth, async (req, res) => {
   try {

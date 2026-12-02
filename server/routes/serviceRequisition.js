@@ -136,7 +136,7 @@ router.post('/', auth, async (req, res) => {
       projectId: project || null,
       titleOfWork,
       task,
-      siteId: site || null,
+      siteId: site === undefined ? undefined : (site || null),
       supplierId: supplier || null,
       requiredByDate: requiredByDate || null,
       priority: priority === 'urgent' ? 'urgent' : 'normal',

@@ -64,7 +64,6 @@ export default function PurchaseOrderPage() {
 
   const [suppliers, setSuppliers] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
 
@@ -74,7 +73,6 @@ export default function PurchaseOrderPage() {
   const [project, setProject] = useState('');
   const [titleOfWork, setTitleOfWork] = useState('');
   const [task, setTask] = useState('');
-  const [site, setSite] = useState('');
   const [category, setCategory] = useState('');
   const [selectedItemId, setSelectedItemId] = useState('');
 
@@ -98,9 +96,6 @@ export default function PurchaseOrderPage() {
     api.get('/projects')
       .then((res) => setProjects(asArray(res)))
       .catch(() => setProjects([]));
-    api.get('/sites')
-      .then((res) => setSites(asArray(res)))
-      .catch(() => setSites([]));
     getCategories()
       .then((res) => setCategories(asArray(res)))
       .catch(() => setCategories([]));
@@ -127,7 +122,6 @@ export default function PurchaseOrderPage() {
       setProject(o.project?.id || o.projectId || o.project || '');
       setTitleOfWork(o.titleOfWork || '');
       setTask(o.task || '');
-      setSite(o.site?.id || o.siteId || o.site || '');
       setCategory(o.category?.id || o.categoryId || o.category || '');
       setBoqItems((o.boqItems || []).map((b) => (typeof b === 'string' ? b : b.label)));
       // One Qty on screen: purchaseQty drives amount and the bill conversion;
@@ -205,8 +199,7 @@ export default function PurchaseOrderPage() {
     setSubmitting(true);
     try {
       const payload = {
-        code, date, supplier, project, titleOfWork, task,
-        site, category, boqItems,
+        code, date, supplier, project, titleOfWork, task, category, boqItems,
         items: rows.map((r) => ({ ...r, amount: num(r.rate) * num(r.purchaseQty) })),
         attachment: attachmentName,
       };
@@ -324,12 +317,6 @@ export default function PurchaseOrderPage() {
               </Field>
               <Field label="If Task">
                 <input value={task} onChange={(e) => setTask(e.target.value)} className={inputCls} placeholder="Task" />
-              </Field>
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className={inputCls}>
-                  <option value="">Select Site</option>
-                  {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
               </Field>
               <Field label="Category">
                 <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>

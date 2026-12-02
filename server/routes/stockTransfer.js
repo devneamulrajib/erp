@@ -84,9 +84,9 @@ router.post('/', auth, async (req, res) => {
 
     const transfer = await StockTransfer.create({
       code: code || generateCode(),
-      date, employee, fromProjectId: fromProject, fromSiteId: fromSite || null, fromTask,
+      date, employee, fromProjectId: fromProject, fromSiteId: fromSite === undefined ? undefined : (fromSite || null), fromTask,
       categoryId: category || null,
-      toProjectId: toProject, toSiteId: toSite || null, toTask, toSubTask, contact,
+      toProjectId: toProject, toSiteId: toSite === undefined ? undefined : (toSite || null), toTask, toSubTask, contact,
       addedBy: req.user?.name || 'Admin',
     }, { transaction: t });
 

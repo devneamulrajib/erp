@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   getAsset, createAsset, updateAsset,
   addDepreciationEntry, addMovementEntry, addRevaluationEntry,
-  getItemOptions, getProjectOptions, getSiteOptions,
+  getItemOptions, getProjectOptions,
 } from '../api/asset';
 import { getChartOfAccounts } from '../api/chartOfAccounts';
 import { getJournalVouchers } from '../api/journalVoucher';
@@ -74,7 +74,6 @@ export default function AssetFormPage() {
   const [itemOptions, setItemOptions] = useState([]);
   const [projectOptions, setProjectOptions] = useState([]);
   const [accountOptions, setAccountOptions] = useState([]);
-  const [siteOptions, setSiteOptions] = useState([]);
   const [journalVoucherOptions, setJournalVoucherOptions] = useState([]);
 
   const loadAsset = useCallback(async () => {
@@ -105,7 +104,6 @@ export default function AssetFormPage() {
     getItemOptions().then((res) => setItemOptions(asArray(res))).catch((err) => console.error('Failed to load items', err));
     getProjectOptions().then((res) => setProjectOptions(asArray(res))).catch((err) => console.error('Failed to load projects', err));
     getChartOfAccounts().then((res) => setAccountOptions(asArray(res))).catch((err) => console.error('Failed to load accounts', err));
-    getSiteOptions().then((res) => setSiteOptions(asArray(res))).catch((err) => console.error('Failed to load sites', err));
     getJournalVouchers().then((res) => setJournalVoucherOptions(asArray(res))).catch((err) => console.error('Failed to load journal vouchers', err));
   }, []);
 
@@ -196,7 +194,7 @@ export default function AssetFormPage() {
               />
             )}
             {activeTab === 'Movement History' && (
-              <MovementHistoryTab assetId={id} asset={asset} reload={loadAsset} fmtDate={fmtDate} siteOptions={siteOptions} />
+              <MovementHistoryTab assetId={id} asset={asset} reload={loadAsset} fmtDate={fmtDate} />
             )}
             {activeTab === 'Revaluations History' && (
               <RevaluationsHistoryTab assetId={id} asset={asset} reload={loadAsset} fmtDate={fmtDate} />
@@ -481,7 +479,7 @@ function DepreciationBoardTab({ assetId, asset, reload, fmtDate, journalVoucherO
   );
 }
 
-function MovementHistoryTab({ assetId, asset, reload, fmtDate, siteOptions }) {
+function MovementHistoryTab({ assetId, asset, reload, fmtDate }) {
   const [form, setForm] = useState({ date: '', from: '', to: '' });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
@@ -516,17 +514,11 @@ function MovementHistoryTab({ assetId, asset, reload, fmtDate, siteOptions }) {
         </div>
         <div>
           <label className={labelClass}>From</label>
-          <select value={form.from} onChange={(e) => setForm((f) => ({ ...f, from: e.target.value }))} className={inputClass}>
-            <option value="">Select site</option>
-            {siteOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-          </select>
+          <input type="text" value={form.from} onChange={(e) => setForm((f) => ({ ...f, from: e.target.value }))} className={inputClass} placeholder="Location" />
         </div>
         <div>
           <label className={labelClass}>To</label>
-          <select value={form.to} onChange={(e) => setForm((f) => ({ ...f, to: e.target.value }))} className={inputClass}>
-            <option value="">Select site</option>
-            {siteOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-          </select>
+          <input type="text" value={form.to} onChange={(e) => setForm((f) => ({ ...f, to: e.target.value }))} className={inputClass} placeholder="Location" />
         </div>
         <button type="submit" disabled={saving} className="inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-indigo-600/20 disabled:opacity-50 transition-colors">
           <Plus size={14} strokeWidth={2.5} /> Add

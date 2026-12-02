@@ -8,6 +8,7 @@ export const getInvestorPayments = () => portalAxios.get('/investor/payments');
 export const getInvestorSchedule = () => portalAxios.get('/investor/schedule');
 export const getInvestorHistory = (params) => portalAxios.get('/investor/history', { params });
 export const getInvestorCompare = (params) => portalAxios.get('/investor/compare', { params });
+export const getInvestorProjectProgress = () => portalAxios.get('/investor/project-progress');
 export const getInvestorProfile = () => portalAxios.get('/investor/profile');
 export const changeInvestorPassword = (data) => portalAxios.post('/investor/change-password', data);
 

@@ -265,7 +265,6 @@ function RequisitionOverviewModal({ requisitionId, initialRow, onClose, onEdit }
               <OverviewField label="Reference" value={data?.reference || '-'} />
               <OverviewField label="Project" value={data?.project?.name || '-'} />
               <OverviewField label="Supplier" value={data?.supplier?.name || '-'} />
-              <OverviewField label="Site" value={data?.site?.name || '-'} />
               <OverviewField label="Category" value={data?.category?.name || '-'} />
               <OverviewField label="Added By" value={data?.addedBy || '-'} />
               <OverviewField label="Task" value={data?.task || '-'} />

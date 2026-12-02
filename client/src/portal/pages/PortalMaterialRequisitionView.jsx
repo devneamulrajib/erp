@@ -327,7 +327,6 @@ export default function PortalMaterialRequisitionView() {
               <Meta label="Date" value={shortDate(req.date)} />
               <Meta label="Demand Date" value={shortDate(req.demandDate)} />
               <Meta label="Project" value={req.project?.name} />
-              <Meta label="Site" value={req.site?.name} />
               {req.reference && <Meta label="Reference" value={req.reference} className="col-span-2 md:col-span-4" />}
             </div>
           </div>

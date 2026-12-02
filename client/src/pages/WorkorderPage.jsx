@@ -34,14 +34,12 @@ export default function WorkorderPage() {
   const [customers, setCustomers] = useState([]);
   const [chartGroups, setChartGroups] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [itemCatalog, setItemCatalog] = useState([]);
 
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [customer, setCustomer] = useState('');
   const [code, setCode] = useState('');
   const [project, setProject] = useState('');
-  const [site, setSite] = useState('');
   const [clientOrderNo, setClientOrderNo] = useState('');
   const [attachmentName, setAttachmentName] = useState('');
 
@@ -61,7 +59,6 @@ export default function WorkorderPage() {
     getCustomers().then((res) => setCustomers(asArray(res))).catch((err) => console.error('Failed to load customers', err));
     getChartOfGroups().then((res) => setChartGroups(asArray(res))).catch((err) => console.error('Failed to load chart groups', err));
     api.get('/projects').then((res) => setProjects(asArray(res))).catch((err) => console.error('Failed to load projects', err));
-    api.get('/sites').then((res) => setSites(asArray(res))).catch((err) => console.error('Failed to load sites', err));
     getItems().then((res) => setItemCatalog(asArray(res))).catch((err) => console.error('Failed to load items', err));
   }, []);
 
@@ -77,7 +74,6 @@ export default function WorkorderPage() {
       setCustomer(o.customer?.id || o.customer || '');
       setCode(o.code || '');
       setProject(o.project?.id || o.project || '');
-      setSite(o.site?.id || o.site || '');
       setClientOrderNo(o.clientOrderNo || '');
       setRows((o.items || []).map((it) => ({
         item: it.itemId ?? it.item ?? '',
@@ -139,7 +135,7 @@ export default function WorkorderPage() {
     setSubmitting(true);
     try {
       const payload = {
-        code, date, customer, project, site, clientOrderNo,
+        code, date, customer, project, clientOrderNo,
         items: rows.map((r) => ({ ...r, amount: num(r.rate) * num(r.quantity) })),
         attachment: attachmentName,
         vatIncluded, vatPercent, aitIncluded, aitPercent,
@@ -243,12 +239,6 @@ export default function WorkorderPage() {
                 <select value={project} onChange={(e) => setProject(e.target.value)} className={inputCls}>
                   <option value="">Select Project</option>
                   {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </Field>
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className={inputCls}>
-                  <option value="">Select Site</option>
-                  {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </Field>
               <Field label="Client Order No.">

@@ -14,7 +14,7 @@ import {
 import { formatCount } from '../components/dashboard/dashboardUtils';
 import {
   FolderKanban, Activity, PackageSearch, Wrench, ListChecks, Home, RefreshCw,
-  PieChart, BarChart3, FileClock, MessageSquare, Plus, MapPin, FileBarChart, Share2,
+  PieChart, BarChart3, FileClock, MessageSquare, Plus, FileBarChart, Share2,
 } from 'lucide-react';
 
 const STAT_CARDS = [
@@ -28,7 +28,6 @@ const STAT_CARDS = [
 
 const QUICK_LINKS = [
   { label: 'All Projects', to: '/project-module/projects', icon: FolderKanban, accent: 'indigo' },
-  { label: 'Sites', to: '/project-module/site', icon: MapPin, accent: 'emerald' },
   { label: 'New Material Req.', to: '/requisition-module/material-requisition-add', icon: Plus, accent: 'amber' },
   { label: 'New Service Req.', to: '/requisition-module/service-work-requisition-add', icon: Wrench, accent: 'sky' },
   { label: 'Progress Report', to: '/project-module/reports/project-progress', icon: FileBarChart, accent: 'violet' },
@@ -101,7 +100,7 @@ export default function ProjectDashboard() {
           icon={FolderKanban}
           eyebrow="Project Module"
           title="Project Dashboard"
-          subtitle="Overview of all projects, requisitions, approvals and on-site progress."
+          subtitle="Overview of all projects, requisitions, approvals and project progress."
           stats={loading || !summary ? [] : [
             { label: 'Running', value: `${formatCount(summary.runningProject)} / ${formatCount(summary.totalProject)}` },
             { label: 'Avg. Completion', value: `${completion}%` },

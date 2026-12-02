@@ -278,7 +278,7 @@ router.post('/', auth, async (req, res) => {
       projectId: project || null,
       titleOfWork,
       task,
-      siteId: site || null,
+      siteId: site === undefined ? undefined : (site || null),
       categoryId: category || null,
       reference,
       subtotal,

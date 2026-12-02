@@ -12,7 +12,6 @@ export default function ContraVoucherListPage() {
   const [vouchers, setVouchers] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [fromDate, setFromDate] = useState('');
@@ -20,7 +19,6 @@ export default function ContraVoucherListPage() {
   const [debitAccount, setDebitAccount] = useState('');
   const [creditAccount, setCreditAccount] = useState('');
   const [project, setProject] = useState('');
-  const [site, setSite] = useState('');
   const [task, setTask] = useState('');
 
   const [search, setSearch] = useState('');
@@ -36,7 +34,7 @@ export default function ContraVoucherListPage() {
         debitAccount: debitAccount || undefined,
         creditAccount: creditAccount || undefined,
         project: project || undefined,
-        site: site || undefined,
+
         task: task || undefined,
       });
       setVouchers(data);
@@ -45,14 +43,13 @@ export default function ContraVoucherListPage() {
     } finally {
       setLoading(false);
     }
-  }, [fromDate, toDate, debitAccount, creditAccount, project, site, task]);
+  }, [fromDate, toDate, debitAccount, creditAccount, project, task]);
 
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
     getChartOfAccounts().then((data) => setAccounts(data)).catch(console.error);
     api.get('/projects').then((res) => setProjects(res.data)).catch(console.error);
-    api.get('/sites').then((res) => setSites(res.data)).catch(console.error);
   }, []);
 
   const filtered = vouchers.filter((v) => {
@@ -135,12 +132,6 @@ export default function ContraVoucherListPage() {
             </Field>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-            <Field label="Site">
-              <select value={site} onChange={(e) => setSite(e.target.value)} className="input">
-                <option value="">Select Site</option>
-                {sites.map((s) => <option key={s._id} value={s.name}>{s.name}</option>)}
-              </select>
-            </Field>
             <Field label="Task">
               <select value={task} onChange={(e) => setTask(e.target.value)} className="input">
                 <option value="">Select Task</option>

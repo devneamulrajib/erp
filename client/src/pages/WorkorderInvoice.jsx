@@ -166,7 +166,7 @@ export default function WorkorderInvoice() {
             <div className="text-right">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1">Project</p>
               <p className="text-sm text-slate-700">{order.project?.name || '-'}</p>
-              {order.site?.name && <p className="text-sm text-slate-500">{order.site.name}</p>}
+              
               {order.clientOrderNo && <p className="text-sm text-slate-500 mt-1">Client Order No: {order.clientOrderNo}</p>}
             </div>
           </div>

@@ -1,50 +1,58 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import api from '../api/axios';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Plus, Search, Trash2, UserPlus } from 'lucide-react';
 import { getFlats } from '../api/flat';
 import { getCustomers } from '../api/customer';
+import { getProjects } from '../api/project';
 import { getFlatSale, getNextFlatSaleCode, createFlatSale, updateFlatSale } from '../api/flatSale';
-import Topbar from '../components/Topbar';
-import Breadcrumb from '../components/Breadcrumb';
 import CustomerAddModal from '../components/CustomerAddModal';
-import { Plus, X, UserPlus, List } from 'lucide-react';
+import {
+  Accordion, ErrorBanner, Field, PageHeader, PageShell, StickyFormBar, StepCard,
+  btnOutline, btnPrimary, cardClass, inputClass, listOf, num, scrollToField, todayISO,
+} from '../components/inventory/AdjustmentKit';
+import {
+  Chip, FlatLandTabs, StatusBadge, addPeriods,
+  customerName, eid, formatBdt, projectName, unitNo, unitType,
+} from '../components/inventory/FlatLandKit';
 
-function num(v) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 0;
+function asList(data) {
+  return Array.isArray(data) ? data : listOf(data);
 }
 
-function addMonths(dateStr, months) {
-  const d = dateStr ? new Date(dateStr) : new Date();
-  d.setMonth(d.getMonth() + months);
-  return d.toISOString().slice(0, 10);
+function buildSchedule(count, start, frequency, totalDue) {
+  const n = Math.max(0, parseInt(count, 10) || 0);
+  if (n === 0) return [];
+  const base = Math.round((totalDue / n) * 100) / 100;
+  const rows = [];
+  let allocated = 0;
+  for (let i = 0; i < n; i += 1) {
+    const amount = i === n - 1 ? Math.round((totalDue - allocated) * 100) / 100 : base;
+    allocated += amount;
+    rows.push({ date: addPeriods(start, i, frequency), type: 'Installment', amount });
+  }
+  return rows;
 }
-
-const inputClass =
-  'w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition';
-const inputReadonlyClass =
-  'w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-slate-50 text-slate-500';
 
 export default function FlatSaleForm() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const isEdit = !!id;
 
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [flats, setFlats] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
+  const [unitQuery, setUnitQuery] = useState('');
+  const [customerQuery, setCustomerQuery] = useState('');
 
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayISO());
   const [code, setCode] = useState('');
   const [bookingNo, setBookingNo] = useState('');
-  const [project, setProject] = useState('');
-  const [site, setSite] = useState('');
+  const [project, setProject] = useState(() => (id ? '' : (searchParams.get('project') || '')));
   const [flatId, setFlatId] = useState('');
   const [collectionOfficer, setCollectionOfficer] = useState('');
   const [attachmentName, setAttachmentName] = useState('');
-
   const [customerId, setCustomerId] = useState('');
   const [salesBy, setSalesBy] = useState('');
   const [ledger, setLedger] = useState('Flat Sales');
@@ -54,63 +62,55 @@ export default function FlatSaleForm() {
   const [utilityCharge, setUtilityCharge] = useState('');
   const [otherCost, setOtherCost] = useState('');
   const [discount, setDiscount] = useState('');
-
   const [bookingMoney, setBookingMoney] = useState('');
   const [ifCheque, setIfCheque] = useState(false);
   const [chequeReceiptNo, setChequeReceiptNo] = useState('');
 
-  const [noOfInstallment, setNoOfInstallment] = useState('');
-  const [ifManual, setIfManual] = useState(false);
+  const [noOfInstallment, setNoOfInstallment] = useState('6');
+  const [startDate, setStartDate] = useState(addPeriods(todayISO(), 1, 'monthly'));
+  const [frequency, setFrequency] = useState('monthly');
   const [installments, setInstallments] = useState([]);
 
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [triedSave, setTriedSave] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
-    api.get('/projects').then((res) => setProjects(res.data)).catch(() => {});
-    api.get('/sites').then((res) => setSites(res.data)).catch(() => {});
-    getCustomers().then(setCustomers).catch(() => {});
+    getProjects().then((d) => setProjects(asList(d))).catch(() => setProjects([]));
+    getCustomers().then((d) => setCustomers(asList(d))).catch(() => setCustomers([]));
   }, []);
 
   const loadFlats = useCallback(async () => {
-    if (!project) { setFlats([]); return; }
     try {
-      const data = await getFlats({ project, status: 'Available' });
-      let list = Array.isArray(data) ? data : data.flats || [];
-      if (isEdit && flatId && !list.some((f) => f.id === flatId)) {
-        const current = await getFlats({ project });
-        const currentList = Array.isArray(current) ? current : current.flats || [];
-        const match = currentList.find((f) => f.id === flatId);
-        if (match) list = [...list, match];
-      }
-      setFlats(list);
+      const data = await getFlats();
+      setFlats(asList(data));
     } catch {
       setFlats([]);
     }
-  }, [project, isEdit, flatId]);
+  }, []);
 
-  useEffect(() => {
-    loadFlats();
-  }, [loadFlats]);
+  useEffect(() => { loadFlats(); }, [loadFlats]);
 
   useEffect(() => {
     if (isEdit) return;
-    getNextFlatSaleCode().then(setCode).catch(() => {});
+    getNextFlatSaleCode().then((c) => setCode(c || '')).catch(() => {});
   }, [isEdit]);
 
   useEffect(() => {
     if (!isEdit) return;
     getFlatSale(id).then((sale) => {
-      setDate(sale.date || '');
+      setDate(sale.date || todayISO());
       setCode(sale.code || '');
       setBookingNo(sale.bookingNo || '');
-      setProject(sale.project?.id || sale.project || '');
-      setSite(sale.site?.id || sale.site || '');
-      setFlatId(sale.flat?.id || sale.flat || '');
+      setProject(String(sale.projectId || eid(sale.Project || sale.project) || ''));
+      setFlatId(String(sale.flatId || eid(sale.Flat || sale.flat) || ''));
       setCollectionOfficer(sale.collectionOfficer || '');
-      setCustomerId(sale.customer?.id || sale.customer || '');
+      setCustomerId(String(sale.customerId || eid(sale.ChartOfAccount || sale.customer) || ''));
       setSalesBy(sale.salesBy || '');
       setLedger(sale.ledger || 'Flat Sales');
+      setAttachmentName(sale.attachment || '');
       setRate(sale.rate ?? '');
       setParking(sale.parking ?? '');
       setUtilityCharge(sale.utilityCharge ?? '');
@@ -119,24 +119,54 @@ export default function FlatSaleForm() {
       setBookingMoney(sale.bookingMoney ?? '');
       setIfCheque(sale.paymentMethod === 'Cheque');
       setChequeReceiptNo(sale.chequeReceiptNo || '');
-      setInstallments(sale.installments || []);
+      const inst = sale.FlatSaleInstallments || sale.installments || [];
+      setInstallments(inst.map((r) => ({
+        date: r.date || '',
+        type: r.type || 'Installment',
+        amount: r.amount ?? '',
+      })));
+      if (inst.length) setNoOfInstallment(String(inst.length));
+      if (inst[0]?.date) setStartDate(String(inst[0].date).slice(0, 10));
     }).catch((err) => {
-      console.error(err);
-      setError('Failed to load Flat/Land sale.');
+      setLoadError(err.response?.data?.message || err.message || 'Could not load this sale.');
     });
   }, [id, isEdit]);
 
+  const availableUnits = useMemo(() => {
+    return flats.filter((f) => {
+      const idStr = String(eid(f));
+      if (isEdit && idStr === String(flatId)) return true;
+      return f.status === 'Available';
+    });
+  }, [flats, isEdit, flatId]);
+
+  const visibleUnits = useMemo(() => {
+    let list = availableUnits;
+    if (project) list = list.filter((f) => String(f.projectId || eid(f.project)) === String(project));
+    const q = unitQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter((f) => [f.flatLandNo, f.code, f.unit, projectName(f, projects)]
+        .filter(Boolean).some((v) => String(v).toLowerCase().includes(q)));
+    }
+    return list;
+  }, [availableUnits, project, unitQuery, projects]);
+
   const selectedFlat = useMemo(
-    () => flats.find((f) => f.id === flatId),
-    [flats, flatId]
+    () => flats.find((f) => String(eid(f)) === String(flatId)) || null,
+    [flats, flatId],
   );
 
-  useEffect(() => {
-    if (selectedFlat && rate === '') {
-      setRate(selectedFlat.price ?? '');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedFlat]);
+  const visibleCustomers = useMemo(() => {
+    const q = customerQuery.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter((c) => [c.name, c.code, c.mobile, c.phone]
+      .filter(Boolean).some((v) => String(v).toLowerCase().includes(q)));
+  }, [customers, customerQuery]);
+
+  const selectedCustomer = useMemo(
+    () => customers.find((c) => String(eid(c)) === String(customerId)) || null,
+    [customers, customerId],
+  );
 
   const flatSize = selectedFlat?.size ? num(selectedFlat.size) : 0;
   const subtotal = num(rate) * flatSize;
@@ -144,19 +174,17 @@ export default function FlatSaleForm() {
   const dueAmount = grandTotal - num(bookingMoney);
   const installmentTotal = installments.reduce((sum, r) => sum + num(r.amount), 0);
 
-  function generateInstallments() {
-    const n = Math.max(0, parseInt(noOfInstallment, 10) || 0);
-    if (ifManual || n === 0) {
-      setInstallments((prev) => [...prev, { date: date, type: 'Installment', amount: '' }]);
-      return;
-    }
-    const perInstallment = n > 0 ? Math.round((grandTotal - num(bookingMoney)) / n) : 0;
-    const rows = Array.from({ length: n }, (_, i) => ({
-      date: addMonths(date, i + 1),
-      type: 'Installment',
-      amount: perInstallment,
-    }));
-    setInstallments(rows);
+  function pickUnit(f) {
+    setFlatId(eid(f));
+    setProject(String(f.projectId || eid(f.project) || project || ''));
+    setRate(f.price ?? '');
+    setParking(f.parkingCost ?? '');
+    setUtilityCharge(f.utilityCharge ?? '');
+  }
+
+  function generateSchedule() {
+    const start = startDate || addPeriods(date || todayISO(), 1, 'monthly');
+    setInstallments(buildSchedule(noOfInstallment, start, frequency, dueAmount));
   }
 
   function updateInstallment(index, key, value) {
@@ -165,356 +193,326 @@ export default function FlatSaleForm() {
   function removeInstallment(index) {
     setInstallments((prev) => prev.filter((_, i) => i !== index));
   }
+  function addInstallmentRow() {
+    const last = installments[installments.length - 1];
+    const nextDate = last?.date ? addPeriods(last.date, 1, frequency) : (startDate || date);
+    setInstallments((prev) => [...prev, { date: nextDate, type: 'Installment', amount: '' }]);
+  }
 
   function handleCustomerCreated(customer) {
     setCustomers((prev) => [customer, ...prev]);
-    setCustomerId(customer.id);
+    setCustomerId(String(eid(customer) || customer.id || ''));
+  }
+
+  function validate() {
+    const errs = {};
+    if (!flatId) errs.flat = 'Choose an available unit.';
+    if (!project) errs.project = 'This unit needs a project.';
+    if (!customerId) errs.customer = 'Choose or add a customer.';
+    if (num(bookingMoney) > grandTotal && grandTotal > 0) errs.bookingMoney = 'Booking money cannot be more than the grand total.';
+    return errs;
   }
 
   async function handleSubmit(e) {
-    e.preventDefault();
-    setError('');
-    if (!project || !flatId || !customerId) {
-      setError('Project, Flat/Land No and Customer are required');
+    e?.preventDefault();
+    setTriedSave(true);
+    const errs = validate();
+    setFieldErrors(errs);
+    if (Object.keys(errs).length) {
+      scrollToField(Object.keys(errs)[0]);
       return;
     }
     setSubmitting(true);
+    setFormError('');
     try {
       const payload = {
-        code, date, bookingNo, project, site, flat: flatId, customer: customerId,
+        code, date, bookingNo, project, flat: flatId, customer: customerId,
         collectionOfficer, salesBy, ledger, attachment: attachmentName,
         rate: num(rate), parking: num(parking), utilityCharge: num(utilityCharge),
         otherCost: num(otherCost), discount: num(discount),
         bookingMoney: num(bookingMoney),
         paymentMethod: ifCheque ? 'Cheque' : 'Cash',
         chequeReceiptNo,
-        installments: installments.map((r) => ({ ...r, amount: num(r.amount) })),
+        installments: installments.map((r) => ({ date: r.date, type: r.type || 'Installment', amount: num(r.amount) })),
       };
-      if (isEdit) {
-        await updateFlatSale(id, payload);
-      } else {
-        await createFlatSale(payload);
-      }
+      if (isEdit) await updateFlatSale(id, payload);
+      else await createFlatSale(payload);
       navigate('/inventory-module/flat-sale');
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to save Flat/Land sale');
+      setFormError(err.response?.data?.message || err.message || 'Could not save this sale.');
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 text-left">
-      <Topbar />
+    <PageShell>
+      <PageHeader
+        crumbs={[
+          { label: 'Home', to: '/dashboard' },
+          { label: 'Flat/Land sale', to: '/inventory-module/flat-sale' },
+          { label: isEdit ? 'Edit sale' : 'New sale' },
+        ]}
+        title={isEdit ? 'Edit sale' : 'Book a flat or land'}
+        subtitle="Pick a unit, choose the customer, set the price and down payment, then preview the installment plan."
+      >
+        <FlatLandTabs />
+      </PageHeader>
 
-      <div className="max-w-[1500px] mx-auto px-4 sm:px-6 py-6">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
-          <div>
-            <Breadcrumb
-              items={[
-                { label: 'Home', to: '/dashboard' },
-                { label: 'Flat/Land', to: '/inventory-module/flat-sale' },
-                { label: 'Flat/Land Sale' },
-              ]}
-            />
-            <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">
-              {isEdit ? 'Edit Flat/Land Sale' : 'New Flat/Land Sale'}
-            </h1>
-            <p className="text-sm text-slate-500 mt-0.5">Capture booking, pricing, and installment details</p>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setCustomerModalOpen(true)}
-              className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-emerald-600/20 transition-colors"
-            >
-              <UserPlus size={16} />
-              Contacts Add
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/inventory-module/flat-sale')}
-              className="inline-flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-sm font-medium px-4 py-2.5 rounded-lg transition-colors"
-            >
-              <List size={16} />
-              Sale List
-            </button>
-          </div>
-        </div>
+      {loadError ? <ErrorBanner message={loadError} /> : null}
 
-        <form onSubmit={handleSubmit} className="pb-10">
-          {error && (
-            <div className="bg-red-50 border border-red-100 text-red-700 text-sm rounded-xl px-4 py-3 mb-5">{error}</div>
-          )}
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {formError ? <ErrorBanner message={formError} /> : null}
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-              <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Booking Info</h3>
-              <Field label="Date">
-                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
-              </Field>
-              <Field label="Code">
-                <input value={code} readOnly className={inputReadonlyClass} />
-              </Field>
-              <Field label="Booking No">
-                <input value={bookingNo} onChange={(e) => setBookingNo(e.target.value)} className={inputClass} />
-              </Field>
-              <Field label="Project" required>
-                <select value={project} onChange={(e) => { setProject(e.target.value); setFlatId(''); }} className={inputClass}>
-                  <option value="">Select Project</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Flat/Land No" required>
-                <select value={flatId} onChange={(e) => { setFlatId(e.target.value); setRate(''); }} className={inputClass} disabled={!project}>
-                  <option value="">Select Flat/Land No</option>
-                  {flats.map((f) => (
-                    <option key={f.id} value={f.id}>{f.flatLandNo}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Collection Officer">
-                <input value={collectionOfficer} onChange={(e) => setCollectionOfficer(e.target.value)} className={inputClass} />
-              </Field>
-              <Field label="If Attachment">
-                <input
-                  type="file"
-                  onChange={(e) => setAttachmentName(e.target.files?.[0]?.name || '')}
-                  className="w-full text-sm text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-600 file:text-sm file:font-medium hover:file:bg-indigo-100 border border-slate-200 rounded-lg px-1 py-1 bg-white"
-                />
-              </Field>
+        <StepCard step={1} title="Choose a unit" hint="Only available units are listed. The sale price starts from this unit’s rate." error={triedSave ? fieldErrors.flat || fieldErrors.project : undefined} name="flat">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Chip active={!project} onClick={() => setProject('')}>All projects</Chip>
+            {projects.map((p) => (
+              <Chip key={eid(p)} active={String(project) === String(eid(p))} onClick={() => setProject(eid(p))}>
+                {p.name}
+              </Chip>
+            ))}
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <input value={unitQuery} onChange={(e) => setUnitQuery(e.target.value)} placeholder="Search unit number…" className={`${inputClass} pl-9`} />
             </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-              <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Customer & Sale</h3>
-              <Field label="Customer" required>
-                <div className="flex gap-2">
-                  <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className={`${inputClass} flex-1`}>
-                    <option value="">Select One Option</option>
-                    {customers.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
+          </div>
+          {visibleUnits.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-stone-200 bg-[#f6f5f0] px-4 py-6 text-sm text-slate-500">
+              No available units{project ? ' in this project' : ''}. Add a unit first, or clear the filters.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {visibleUnits.map((f) => {
+                const active = String(eid(f)) === String(flatId);
+                return (
                   <button
+                    key={eid(f)}
                     type="button"
-                    onClick={() => setCustomerModalOpen(true)}
-                    className="w-10 h-10 flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors flex-shrink-0"
-                    title="Add new customer"
+                    onClick={() => pickUnit(f)}
+                    className={`rounded-xl border p-3 text-left transition ${
+                      active ? 'border-[#0f3d33] bg-[#f6f5f0] ring-2 ring-[#0f3d33]/20' : 'border-stone-200 bg-white hover:border-[#0f3d33]/40'
+                    }`}
                   >
-                    <Plus size={16} />
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-slate-900">{unitNo(f)}</p>
+                        <p className="text-xs text-slate-500">{unitType(f)} · {projectName(f, projects)}</p>
+                      </div>
+                      <StatusBadge status={f.status} />
+                    </div>
+                    <p className="mt-2 text-sm font-semibold tabular-nums text-[#0f3d33]">{formatBdt(f.grandTotal)}</p>
+                    {f.size ? <p className="text-xs text-slate-400">{f.size} {unitType(f) === 'Land' ? 'units' : 'sqft'}</p> : null}
                   </button>
-                </div>
-              </Field>
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className={inputClass}>
-                  <option value="">Select Site</option>
-                  {sites.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Sales By">
-                <input value={salesBy} onChange={(e) => setSalesBy(e.target.value)} className={inputClass} />
-              </Field>
-              <Field label="Ledger">
-                <input value={ledger} onChange={(e) => setLedger(e.target.value)} className={inputClass} />
-              </Field>
+                );
+              })}
             </div>
+          )}
+          {triedSave && fieldErrors.flat ? <p className="mt-2 text-xs font-medium text-rose-600">{fieldErrors.flat}</p> : null}
+        </StepCard>
 
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-              <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-3">Unit Details</h3>
-              <div className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
-                <InfoRow label="Flat No" value={selectedFlat?.flatLandNo} />
-                <InfoRow label="Flat Size" value={selectedFlat?.size} />
-                <InfoRow label="Plot No" value="-" />
-                <InfoRow label="Plot Size" value="-" />
-                <InfoRow label="Block Name" value="-" />
-                <InfoRow label="Road No" value="-" />
-                <InfoRow label="Bedroom" value={selectedFlat?.bedroom} />
-                <InfoRow label="Bathroom" value={selectedFlat?.bathroom} />
-                <InfoRow label="Drawing" value={selectedFlat?.drawing} />
-                <InfoRow label="Dining" value={selectedFlat?.dining} />
-                <InfoRow label="Kitchen" value={selectedFlat?.kitchen} />
-                <InfoRow label="Balcony" value={selectedFlat?.balcony} />
-                <InfoRow label="Parking" value={selectedFlat?.parking} />
-                <InfoRow label="Basement" value={selectedFlat?.basement} />
-                <InfoRow label="Facing" value={selectedFlat?.facing} />
-                <InfoRow label="Note" value={selectedFlat?.amenities} />
-                <InfoRow label="Unit" value={selectedFlat?.unit} />
-              </div>
+        <StepCard step={2} title="Customer" hint="Pick an existing customer or add a new one." error={triedSave ? fieldErrors.customer : undefined} name="customer">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <input value={customerQuery} onChange={(e) => setCustomerQuery(e.target.value)} placeholder="Search by name or mobile…" className={`${inputClass} pl-9`} />
             </div>
+            <button type="button" onClick={() => setCustomerModalOpen(true)} className={btnOutline}>
+              <UserPlus className="size-4" /> New customer
+            </button>
           </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-              <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-3">Installments</h3>
-              <div className="flex items-end gap-3 mb-4">
-                <div className="flex-1">
-                  <label className="block text-xs font-medium text-slate-500 mb-1.5">No Of Installment</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={noOfInstallment}
-                    onChange={(e) => setNoOfInstallment(e.target.value)}
-                    className={inputClass}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={generateInstallments}
-                  className="w-10 h-10 flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors flex-shrink-0"
-                >
-                  <Plus size={16} />
-                </button>
-                <label className="flex items-center gap-1.5 text-sm text-slate-600 h-10 flex-shrink-0">
-                  <input type="checkbox" checked={ifManual} onChange={(e) => setIfManual(e.target.checked)} className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/30" />
-                  If Manual
-                </label>
-              </div>
-
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 text-slate-500">
-                      <th className="px-3 py-2.5 text-left font-medium uppercase tracking-wide">SL.</th>
-                      <th className="px-3 py-2.5 text-left font-medium uppercase tracking-wide">Date</th>
-                      <th className="px-3 py-2.5 text-left font-medium uppercase tracking-wide">Type</th>
-                      <th className="px-3 py-2.5 text-left font-medium uppercase tracking-wide">Amount</th>
-                      <th className="px-3 py-2.5 text-left font-medium uppercase tracking-wide">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {installments.length === 0 ? (
-                      <tr><td colSpan={5} className="text-center py-6 text-slate-400">No installments yet</td></tr>
-                    ) : (
-                      installments.map((row, i) => (
-                        <tr key={i} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="px-3 py-2 text-slate-400 font-mono">{i + 1}</td>
-                          <td className="px-3 py-2">
-                            <input type="date" value={row.date} onChange={(e) => updateInstallment(i, 'date', e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
-                          </td>
-                          <td className="px-3 py-2">
-                            <input value={row.type} onChange={(e) => updateInstallment(i, 'type', e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
-                          </td>
-                          <td className="px-3 py-2">
-                            <input type="number" value={row.amount} onChange={(e) => updateInstallment(i, 'amount', e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
-                          </td>
-                          <td className="px-3 py-2">
-                            <button type="button" onClick={() => removeInstallment(i)} className="w-6 h-6 flex items-center justify-center rounded-md bg-red-50 hover:bg-red-100 text-red-500 transition-colors">
-                              <X size={13} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-slate-200 font-medium bg-slate-50/50">
-                      <td className="px-3 py-2.5" colSpan={3}>Total</td>
-                      <td className="px-3 py-2.5 text-slate-900">{installmentTotal.toLocaleString()}</td>
-                      <td></td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-                <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-3">Pricing</h3>
-                <div className="grid grid-cols-2 gap-4">
-                  <Field label="Rate">
-                    <input type="number" value={rate} onChange={(e) => setRate(e.target.value)} className={inputClass} />
-                  </Field>
-                  <Field label="Subtotal">
-                    <input value={subtotal.toLocaleString()} readOnly className={inputReadonlyClass} />
-                  </Field>
-                  <Field label="Parking">
-                    <input type="number" value={parking} onChange={(e) => setParking(e.target.value)} className={inputClass} />
-                  </Field>
-                  <Field label="Utility Charge">
-                    <input type="number" value={utilityCharge} onChange={(e) => setUtilityCharge(e.target.value)} className={inputClass} />
-                  </Field>
-                  <Field label="Other Cost">
-                    <input type="number" value={otherCost} onChange={(e) => setOtherCost(e.target.value)} className={inputClass} />
-                  </Field>
-                  <Field label="Discount">
-                    <input type="number" value={discount} onChange={(e) => setDiscount(e.target.value)} className={inputClass} />
-                  </Field>
-                  <Field label="Grand Total">
-                    <input value={grandTotal.toLocaleString()} readOnly className={`${inputReadonlyClass} font-semibold text-slate-900`} />
-                  </Field>
-                  <Field label="Due Amount">
-                    <input value={dueAmount.toLocaleString()} readOnly className={`${inputReadonlyClass} text-red-600 font-semibold`} />
-                  </Field>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-                <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-3">Payment Info</h3>
-                <div className="grid grid-cols-2 gap-4">
-                  <Field label="Booking Money">
-                    <input type="number" value={bookingMoney} onChange={(e) => setBookingMoney(e.target.value)} className={inputClass} />
-                  </Field>
-                  <Field label={
-                    <span className="flex items-center justify-between">
-                      Method
-                      <label className="flex items-center gap-1 text-xs font-normal text-slate-500">
-                        <input type="checkbox" checked={ifCheque} onChange={(e) => setIfCheque(e.target.checked)} className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/30" />
-                        If Cheque
-                      </label>
+          {visibleCustomers.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-stone-200 bg-[#f6f5f0] px-4 py-6 text-sm text-slate-500">
+              No customers found. Add one to continue.
+            </p>
+          ) : (
+            <div className="max-h-64 overflow-y-auto rounded-xl border border-stone-200">
+              {visibleCustomers.map((c) => {
+                const active = String(eid(c)) === String(customerId);
+                return (
+                  <button
+                    key={eid(c)}
+                    type="button"
+                    onClick={() => setCustomerId(eid(c))}
+                    className={`flex w-full items-center justify-between gap-3 border-b border-stone-100 px-4 py-2.5 text-left last:border-0 ${
+                      active ? 'bg-[#f6f5f0]' : 'bg-white hover:bg-[#f6f5f0]/60'
+                    }`}
+                  >
+                    <span>
+                      <span className="font-medium text-slate-900">{namedSafe(c)}</span>
+                      {c.mobile || c.phone ? <span className="ml-2 text-xs text-slate-400">{c.mobile || c.phone}</span> : null}
                     </span>
-                  }>
-                    <input value={ifCheque ? 'Cheque' : 'Cash'} readOnly className={inputReadonlyClass} />
-                  </Field>
-                  {ifCheque && (
-                    <Field label="Cheque Receipt No">
-                      <input value={chequeReceiptNo} onChange={(e) => setChequeReceiptNo(e.target.value)} className={inputClass} />
-                    </Field>
-                  )}
+                    {active ? <span className="text-[11px] font-semibold text-[#0f3d33]">Selected</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {triedSave && fieldErrors.customer ? <p className="mt-2 text-xs font-medium text-rose-600">{fieldErrors.customer}</p> : null}
+        </StepCard>
+
+        <StepCard step={3} title="Price and down payment" hint="Rate × size, plus extras, minus any discount. Booking money is collected now.">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Sale date">
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="Rate">
+              <input type="number" min="0" step="any" value={rate} onChange={(e) => setRate(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="Parking">
+              <input type="number" min="0" step="any" value={parking} onChange={(e) => setParking(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="Utility charge">
+              <input type="number" min="0" step="any" value={utilityCharge} onChange={(e) => setUtilityCharge(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="Other cost">
+              <input type="number" min="0" step="any" value={otherCost} onChange={(e) => setOtherCost(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="Discount">
+              <input type="number" min="0" step="any" value={discount} onChange={(e) => setDiscount(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="Booking / down payment" error={triedSave ? fieldErrors.bookingMoney : undefined} name="bookingMoney">
+              <input type="number" min="0" step="any" value={bookingMoney} onChange={(e) => setBookingMoney(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="Payment method">
+              <select value={ifCheque ? 'Cheque' : 'Cash'} onChange={(e) => setIfCheque(e.target.value === 'Cheque')} className={inputClass}>
+                <option value="Cash">Cash</option>
+                <option value="Cheque">Cheque</option>
+              </select>
+            </Field>
+            {ifCheque ? (
+              <Field label="Cheque / receipt no.">
+                <input value={chequeReceiptNo} onChange={(e) => setChequeReceiptNo(e.target.value)} className={inputClass} />
+              </Field>
+            ) : null}
+            <div className={`${cardClass} bg-[#f6f5f0] p-4 sm:col-span-2`}>
+              <div className="grid grid-cols-3 gap-3 text-sm">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Subtotal</p>
+                  <p className="mt-1 font-semibold tabular-nums">{formatBdt(subtotal)}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Grand total</p>
+                  <p className="mt-1 text-lg font-bold tabular-nums text-[#0f3d33]">{formatBdt(grandTotal)}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Still to schedule</p>
+                  <p className="mt-1 font-semibold tabular-nums text-amber-700">{formatBdt(dueAmount)}</p>
                 </div>
               </div>
+              {selectedFlat ? <p className="mt-2 text-xs text-slate-400">Size {selectedFlat.size || '—'} × rate {formatBdt(rate)}</p> : null}
             </div>
           </div>
+          <div className="mt-4">
+            <Accordion title="More details" hint="Booking number, officers, ledger and attachment — optional.">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Field label="Booking no.">
+                  <input value={bookingNo} onChange={(e) => setBookingNo(e.target.value)} className={inputClass} />
+                </Field>
+                <Field label="Collection officer">
+                  <input value={collectionOfficer} onChange={(e) => setCollectionOfficer(e.target.value)} className={inputClass} />
+                </Field>
+                <Field label="Sold by">
+                  <input value={salesBy} onChange={(e) => setSalesBy(e.target.value)} className={inputClass} />
+                </Field>
+                <Field label="Ledger">
+                  <input value={ledger} onChange={(e) => setLedger(e.target.value)} className={inputClass} />
+                </Field>
+                <Field label="Attachment name">
+                  <input value={attachmentName} onChange={(e) => setAttachmentName(e.target.value)} className={inputClass} placeholder="Optional file name" />
+                </Field>
+                {code ? <p className="self-end text-xs text-slate-400">Sale code {code}</p> : null}
+              </div>
+            </Accordion>
+          </div>
+        </StepCard>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-8 py-2.5 rounded-lg shadow-sm shadow-indigo-600/20 disabled:opacity-50 transition-colors"
-          >
-            {submitting ? 'Saving...' : 'Submit'}
-          </button>
-        </form>
-      </div>
+        <StepCard step={4} title="Installment plan" hint="Set how many payments, when they start, and how often. You can edit any row after generating.">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Number of installments">
+              <input type="number" min="0" value={noOfInstallment} onChange={(e) => setNoOfInstallment(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="First installment date">
+              <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="Frequency">
+              <select value={frequency} onChange={(e) => setFrequency(e.target.value)} className={inputClass}>
+                <option value="monthly">Monthly</option>
+                <option value="quarterly">Quarterly</option>
+                <option value="weekly">Weekly</option>
+              </select>
+            </Field>
+            <div className="flex items-end">
+              <button type="button" onClick={generateSchedule} className={btnPrimary}>Generate schedule</button>
+            </div>
+          </div>
+          <div className="mt-4 overflow-hidden rounded-xl border border-stone-200">
+            <table className="min-w-full text-sm">
+              <thead className="bg-[#f6f5f0] text-slate-600">
+                <tr>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">#</th>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">Date</th>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">Type</th>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">Amount</th>
+                  <th className="px-3 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {installments.length === 0 ? (
+                  <tr><td colSpan={5} className="px-3 py-6 text-center text-sm text-slate-400">No schedule yet. Generate one, or add a row by hand.</td></tr>
+                ) : installments.map((row, i) => (
+                  <tr key={`${row.date}-${i}`} className="border-t border-stone-100">
+                    <td className="px-3 py-2 text-slate-400">{i + 1}</td>
+                    <td className="px-3 py-2"><input type="date" value={row.date || ''} onChange={(e) => updateInstallment(i, 'date', e.target.value)} className={inputClass} /></td>
+                    <td className="px-3 py-2"><input value={row.type || ''} onChange={(e) => updateInstallment(i, 'type', e.target.value)} className={inputClass} /></td>
+                    <td className="px-3 py-2"><input type="number" min="0" step="any" value={row.amount} onChange={(e) => updateInstallment(i, 'amount', e.target.value)} className={inputClass} /></td>
+                    <td className="px-3 py-2 text-right">
+                      <button type="button" onClick={() => removeInstallment(i)} className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label="Remove row">
+                        <Trash2 className="size-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <button type="button" onClick={addInstallmentRow} className={btnOutline}><Plus className="size-4" /> Add a row</button>
+            <p className="text-slate-500">
+              Schedule total <span className="font-semibold tabular-nums text-slate-800">{formatBdt(installmentTotal)}</span>
+              {Math.abs(installmentTotal - dueAmount) > 0.5 ? (
+                <span className="ml-2 text-amber-700">· differs from the amount still due ({formatBdt(dueAmount)})</span>
+              ) : null}
+            </p>
+          </div>
+        </StepCard>
 
-      <CustomerAddModal
-        open={customerModalOpen}
-        onClose={() => setCustomerModalOpen(false)}
-        onCreated={handleCustomerCreated}
-      />
-    </div>
+        <StepCard step={5} title="Review" hint="Check this once, then save. The unit will be marked booked.">
+          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+            <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Unit</dt><dd className="font-medium">{selectedFlat ? `${unitNo(selectedFlat)} · ${projectName(selectedFlat, projects)}` : '—'}</dd></div>
+            <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Customer</dt><dd className="font-medium">{selectedCustomer ? namedSafe(selectedCustomer) : '—'}</dd></div>
+            <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Grand total</dt><dd className="font-semibold text-[#0f3d33]">{formatBdt(grandTotal)}</dd></div>
+            <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Down payment</dt><dd>{formatBdt(bookingMoney)} · {ifCheque ? 'Cheque' : 'Cash'}</dd></div>
+            <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Installments</dt><dd>{installments.length} · {formatBdt(installmentTotal)}</dd></div>
+            <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Sale date</dt><dd>{date || '—'}</dd></div>
+          </dl>
+        </StepCard>
+
+        <StickyFormBar
+          summary={<>Total <span className="font-semibold text-[#0f3d33]">{formatBdt(grandTotal)}</span> · due {formatBdt(dueAmount)}</>}
+        >
+          <button type="button" onClick={() => navigate('/inventory-module/flat-sale')} className={btnOutline}>Cancel</button>
+          <button type="submit" disabled={submitting} className={btnPrimary}>{submitting ? 'Saving…' : (isEdit ? 'Save changes' : 'Save sale')}</button>
+        </StickyFormBar>
+      </form>
+
+      <CustomerAddModal open={customerModalOpen} onClose={() => setCustomerModalOpen(false)} onCreated={handleCustomerCreated} />
+    </PageShell>
   );
 }
 
-function Field({ label, required, children }) {
-  return (
-    <div>
-      <label className="block text-xs font-medium text-slate-500 mb-1.5">
-        {label}{required && <span className="text-red-500 ml-0.5">*</span>}
-      </label>
-      {children}
-    </div>
-  );
-}
-
-function InfoRow({ label, value }) {
-  return (
-    <div className="flex justify-between border-b border-slate-100 pb-1.5">
-      <span className="text-slate-400">{label}</span>
-      <span className="text-slate-700 font-medium">{value ?? '-'}</span>
-    </div>
-  );
+function namedSafe(c) {
+  return customerName({ ChartOfAccount: c, customer: c }) !== '—'
+    ? (c?.name || customerName({ customer: c }))
+    : (c?.name || '—');
 }

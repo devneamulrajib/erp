@@ -99,7 +99,7 @@ router.post('/', auth, async (req, res) => {
 
     const row = await AssignShare.create({
       projectId: project,
-      siteId: site || null,
+      siteId: site === undefined ? undefined : (site || null),
       flatId: flatLandNo || null,
       customerId: customer,
       shareCode: shareCode || generateShareCode(),

@@ -130,7 +130,6 @@ function ProjectWidget() {
       ]}
       links={[
         { label: 'Projects', to: '/project-module/projects' },
-        { label: 'Sites', to: '/project-module/site' },
         { label: 'Flat/Land Sale', to: '/inventory-module/flat-sale' },
         { label: 'Project Summary', to: '/project-module/reports/project-summary' },
       ]}

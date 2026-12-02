@@ -6,11 +6,12 @@ const Dashboard = lazyPage(() => import('./pages/Dashboard'))
 const ProjectDashboard = lazyPage(() => import('./pages/ProjectDashboard'))
 const InventoryDashboard = lazyPage(() => import('./pages/InventoryDashboard'))
 const Project = lazyPage(() => import('./pages/Project'))
+const ProjectHome = lazyPage(() => import('./pages/ProjectHome'))
+const Project360Page = lazyPage(() => import('./pages/Project360Page'))
 const AgreementList = lazyPage(() => import('./pages/AgreementList'))
 const AgreementForm = lazyPage(() => import('./pages/AgreementForm'))
 const AgreementView = lazyPage(() => import('./pages/AgreementView'))
 const PartyList = lazyPage(() => import('./pages/PartyList'))
-const Site = lazyPage(() => import('./pages/Site'))
 const Flat = lazyPage(() => import('./pages/Flat'))
 const FlatSaleList = lazyPage(() => import('./pages/FlatSaleList'))
 const FlatSaleForm = lazyPage(() => import('./pages/FlatSaleForm'))
@@ -22,7 +23,7 @@ const ProjectShareConfiguration = lazyPage(() => import('./pages/ProjectShareCon
 const ProjectSummaryReport = lazyPage(() => import('./pages/ProjectSummaryReport'))
 const ProjectProgressReport = lazyPage(() => import('./pages/ProjectProgressReport'))
 const ProjectWiseIncomeStatement = lazyPage(() => import('./pages/ProjectWiseIncomeStatement'))
-const SiteWiseIncomeStatement = lazyPage(() => import('./pages/SiteWiseIncomeStatement'))
+const ProjectFinancials = lazyPage(() => import('./pages/ProjectFinancials'))
 const AmountUsageReport = lazyPage(() => import('./pages/AmountUsageReport'))
 const ItemPage = lazyPage(() => import('./pages/ItemPage'))
 const PurchasePage = lazyPage(() => import('./pages/PurchasePage'))
@@ -277,13 +278,17 @@ function App() {
         <Route path="/workspace" element={<ProtectedRoute><WorkspaceDashboard /></ProtectedRoute>} />
         <Route path="/dashboard/project" element={<ProtectedRoute><ProjectDashboard /></ProtectedRoute>} />
         <Route path="/dashboard/inventory" element={<ProtectedRoute><InventoryDashboard /></ProtectedRoute>} />
-        <Route path="/project-module/projects" element={<ProtectedRoute><Project /></ProtectedRoute>} />
+        <Route path="/project-module/projects/new" element={<ProtectedRoute><Project /></ProtectedRoute>} />
+        <Route path="/project-module/projects/:id/edit" element={<ProtectedRoute><Project /></ProtectedRoute>} />
+        <Route path="/project-module/projects/:id" element={<ProtectedRoute><Project360Page /></ProtectedRoute>} />
+        <Route path="/project-module/projects" element={<ProtectedRoute><ProjectHome /></ProtectedRoute>} />
         <Route path="/accounts-module/agreement_list" element={<ProtectedRoute><AgreementList /></ProtectedRoute>} />
         <Route path="/accounts-module/agreement_list_add" element={<ProtectedRoute><AgreementForm /></ProtectedRoute>} />
         <Route path="/accounts-module/agreement_list_add/:id" element={<ProtectedRoute><AgreementForm /></ProtectedRoute>} />
         <Route path="/accounts-module/agreement_list_view/:id" element={<ProtectedRoute><AgreementView /></ProtectedRoute>} />
         <Route path="/accounts-module/party_list" element={<ProtectedRoute><PartyList /></ProtectedRoute>} />
-        <Route path="/project-module/site" element={<ProtectedRoute><Site /></ProtectedRoute>} />
+        <Route path="/project-module/site" element={<Navigate to="/project-module/projects" replace />} />
+        <Route path="/project-module/site/*" element={<Navigate to="/project-module/projects" replace />} />
         <Route path="/inventory-module/flat" element={<ProtectedRoute><Flat /></ProtectedRoute>} />
         <Route path="/inventory-module/flat-sale" element={<ProtectedRoute><FlatSaleList /></ProtectedRoute>} />
         <Route path="/inventory-module/flat-sale/add" element={<ProtectedRoute><FlatSaleForm /></ProtectedRoute>} />
@@ -296,7 +301,8 @@ function App() {
         <Route path="/project-module/reports/project-summary" element={<ProtectedRoute><ProjectSummaryReport /></ProtectedRoute>} />
         <Route path="/project-module/reports/project-progress" element={<ProtectedRoute><ProjectProgressReport /></ProtectedRoute>} />
         <Route path="/project-module/reports/project-wise-income" element={<ProtectedRoute><ProjectWiseIncomeStatement /></ProtectedRoute>} />
-        <Route path="/project-module/reports/site-wise-income" element={<ProtectedRoute><SiteWiseIncomeStatement /></ProtectedRoute>} />
+          <Route path="/project-module/project-financials" element={<ProtectedRoute><ProjectFinancials /></ProtectedRoute>} />
+        <Route path="/project-module/reports/site-wise-income" element={<Navigate to="/project-module/reports/project-wise-income" replace />} />
         <Route path="/project-module/reports/amount-usage" element={<ProtectedRoute><AmountUsageReport /></ProtectedRoute>} />
         {/* Category, Brand and Unit are now managed from Item Entry; old links/bookmarks land there */}
         <Route path="/inventory-module/products/category" element={<Navigate to="/inventory-module/products/item-entry" replace />} />

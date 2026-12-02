@@ -1,5 +1,5 @@
 // server/middleware/permissions.js
-const { canAccessModule, canAccessAnyModule, getExplicitModules } = require('../config/permissions');
+const { canAccessModule, canAccessAnyModule, getExplicitModules, getAllUserRoles } = require('../config/permissions');
 
 function requireRole(...allowedRoles) {
   return (req, res, next) => {
@@ -37,4 +37,24 @@ function requireUserManager(req, res, next) {
   return res.status(403).json({ message: 'You do not have permission to perform this action' });
 }
 
-module.exports = { requireRole, requireAdmin, requireModule, requireUserManager, canAccessModule };
+const FUND_SETTLER_ROLES = ['superadmin', 'admin', 'accountant'];
+
+function canSettleFundRequisition(user) {
+  return getAllUserRoles(user).some((r) => FUND_SETTLER_ROLES.includes(r));
+}
+
+// Approve, reject, pay or cancel a fund requisition (primary or extra role).
+function requireFundSettler(req, res, next) {
+  if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+  if (!canSettleFundRequisition(req.user)) {
+    return res.status(403).json({
+      message: 'Only an admin, superadmin or accountant can approve, reject, pay or cancel a fund requisition',
+    });
+  }
+  next();
+}
+
+module.exports = {
+  requireRole, requireAdmin, requireModule, requireUserManager, canAccessModule,
+  requireFundSettler, canSettleFundRequisition,
+};

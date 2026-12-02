@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
@@ -13,6 +13,7 @@ const labelClass = "block text-xs font-medium text-slate-500 mb-1.5";
 export default function ExpensePage() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const isEdit = !!id;
 
   const [projects, setProjects] = useState([]);
@@ -37,6 +38,17 @@ export default function ExpensePage() {
     getChartOfAccounts().then((res) => setAccounts(res?.data ?? res ?? [])).catch(() => {});
     getCategories().then((res) => setCategories(res ?? [])).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    // Prefill project from ?project= (id or name) on a new form only.
+    if (id) return;
+    const q = searchParams.get('project');
+    if (!q || !projects.length) return;
+    const match = projects.find((p) => String(p.id) === String(q) || p.name === q || p.code === q);
+    if (match) setProject(match.name || '');
+  }, [id, searchParams, projects]);
+
+
 
   useEffect(() => {
     if (isEdit) return;

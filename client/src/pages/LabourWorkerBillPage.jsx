@@ -40,7 +40,6 @@ export default function LabourWorkerBillPage() {
   const [parties, setParties] = useState([]);
   const [ledgers, setLedgers] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [brands, setBrands] = useState([]);
@@ -52,7 +51,6 @@ export default function LabourWorkerBillPage() {
   const [code, setCode] = useState('');
   const [project, setProject] = useState('');
   const [titleOfWork, setTitleOfWork] = useState('');
-  const [site, setSite] = useState('');
   const [refWoNo, setRefWoNo] = useState('');
   const [task, setTask] = useState('');
   const [category, setCategory] = useState('');
@@ -76,7 +74,6 @@ export default function LabourWorkerBillPage() {
     getParties().then((res) => setParties(asArray(res))).catch((err) => console.error('Failed to load parties', err));
     getChartOfAccounts().then((res) => setLedgers(asArray(res))).catch((err) => console.error('Failed to load ledgers', err));
     api.get('/projects').then((res) => setProjects(asArray(res))).catch((err) => console.error('Failed to load projects', err));
-    api.get('/sites').then((res) => setSites(asArray(res))).catch((err) => console.error('Failed to load sites', err));
     getCategories().then((res) => setCategories(asArray(res))).catch((err) => console.error('Failed to load categories', err));
     getBrands().then((res) => setBrands(asArray(res))).catch((err) => console.error('Failed to load brands', err));
     getUnits().then((res) => setUnits(asArray(res))).catch((err) => console.error('Failed to load units', err));
@@ -101,7 +98,6 @@ export default function LabourWorkerBillPage() {
       setCode(b.code || '');
       setProject(b.project?.id || b.project || '');
       setTitleOfWork(b.titleOfWork || '');
-      setSite(b.site?.id || b.site || '');
       setRefWoNo(b.refWoNo || '');
       setTask(b.task || '');
       setCategory(b.category?.id || b.category || '');
@@ -179,8 +175,7 @@ export default function LabourWorkerBillPage() {
     setSubmitting(true);
     try {
       const payload = {
-        code, date, party, ledger, project, titleOfWork, task,
-        site, category, refWoNo,
+        code, date, party, ledger, project, titleOfWork, task, category, refWoNo,
         items: rows.map((r) => {
           const gross = num(r.rate) * num(r.qtyDays);
           return { ...r, gross, netPayable: gross - num(r.security) };
@@ -274,12 +269,6 @@ export default function LabourWorkerBillPage() {
               </Field>
               <Field label="Title/Name of Work">
                 <input value={titleOfWork} onChange={(e) => setTitleOfWork(e.target.value)} className={inputCls} placeholder="Title of work" />
-              </Field>
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className={inputCls}>
-                  <option value="">Select</option>
-                  {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
               </Field>
               <Field label="Ref W/O No.">
                 <input value={refWoNo} onChange={(e) => setRefWoNo(e.target.value)} className={inputCls} placeholder="PO No." />

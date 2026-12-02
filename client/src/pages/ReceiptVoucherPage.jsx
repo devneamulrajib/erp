@@ -22,7 +22,6 @@ const PAYMENT_METHODS = ['Cash', 'Bank Transfer', 'Cheque', 'Card', 'Mobile Bank
 
 export default function ReceiptVoucherPage() {
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [banks, setBanks] = useState([]);
   const [groupOptions, setGroupOptions] = useState([]);
@@ -34,7 +33,6 @@ export default function ReceiptVoucherPage() {
   const [project, setProject] = useState('');
   const [titleOfWork, setTitleOfWork] = useState('');
   const [task, setTask] = useState('');
-  const [site, setSite] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [voucherNo, setVoucherNo] = useState('');
   const [creditAccount, setCreditAccount] = useState('');
@@ -63,7 +61,6 @@ export default function ReceiptVoucherPage() {
   const [filterCredit, setFilterCredit] = useState('');
   const [filterProject, setFilterProject] = useState('');
   const [filterTitle, setFilterTitle] = useState('');
-  const [filterSite, setFilterSite] = useState('');
   const [filterTask, setFilterTask] = useState('');
 
   const [search, setSearch] = useState('');
@@ -117,7 +114,6 @@ export default function ReceiptVoucherPage() {
 
   useEffect(() => {
     api.get('/projects').then((res) => setProjects(res.data ?? [])).catch(() => {});
-    api.get('/sites').then((res) => setSites(res.data ?? [])).catch(() => {});
     reloadAccounts();
     reloadBanks();
     getChartOfGroupOptions().then((res) => setGroupOptions(res?.data ?? res ?? [])).catch(() => {});
@@ -128,7 +124,7 @@ export default function ReceiptVoucherPage() {
 
   function resetFormForCreate() {
     setEditingId(null);
-    setProject(''); setTitleOfWork(''); setTask(''); setSite('');
+    setProject(''); setTitleOfWork(''); setTask('');
     setDate(new Date().toISOString().slice(0, 10));
     setCreditAccount(''); setDebitAccount(''); setBank(''); setPaymentMethod('');
     setIfCheque(false); setChequeReceiptNo('');
@@ -156,7 +152,6 @@ export default function ReceiptVoucherPage() {
       setProject(v.projectId ?? '');
       setTitleOfWork(v.titleOfWork || '');
       setTask(v.task || '');
-      setSite(v.site || '');
       setDate(v.date ? new Date(v.date).toISOString().slice(0, 10) : '');
       setVoucherNo(v.voucherNo || '');
       setCreditAccount(creditEntry?.accountId ?? '');
@@ -215,7 +210,7 @@ export default function ReceiptVoucherPage() {
         ],
         narration: comment,
         reference: invoiceBill,
-        titleOfWork, task, site,
+        titleOfWork, task,
         paymentMethod, paymentType, installment,
         ifCheque, chequeReceiptNo,
         attachmentFile,
@@ -299,7 +294,7 @@ export default function ReceiptVoucherPage() {
   const totalAmount = serverPage
     ? Number(serverPage.totals.amount) || 0
     : filtered.reduce((sum, v) => sum + Number(v.amount || 0), 0);
-  const activeFilterCount = [fromDate, toDate, filterCredit, filterProject, filterTitle, filterSite, filterTask].filter(Boolean).length;
+  const activeFilterCount = [fromDate, toDate, filterCredit, filterProject, filterTitle, filterTask].filter(Boolean).length;
 
   return (
     <div className="min-h-screen w-full bg-slate-50 text-left">
@@ -373,12 +368,6 @@ export default function ReceiptVoucherPage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-5">
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className={inputClass}>
-                  <option value="">Select Site</option>
-                  {sites.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-                </select>
-              </Field>
               <Field label="Date">
                 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
               </Field>
@@ -531,12 +520,6 @@ export default function ReceiptVoucherPage() {
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                 <Field label="Title/Name of Work">
                   <input value={filterTitle} onChange={(e) => setFilterTitle(e.target.value)} className={inputClass} placeholder="Select Title/Name of Work" />
-                </Field>
-                <Field label="Site">
-                  <select value={filterSite} onChange={(e) => setFilterSite(e.target.value)} className={inputClass}>
-                    <option value="">Select Site</option>
-                    {sites.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-                  </select>
                 </Field>
                 <Field label="Task">
                   <select value={filterTask} onChange={(e) => setFilterTask(e.target.value)} className={inputClass}>

@@ -24,7 +24,6 @@ export default function JournalVoucherPage() {
   const isEdit = !!id;
 
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [groupOptions, setGroupOptions] = useState([]);
 
@@ -32,7 +31,6 @@ export default function JournalVoucherPage() {
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [titleOfWork, setTitleOfWork] = useState('');
   const [project, setProject] = useState('');
-  const [site, setSite] = useState('');
   const [task, setTask] = useState('');
 
   const [rowType, setRowType] = useState('');
@@ -56,7 +54,6 @@ export default function JournalVoucherPage() {
 
   useEffect(() => {
     api.get('/projects').then((res) => setProjects(res.data ?? [])).catch(() => setProjects([]));
-    api.get('/sites').then((res) => setSites(res.data ?? [])).catch(() => setSites([]));
     reloadAccounts();
     getChartOfGroupOptions().then((res) => setGroupOptions(res?.data ?? res ?? [])).catch(() => setGroupOptions([]));
   }, []);
@@ -73,7 +70,6 @@ export default function JournalVoucherPage() {
       setDate(v.date ? new Date(v.date).toISOString().slice(0, 10) : '');
       setTitleOfWork(v.titleOfWork || '');
       setProject(v.project || '');
-      setSite(v.site || '');
       setTask(v.task || '');
       setLines(v.lines || []);
       setComment(v.comment || '');
@@ -140,7 +136,7 @@ export default function JournalVoucherPage() {
     setSubmitting(true);
     try {
       const payload = {
-        voucherNo, date, project, titleOfWork, site, task,
+        voucherNo, date, project, titleOfWork, task,
         lines, comment, attachmentFile,
       };
       if (isEdit) {
@@ -193,12 +189,6 @@ export default function JournalVoucherPage() {
             </Field>
             <Field label="Date">
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input" />
-            </Field>
-            <Field label="Site">
-              <select value={site} onChange={(e) => setSite(e.target.value)} className="input">
-                <option value="">Select Site</option>
-                {(sites || []).map((s) => <option key={s._id ?? s.id} value={s.name}>{s.name}</option>)}
-              </select>
             </Field>
             <Field label="If Task">
               <input value={task} onChange={(e) => setTask(e.target.value)} className="input" placeholder="Select Task" />

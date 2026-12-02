@@ -291,7 +291,7 @@ export default function HrmWorkspace() {
           { label: 'Employees & Salary', to: '/hrm-module/employee', icon: Users },
           { label: 'Advance Salary / Loan', to: '/hrm-module/employee?tab=advance', icon: HandCoins },
           { label: 'Leave Requests', to: '/hrm-module/employee?tab=leave', icon: CalendarX },
-          { label: 'Salary Sheet', to: '/hrm-module/reports/salary-sheet', icon: FileSpreadsheet },
+          { label: 'Pay Slips', to: '/hrm-module/pay-slip', icon: FileSpreadsheet },
         ].map((q) => (
           <Link
             key={q.to}

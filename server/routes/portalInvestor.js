@@ -5,6 +5,7 @@ const { Op } = require('sequelize');
 const { Investor, Investment, InvestorPayment, Project } = require('../models/associations');
 const { portalAuth } = require('../middleware/portalAuth');
 const { computeInvestmentMetrics } = require('../utils/investorCalculations');
+const { projectFinancials } = require('../utils/projectFinancials');
 
 // Ensure token belongs to an investor
 router.use(portalAuth, (req, res, next) => {
@@ -804,6 +805,74 @@ router.post('/change-password', async (req, res) => {
     res.status(500).json({ message: 'Failed to update password.' });
   }
 });
+
+// GET /api/portal/investor/project-progress
+// High-level cost/progress for projects this investor has put money into.
+// Does not expose line-level P&L, vendors, or other investors' figures.
+router.get('/project-progress', async (req, res) => {
+  try {
+    const investorId = req.portalUser.id;
+    const rows = await loadInvestorInvestments(investorId);
+
+    const byProject = {};
+    rows.forEach(({ inv, project, metrics }) => {
+      if (inv.status === 'cancelled') return;
+      const pid = inv.projectId || null;
+      const key = pid != null ? `p-${pid}` : `u-${inv.id}`;
+      if (!byProject[key]) {
+        byProject[key] = {
+          projectId: pid,
+          projectName: project?.name || 'Unassigned Project',
+          projectStatus: project?.status || null,
+          startDate: project?.startDate || null,
+          endDate: project?.endDate || null,
+          invested: 0,
+          paidAmount: 0,
+          dueAmount: 0,
+          agreements: 0,
+        };
+      }
+      const row = byProject[key];
+      row.invested += num(inv.principalAmount);
+      row.paidAmount += num(metrics?.totalPaid);
+      row.dueAmount += dueFor(inv, metrics);
+      row.agreements += 1;
+    });
+
+    const projects = [];
+    for (const row of Object.values(byProject)) {
+      let budget = null;
+      let cost = null;
+      let budgetUsedPct = null;
+      if (row.projectId) {
+        try {
+          const fin = await projectFinancials(row.projectId);
+          if (fin) {
+            budget = num(fin.project?.budget);
+            cost = fin.cost && fin.cost.total != null ? num(fin.cost.total) : null;
+            budgetUsedPct = fin.budgetUsedPct != null ? num(fin.budgetUsedPct) : null;
+          }
+        } catch (err) {
+          console.error('Investor project-progress financials:', err.message);
+        }
+      }
+      const payoutBase = row.paidAmount + row.dueAmount;
+      projects.push({
+        ...row,
+        budget,
+        cost,
+        budgetUsedPct,
+        payoutPct: payoutBase > 0 ? Math.min(Math.round((row.paidAmount / payoutBase) * 100), 100) : 0,
+      });
+    }
+
+    res.json({ projects });
+  } catch (error) {
+    console.error('Investor Portal Project Progress Error:', error);
+    res.status(500).json({ message: 'Failed to load project progress.' });
+  }
+});
+
 // Inbox: messages, documents, shared notes, activity
 router.use(require('./portalInvestorExtras'));
 

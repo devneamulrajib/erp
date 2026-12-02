@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const { Op } = require('sequelize');
 const auth = require('../middleware/auth');
+const { requireFundSettler } = require('../middleware/permissions');
 const sequelize = require('../config/db');
 const {
   FundRequisition, FundRequisitionPayment, FundRequisitionApproval, Project, Site, User,
@@ -128,7 +129,7 @@ router.post('/', auth, async (req, res) => {
     const requisition = await FundRequisition.create({
       date,
       projectId: toId(project),
-      siteId: toId(site),
+      siteId: site === undefined ? undefined : toId(site),
       fromUserId: toId(from) || req.user?.id || null,
       category,
       payTo: String(payTo || '').trim() || null,
@@ -196,7 +197,7 @@ router.put('/:id', auth, async (req, res) => {
 });
 
 // ---------- Approve (next pending layer) ----------
-router.post('/:id/approve', auth, async (req, res) => {
+router.post('/:id/approve', auth, requireFundSettler, async (req, res) => {
   try {
     const existing = await loadOne(req.params.id);
     if (!existing) return res.status(404).json({ message: 'Not found' });
@@ -233,7 +234,7 @@ router.post('/:id/approve', auth, async (req, res) => {
 });
 
 // ---------- Reject ----------
-router.post('/:id/reject', auth, async (req, res) => {
+router.post('/:id/reject', auth, requireFundSettler, async (req, res) => {
   try {
     const existing = await loadOne(req.params.id);
     if (!existing) return res.status(404).json({ message: 'Not found' });
@@ -252,7 +253,7 @@ router.post('/:id/reject', auth, async (req, res) => {
 });
 
 // ---------- Payments ----------
-router.post('/:id/payments', auth, async (req, res) => {
+router.post('/:id/payments', auth, requireFundSettler, async (req, res) => {
   const t = await sequelize.transaction();
   try {
     const requisition = await FundRequisition.findByPk(req.params.id, { transaction: t, lock: t.LOCK.UPDATE });
@@ -266,7 +267,7 @@ router.post('/:id/payments', auth, async (req, res) => {
     if (!allApproved) { await t.rollback(); return res.status(409).json({ message: 'All approvals must be completed before payment' }); }
     if (requisition.paymentStatus === 'Done') { await t.rollback(); return res.status(409).json({ message: 'This requisition is already closed' }); }
 
-    const { method, amount, date, reference, note, markDone } = req.body;
+    const { method, amount, date, reference, note, markDone, account } = req.body;
     const amt = round2(num(amount));
     const payable = num(requisition.approvedAmount) > 0 ? num(requisition.approvedAmount) : num(requisition.amount);
     const balance = round2(payable - num(requisition.paidAmount));
@@ -285,7 +286,13 @@ router.post('/:id/payments', auth, async (req, res) => {
       amount: amt,
       date: date || new Date().toISOString().slice(0, 10),
       reference: String(reference || '').trim() || null,
-      note: String(note || '').trim() || null,
+      note: (() => {
+        const n = String(note || '').trim();
+        const a = String(account || '').trim();
+        if (a && n) return `Account: ${a}\n${n}`;
+        if (a) return `Account: ${a}`;
+        return n || null;
+      })(),
       fundRequisitionId: requisition.id,
     }, { transaction: t });
 
@@ -303,7 +310,7 @@ router.post('/:id/payments', auth, async (req, res) => {
 });
 
 // ---------- Cancel (approved but unpaid) ----------
-router.post('/:id/cancel', auth, async (req, res) => {
+router.post('/:id/cancel', auth, requireFundSettler, async (req, res) => {
   try {
     const existing = await loadOne(req.params.id);
     if (!existing) return res.status(404).json({ message: 'Not found' });

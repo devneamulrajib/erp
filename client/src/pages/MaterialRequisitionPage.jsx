@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import { getContacts } from '../api/contactAccounts';
 import { getCategories } from '../api/category';
@@ -20,11 +20,11 @@ const cellInputCls = 'w-full border border-slate-200 rounded-lg px-2 py-1.5 text
 export default function MaterialRequisitionPage() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const isEdit = !!id;
 
   const [suppliers, setSuppliers] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [sites, setSites] = useState([]);
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
 
@@ -33,10 +33,9 @@ export default function MaterialRequisitionPage() {
   const [company, setCompany] = useState('');
   const [supplier, setSupplier] = useState('');
   const [code, setCode] = useState('');
-  const [project, setProject] = useState('');
+  const [project, setProject] = useState(() => (id ? '' : (searchParams.get('project') || '')));
   const [titleOfWork, setTitleOfWork] = useState('');
   const [task, setTask] = useState('');
-  const [site, setSite] = useState('');
   const [category, setCategory] = useState('');
   const [reference, setReference] = useState('');
   const [selectedItemId, setSelectedItemId] = useState('');
@@ -52,7 +51,6 @@ export default function MaterialRequisitionPage() {
   useEffect(() => {
     getContacts('Supplier').then((res) => setSuppliers(res.data)).catch(() => {});
     api.get('/projects').then((res) => setProjects(res.data)).catch(() => {});
-    api.get('/sites').then((res) => setSites(res.data)).catch(() => {});
     getCategories().then(setCategories).catch(() => {});
   }, []);
 
@@ -76,7 +74,6 @@ export default function MaterialRequisitionPage() {
       setProject(r.project?.id || r.projectId || r.project || '');
       setTitleOfWork(r.titleOfWork || '');
       setTask(r.task || '');
-      setSite(r.site?.id || r.siteId || r.site || '');
       setCategory(r.category?.id || r.categoryId || r.category || '');
       setReference(r.reference || '');
       setRows(r.items || []);
@@ -120,8 +117,7 @@ export default function MaterialRequisitionPage() {
     setSubmitting(true);
     try {
       const payload = {
-        code, date, demandDate, company, supplier, project, titleOfWork, task,
-        site, category, reference,
+        code, date, demandDate, company, supplier, project, titleOfWork, task, category, reference,
         items: rows,
         note,
         attachment: attachmentName || existingAttachment,
@@ -208,12 +204,6 @@ export default function MaterialRequisitionPage() {
               </Field>
               <Field label="If Task">
                 <input value={task} onChange={(e) => setTask(e.target.value)} className={inputCls} placeholder="Enter task details (if applicable)" />
-              </Field>
-              <Field label="Site">
-                <select value={site} onChange={(e) => setSite(e.target.value)} className={inputCls}>
-                  <option value="">Select Site</option>
-                  {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
               </Field>
               <Field label="Category">
                 <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>

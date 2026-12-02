@@ -31,6 +31,7 @@ export function buildSearchIndex(user) {
   // trail = parent group names below the top module, e.g. ["Reports"]
   const walk = (items, top, trail) => {
     for (const item of items) {
+      if (item.comingSoon || item.hidden) continue;
       if (item.route) {
         add({
           label: item.label,

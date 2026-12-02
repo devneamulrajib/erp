@@ -88,7 +88,7 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       project: project || '',
       titleOfWork: titleOfWork || '',
       task: task || '',
-      site: site || '',
+      site: site === undefined ? undefined : (site || ''),
       date: date || Date.now(),
       voucherNo: voucherNo || await generateVoucherNo(),
       creditAccount,

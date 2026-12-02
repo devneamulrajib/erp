@@ -185,97 +185,35 @@ async function sumByProjectName(Model, where = {}) {
   return totals;
 }
 
+const {
+  projectSummary,
+  projectProgress,
+  projectWiseIncome,
+  siteWiseIncome,
+  amountUsage,
+} = require('../utils/projectReports');
+
 router.get('/reports/project-summary', auth, async (req, res) => {
   try {
-    const { project } = req.query;
-    const where = {};
-    if (project) {
-      const p = await Project.findOne({ where: { [Op.or]: [{ id: project }, { name: project }] } });
-      if (p) where.project = p.name;
-    }
-
-    const expenseDocs = await Expense.findAll({ where });
-    const expenses = expenseDocs.map((e) => ({
-      id: e.id,
-      description: e.category || e.reference || 'Expense',
-      quantity: 1,
-      amount: e.amount || 0,
-    }));
-
-    res.json({ materials: [], services: [], expenses });
+    res.json(await projectSummary(req.query));
   } catch (err) {
+    console.error('GET /api/projects/reports/project-summary failed:', err);
     res.status(500).json({ message: err.message });
   }
 });
 
 router.get('/reports/project-progress', auth, async (req, res) => {
   try {
-    const { project } = req.query;
-    const expenseTotals = await sumByProjectName(Expense);
-    const projects = await Project.findAll();
-
-    let result = projects.map((p) => {
-      const totalTask = p.totalTask || 0;
-      const completeTask = p.completeTask || 0;
-      const budget = Number(p.budget) || 0;
-      const cost = expenseTotals[p.name] || 0;
-      return {
-        id: p.id,
-        project: p.name,
-        totalTask,
-        completeTask,
-        workingProgress: totalTask > 0 ? (completeTask / totalTask) * 100 : 0,
-        budget,
-        cost,
-        financialProgress: budget > 0 ? (cost / budget) * 100 : 0,
-      };
-    });
-
-    if (project) result = result.filter((r) => String(r.id) === String(project));
-    res.json(result);
+    res.json(await projectProgress(req.query));
   } catch (err) {
+    console.error('GET /api/projects/reports/project-progress failed:', err);
     res.status(500).json({ message: err.message });
   }
 });
 
 router.get('/reports/project-wise-income', auth, async (req, res) => {
   try {
-    const { project } = req.query;
-
-    // Expense has no projectId FK yet — only a plain `project` string column —
-    // so this side stays name-keyed until a migration adds Expense.projectId.
-    const expenseTotals = await sumByProjectName(Expense);
-
-    // Voucher and Sale both have a real projectId FK (see associations.js),
-    // so these are keyed by id, not name.
-    const receiptTotals = await sumByProjectId(Voucher, 'projectId', ['amount'], { type: 'Receipt' });
-    // ASSUMPTION: "income" = amount billed to the customer via Sale.
-    // Adjust the field list below if Sale's real column isn't grandTotal/amount/total.
-    const incomeTotals = await sumByProjectId(Sale, 'projectId', ['grandTotal', 'amount', 'total']);
-
-    const projects = await Project.findAll();
-
-    let result = projects.map((p) => {
-      const totalIncome = incomeTotals[p.id] || 0;
-      const totalExpense = expenseTotals[p.name] || 0;
-      const receiveAmount = receiptTotals[p.id] || 0;
-      return {
-        id: p.id,
-        project: p.name,
-        sales: Number(p.sales) || 0,
-        budget: Number(p.budget) || 0,
-        totalIncome,
-        totalExpense,
-        available: totalIncome - totalExpense,
-        profit: totalIncome - totalExpense,
-        billSubmission: totalIncome,
-        receiveAmount,
-        due: totalIncome - receiveAmount,
-      };
-    });
-
-    if (project) result = result.filter((r) => String(r.id) === String(project));
-    res.json(result);
+    res.json(await projectWiseIncome(req.query));
   } catch (err) {
     console.error('GET /api/projects/reports/project-wise-income failed:', err);
     res.status(500).json({ message: err.message });
@@ -284,49 +222,81 @@ router.get('/reports/project-wise-income', auth, async (req, res) => {
 
 router.get('/reports/site-wise-income', auth, async (req, res) => {
   try {
-    const { project } = req.query;
-    const sites = await Site.findAll();
-    const projects = await Project.findAll();
-
-    let result = sites.map((s) => {
-      const proj = projects.find((p) => String(p.id) === String(s.projectId));
-      return {
-        id: s.id,
-        siteName: s.name,
-        project: proj ? proj.name : '',
-        sales: Number(s.sales) || 0,
-        totalIncome: 0,
-        totalExpense: 0,
-        profit: 0,
-        billSubmission: 0,
-        receiveAmount: 0,
-        due: 0,
-      };
-    });
-
-    if (project) {
-      const proj = projects.find((p) => String(p.id) === String(project));
-      result = result.filter((r) => proj && r.project === proj.name);
-    }
-
-    res.json(result);
+    res.json(await siteWiseIncome(req.query));
   } catch (err) {
+    console.error('GET /api/projects/reports/site-wise-income failed:', err);
     res.status(500).json({ message: err.message });
   }
 });
 
 router.get('/reports/amount-usage', auth, async (req, res) => {
   try {
-    const vouchers = await Voucher.findAll();
-    const result = vouchers.map((v) => ({
-      id: v.id,
-      project: v.projectId || '',
-      employeeName: '',
-      grandTotal: v.amount || 0,
-      usage: 0,
-      addedBy: v.addedBy || '',
-    }));
-    res.json(result);
+    res.json(await amountUsage(req.query));
+  } catch (err) {
+    console.error('GET /api/projects/reports/amount-usage failed:', err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// ===== Project P&L (read-only; see utils/projectFinancials.js for the source map) =====
+const { projectFinancials, projectsFinancialOverview } = require('../utils/projectFinancials');
+const { projectsTrackingSummary, projectOverview } = require('../utils/projectOverview');
+const { isAdminUser, canAccessAnyModule } = require('../config/permissions');
+
+// Money view: admins, or users holding the Project or Accounts section.
+function financeAccess(req, res, next) {
+  if (isAdminUser(req.user) || canAccessAnyModule(req.user, ['project', 'accounts'])) return next();
+  return res.status(403).json({ message: 'Project financials need Project or Accounts access' });
+}
+
+// GET /api/projects/financials/overview?from=&to= — every project's totals.
+router.get('/financials/overview', auth, financeAccess, async (req, res) => {
+  try {
+    res.json(await projectsFinancialOverview(req.query));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// GET /api/projects/:id/financials?from=&to= — one project's full P&L.
+router.get('/:id/financials', auth, financeAccess, async (req, res) => {
+  try {
+    const data = await projectFinancials(req.params.id, req.query);
+    if (!data) return res.status(404).json({ message: 'Project not found' });
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// GET /api/projects/:id/costing?from=&to= — line-level cost detail (utils/projectCosting.js).
+const { projectCosting } = require('../utils/projectCosting');
+router.get('/:id/costing', auth, financeAccess, async (req, res) => {
+  try {
+    const data = await projectCosting(req.params.id, req.query);
+    if (!data) return res.status(404).json({ message: 'Project not found' });
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+
+// GET /api/projects/tracking/summary — list cards (P&L totals + units, dues, attention).
+router.get('/tracking/summary', auth, financeAccess, async (req, res) => {
+  try {
+    res.json(await projectsTrackingSummary(req.query));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// GET /api/projects/:id/overview — Project 360 payload; money matches /:id/financials.
+router.get('/:id/overview', auth, financeAccess, async (req, res) => {
+  try {
+    const data = await projectOverview(req.params.id, req.query);
+    if (!data) return res.status(404).json({ message: 'Project not found' });
+    res.json(data);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

@@ -1,21 +1,25 @@
 import React from 'react';
 
+const STYLES = {
+  active: { className: 'bg-emerald-50 text-emerald-800 border-emerald-200/70', label: 'Active' },
+  matured: { className: 'bg-lime-100 text-[#0f3d33] border-lime-200', label: 'Matured' },
+  completed: { className: 'bg-lime-100 text-[#0f3d33] border-lime-200', label: 'Completed' },
+  paid: { className: 'bg-lime-100 text-[#0f3d33] border-lime-200', label: 'Paid' },
+  fully_returned: { className: 'bg-stone-100 text-stone-700 border-stone-200', label: 'Fully returned' },
+  partially_returned: { className: 'bg-amber-50 text-amber-800 border-amber-200', label: 'Partially returned' },
+  pending: { className: 'bg-amber-50 text-amber-800 border-amber-200', label: 'Pending' },
+  due_soon: { className: 'bg-amber-50 text-amber-800 border-amber-200', label: 'Due soon' },
+  scheduled: { className: 'bg-amber-50 text-amber-800 border-amber-200', label: 'Scheduled' },
+  upcoming: { className: 'bg-amber-50 text-amber-800 border-amber-200', label: 'Upcoming' },
+  overdue: { className: 'bg-rose-50 text-rose-700 border-rose-200', label: 'Overdue' },
+  cancelled: { className: 'bg-stone-100 text-stone-500 border-stone-200', label: 'Cancelled' },
+};
+
 const StatusChip = ({ status = 'active' }) => {
-  const s = String(status).toLowerCase();
-
-  let styles = 'bg-slate-100 text-slate-600 border-slate-200';
-  let label = s.charAt(0).toUpperCase() + s.slice(1);
-
-  if (s === 'active') {
-    styles = 'bg-emerald-50 text-emerald-700 border-emerald-200/60';
-    label = 'Active';
-  } else if (s === 'matured' || s === 'completed' || s === 'paid') {
-    styles = 'bg-indigo-50 text-indigo-700 border-indigo-200/60';
-    label = s === 'matured' ? 'Matured' : 'Completed';
-  } else if (s === 'due_soon' || s === 'pending') {
-    styles = 'bg-amber-50 text-amber-800 border-amber-200';
-    label = s === 'due_soon' ? 'Due Soon' : 'Pending';
-  }
+  const s = String(status || 'active').toLowerCase();
+  const preset = STYLES[s];
+  const styles = preset?.className || 'bg-stone-100 text-stone-600 border-stone-200';
+  const label = preset?.label || s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tracking-wide ${styles}`}>

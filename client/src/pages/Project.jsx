@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import api from '../api/axios';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
@@ -87,7 +88,7 @@ function StatusBadge({ status }) {
 }
 
 const inputClass =
-  'w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition';
+  'w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest/50 transition';
 
 const MAX_IMAGE_MB = 5;
 
@@ -122,6 +123,14 @@ function FormSection({ icon: Icon, title, children }) {
 }
 
 export default function Project() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const params = useParams();
+  const isNewRoute = /\/projects\/new$/.test(location.pathname);
+  const editId = params.id ? params.id : null;
+  const isEditRoute = Boolean(editId) && /\/projects\/[^/]+\/edit$/.test(location.pathname);
+  const formOnly = isNewRoute || isEditRoute;
+
   const [rows, setRows] = useState([]);
   const [options, setOptions] = useState({ statuses: [], areas: [] });
   const [crmAreas, setCrmAreas] = useState([]);
@@ -249,7 +258,25 @@ export default function Project() {
     setModalOpen(true);
   }
 
-  function closeModal() {
+  useEffect(() => {
+    if (!isNewRoute) return;
+    openCreateModal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNewRoute]);
+
+  useEffect(() => {
+    if (!isEditRoute || !editId) return;
+    let cancelled = false;
+    api.get(`/projects/${editId}`).then((res) => {
+      if (!cancelled && res.data) openEditModal(res.data);
+    }).catch(() => {
+      if (!cancelled) navigate('/project-module/projects');
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEditRoute, editId]);
+
+  function closeModal(opts = {}) {
     setModalOpen(false);
     setEditingId(null);
     setForm(EMPTY_FORM);
@@ -258,6 +285,11 @@ export default function Project() {
     setImageError('');
     setShowManagerPanel(false);
     setNewManagerName('');
+    if (opts.leave === false) return;
+    if (formOnly) {
+      if (isEditRoute && editId) navigate(`/project-module/projects/${editId}`);
+      else navigate('/project-module/projects');
+    }
   }
 
   function updateField(key, value) {
@@ -335,15 +367,23 @@ export default function Project() {
         budget: form.budget === '' ? null : Number(form.budget),
         image: form.image || null,
       };
+      let savedId = editingId;
       if (editingId) {
         const res = await api.put(`/projects/${editingId}`, payload);
         setRows((prev) => prev.map((r) => (r.id === editingId ? res.data : r)));
+        savedId = res.data?.id || editingId;
       } else {
         const res = await api.post('/projects', payload);
         setRows((prev) => [...prev, res.data]);
+        savedId = res.data?.id;
       }
       loadOptions();
-      closeModal();
+      if (formOnly && savedId) {
+        closeModal({ leave: false });
+        navigate(`/project-module/projects/${savedId}`);
+      } else {
+        closeModal();
+      }
     } catch (err) {
       console.error(err);
       alert(err?.response?.data?.message || 'Failed to save project.');
@@ -407,9 +447,11 @@ export default function Project() {
   const totalBudget = useMemo(() => rows.reduce((sum, r) => sum + (Number(r.budget) || 0), 0), [rows]);
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 text-left">
+    <div className={`min-h-screen w-full text-left ${formOnly ? "bg-cream" : "bg-slate-50"}`}>
       <Topbar />
 
+      {!formOnly && (
+      <>
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
@@ -423,7 +465,7 @@ export default function Project() {
             <p className="text-sm text-slate-500 mt-0.5">Manage and track every active and past project</p>
           </div>
           <button onClick={openCreateModal}
-            className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-indigo-600/20 transition-colors">
+            className="inline-flex items-center gap-2 bg-forest hover:bg-forest/90 active:bg-forest text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-forest/20 transition-colors">
             <Plus size={16} strokeWidth={2.5} /> Create Project
           </button>
         </div>
@@ -459,7 +501,7 @@ export default function Project() {
             <div>
               <label className="block text-xs font-medium text-slate-500 mb-1.5">Status</label>
               <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition">
+                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest/50 transition">
                 <option>All Status</option>
                 {options.statuses.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
@@ -467,7 +509,7 @@ export default function Project() {
             <div>
               <label className="block text-xs font-medium text-slate-500 mb-1.5">Area</label>
               <select value={filterArea} onChange={(e) => setFilterArea(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition">
+                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest/50 transition">
                 <option value="">All Areas</option>
                 {allAreas.map((a) => <option key={a} value={a}>{a}</option>)}
               </select>
@@ -489,7 +531,7 @@ export default function Project() {
               <div className="flex items-center gap-2 ml-1 text-sm text-slate-500">
                 <span>Show</span>
                 <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
-                  className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                  className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-forest/30">
                   {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
                 </select>
                 <span className="hidden sm:inline">entries</span>
@@ -538,7 +580,7 @@ export default function Project() {
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input value={search} onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search projects..."
-                  className="border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm w-full sm:w-60 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition" />
+                  className="border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm w-full sm:w-60 bg-white focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest/50 transition" />
               </div>
             </div>
           </div>
@@ -893,7 +935,7 @@ export default function Project() {
               </button>
               {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
                 <button key={n} onClick={() => setPage(n)}
-                  className={`w-9 h-9 rounded-lg text-sm font-medium transition-colors ${n === page ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-50'}`}>
+                  className={`w-9 h-9 rounded-lg text-sm font-medium transition-colors ${n === page ? 'bg-forest text-white shadow-sm shadow-forest/20' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-50'}`}>
                   {n}
                 </button>
               ))}
@@ -992,7 +1034,7 @@ export default function Project() {
                 <button
                   type="button"
                   onClick={() => openEditModal(viewingProject)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm shadow-indigo-600/20 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium bg-forest text-white hover:bg-forest/90 shadow-sm shadow-forest/20 transition-colors"
                 >
                   <Pencil size={14} /> Edit Project
                 </button>
@@ -1000,6 +1042,8 @@ export default function Project() {
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
 
       {/* Create / Edit Modal */}
@@ -1079,10 +1123,10 @@ export default function Project() {
                           onChange={(e) => setNewManagerName(e.target.value)}
                           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddManager(); } }}
                           placeholder="Manager name"
-                          className="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                          className="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-forest/30"
                         />
                         <button type="button" onClick={handleAddManager} disabled={savingManager}
-                          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg disabled:opacity-50 transition-colors">
+                          className="px-4 py-2 bg-forest hover:bg-forest/90 text-white text-xs font-medium rounded-lg disabled:opacity-50 transition-colors">
                           {savingManager ? '...' : 'Add'}
                         </button>
                       </div>
@@ -1187,7 +1231,7 @@ export default function Project() {
                           type="checkbox"
                           checked={endDateNotFixed}
                           onChange={(e) => toggleEndDateNotFixed(e.target.checked)}
-                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/30 accent-indigo-600"
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-forest/30 accent-indigo-600"
                         />
                         <span>Not fixed yet (set later)</span>
                       </label>
@@ -1217,7 +1261,7 @@ export default function Project() {
                   Cancel
                 </button>
                 <button type="submit" disabled={submitting}
-                  className="px-4 py-2.5 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 shadow-sm shadow-indigo-600/20 transition-colors">
+                  className="px-4 py-2.5 rounded-lg text-sm font-medium bg-forest text-white hover:bg-forest/90 disabled:opacity-50 shadow-sm shadow-forest/20 transition-colors">
                   {submitting ? 'Saving...' : editingId ? 'Save Changes' : 'Create Project'}
                 </button>
               </div>

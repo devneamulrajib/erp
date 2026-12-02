@@ -1,7 +1,8 @@
 const router = require('express').Router();
 const auth = require('../middleware/auth');
-const { Purchase, PurchaseItem, PurchasePayment, PurchaseApproval } = require('../models/associations');
+const { Purchase, PurchaseItem, PurchasePayment, PurchaseApproval, Project, Site, ChartOfAccount, Category } = require('../models/associations');
 const { listOrPage, sumColumns } = require('../utils/paginate');
+const { buildStockReport, stockQtyFor, itemMovements } = require('../utils/stockReport');
 
 function generateCode() {
   return 'PUR' + Math.floor(1000000 + Math.random() * 9000000);
@@ -28,7 +29,15 @@ function cleanItems(items) {
   }));
 }
 
-const includeAll = [{ model: PurchaseItem }, { model: PurchasePayment }, { model: PurchaseApproval }];
+const includeAll = [
+  { model: PurchaseItem },
+  { model: PurchasePayment },
+  { model: PurchaseApproval },
+  { model: Project, attributes: ['id', 'name'] },
+  { model: Site, attributes: ['id', 'name'] },
+  { model: ChartOfAccount, attributes: ['id', 'name'] },
+  { model: Category, attributes: ['id', 'name'] },
+];
 
 router.get('/next-code', auth, async (req, res) => {
   res.json({ code: generateCode() });
@@ -37,59 +46,31 @@ router.get('/next-code', auth, async (req, res) => {
 // Best-effort running stock: total purchased minus total used.
 router.get('/stock/:itemId', auth, async (req, res) => {
   try {
-    const purchaseItems = await PurchaseItem.findAll({ where: { itemId: req.params.itemId } });
-    const purchased = purchaseItems.reduce((sum, it) => sum + (Number(it.purchaseQty) || 0), 0);
-
-    let used = 0;
-    try {
-      const { MaterialUsageItem } = require('../models/associations');
-      const usageItems = await MaterialUsageItem.findAll({ where: { itemId: req.params.itemId } });
-      used = usageItems.reduce((sum, it) => sum + (Number(it.useQty) || 0), 0);
-    } catch {
-      // MaterialUsage model not present yet — skip subtraction
-    }
-
-    res.json({ stockQty: purchased - used });
+    const stockQty = await stockQtyFor(req.params.itemId);
+    res.json({ stockQty });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// Stock report: all items with purchased, used, transferred and remaining stock.
+// Stock report: opening / in / out / closing qty and value per item.
+// Inward counts Purchase bills and delivered purchase orders.
 router.get('/stock-report/all', auth, async (req, res) => {
   try {
-    const Item = require('../models/Item');
-    const items = await Item.findAll({ raw: true });
-
-    const purchaseItems = await PurchaseItem.findAll({ raw: true });
-
-    let usageItems = [];
-    try {
-      const { MaterialUsageItem } = require('../models/associations');
-      usageItems = await MaterialUsageItem.findAll({ raw: true });
-    } catch { /* not present yet */ }
-
-    const result = items.map((item) => {
-      const purchased = purchaseItems
-        .filter((p) => p.itemId === item.id)
-        .reduce((sum, p) => sum + (Number(p.purchaseQty) || 0), 0);
-
-      const used = usageItems
-        .filter((u) => u.itemId === item.id)
-        .reduce((sum, u) => sum + (Number(u.useQty) || 0), 0);
-
-      return {
-        id: item.id,
-        code: item.code,
-        name: item.name,
-        unit: item.unit,
-        purchased,
-        used,
-        stockQty: purchased - used,
-      };
-    });
-
+    const { from, to, project, category } = req.query;
+    const result = await buildStockReport({ from, to, project, category });
     res.json(result);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.get('/stock-report/:itemId/movements', auth, async (req, res) => {
+  try {
+    const { from, to, project } = req.query;
+    const data = await itemMovements(req.params.itemId, { from, to, project });
+    if (!data) return res.status(404).json({ message: 'Item not found' });
+    res.json(data);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
