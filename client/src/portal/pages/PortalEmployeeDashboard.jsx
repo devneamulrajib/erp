@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   CalendarCheck, CalendarX, CalendarDays, ArrowRight, Banknote, ListChecks,
   Loader2, Check, Clock, Download, ChevronLeft, ChevronRight,
-  ClipboardList, NotebookPen, IdCard, RefreshCw, AlertCircle,
+  NotebookPen, IdCard, RefreshCw, AlertCircle, PackageOpen, UtensilsCrossed, BellRing,
 } from 'lucide-react';
 import {
   getEmployeeProfile,
@@ -16,6 +16,9 @@ import PortalLayout from '../components/PortalLayout';
 import CheckInCard from '../components/CheckInCard';
 import SalaryCard from '../components/SalaryCard';
 import TaskTimerCard from '../components/TaskTimerCard';
+import IdCardModal from '../components/IdCardModal';
+import LunchTodayCard from '../components/LunchTodayCard';
+import useTaskCounts from '../hooks/useTaskCounts';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -108,6 +111,12 @@ function SalaryTracker({ joiningDate }) {
   };
 
   const LABELS = { paid: 'Paid', processing: 'Processing', due: 'Due', upcoming: '', none: '—', na: '—' };
+  // A month's salary can be paid in a later month: show where it was actually received.
+  const tileLabel = (m, state) =>
+    state === 'paid' && m.paidLate && m.paidInMonth
+      ? `Paid ${MONTH_SHORT[m.paidInMonth - 1]}${m.paidInYear && m.paidInYear !== data.year ? ` '${String(m.paidInYear).slice(2)}` : ''}`
+      : LABELS[state];
+  const received = data?.receivedInYear || [];
 
   const paidCount = data ? data.months.filter((m) => m.status === 'Paid').length : 0;
   const minYear = joinY || (data ? data.currentYear - 3 : 2000);
@@ -164,22 +173,25 @@ function SalaryTracker({ joiningDate }) {
         {(data?.months || Array.from({ length: 12 }, (_, i) => ({ month: i + 1 }))).map((m) => {
           const state = tileState(m);
           const isSelected = selected === m.month;
+          const gotOthers = (m.receivedHere || []).length > 0;
           return (
             <button
               key={m.month}
               type="button"
               disabled={state !== 'paid'}
               onClick={() => setSelected(isSelected ? null : m.month)}
-              className={`h-[68px] rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-colors ${TAP} ${STYLES[state]} ${
+              title={gotOthers ? `Received in ${MONTH_LONG[m.month - 1]}: ${m.receivedHere.map((r) => `${MONTH_SHORT[r.salaryMonth - 1]} ${r.salaryYear} salary`).join(', ')}` : undefined}
+              className={`relative h-[68px] rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-colors ${TAP} ${STYLES[state]} ${
                 isSelected ? 'ring-2 ring-emerald-400' : ''
               } disabled:cursor-default`}
             >
+              {gotOthers && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-forest" />}
               <span className="flex items-center gap-1 text-sm font-bold">
                 {MONTH_SHORT[m.month - 1]}
                 {state === 'paid' && <Check size={13} />}
                 {state === 'processing' && <Clock size={13} />}
               </span>
-              <span className="text-[10px] font-semibold uppercase tracking-wide leading-none">{LABELS[state]}</span>
+              <span className="text-[10px] font-semibold uppercase tracking-wide leading-none">{tileLabel(m, state)}</span>
             </button>
           );
         })}
@@ -189,7 +201,24 @@ function SalaryTracker({ joiningDate }) {
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-400" />Paid</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" />Processing</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full border border-slate-300" />Due</span>
+        {(data?.months || []).some((m) => (m.receivedHere || []).length > 0) && (
+          <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-forest" />Got another month's pay</span>
+        )}
       </div>
+
+      {received.length > 0 && (
+        <div className="mt-3 rounded-2xl border border-slate-100 bg-slate-50/60 px-3 py-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1">Received in {data.year}</p>
+          <ul className="divide-y divide-slate-100">
+            {received.map((r) => (
+              <li key={`${r.salaryYear}-${r.salaryMonth}`} className="flex items-center justify-between gap-2 py-1.5 text-xs">
+                <span className="font-semibold text-slate-700">{MONTH_LONG[r.salaryMonth - 1]} {r.salaryYear} salary</span>
+                <span className="text-slate-500">paid {fmtDate(r.paidDate, true)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {selectedMonth && (
         <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-slate-50 border border-slate-200 p-3">
@@ -197,7 +226,10 @@ function SalaryTracker({ joiningDate }) {
             <p className="text-sm font-semibold text-slate-900 truncate">
               {MONTH_LONG[selectedMonth.month - 1]} {data.year}
             </p>
-            <p className="text-xs text-slate-400">Paid on {fmtDate(selectedMonth.paidDate, true)}</p>
+            <p className="text-xs text-slate-400">
+              Paid on {fmtDate(selectedMonth.paidDate, true)}
+              {selectedMonth.paidLate ? ' (received in a later month)' : ''}
+            </p>
           </div>
           <button
             type="button"
@@ -232,6 +264,8 @@ export default function PortalEmployeeDashboard() {
     getAttendanceSummary({ view: 'month' }).then(setAttendance).catch(() => {});
 
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [idOpen, setIdOpen] = useState(false);
+  const { fresh, freshTasks } = useTaskCounts(true);
 
   const load = () => {
     setLoading(true);
@@ -272,48 +306,59 @@ export default function PortalEmployeeDashboard() {
 
       {profile && (
         <>
-          {/* Hero */}
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-800 text-white p-5 md:p-6 mb-4 md:mb-6 shadow-lg shadow-slate-900/10">
-            <div className="pointer-events-none absolute -right-12 -top-16 w-48 h-48 rounded-full bg-emerald-400/20 blur-2xl" />
-            <div className="relative flex items-center gap-4">
-              <div className="w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-white/15 border border-white/20 overflow-hidden flex items-center justify-center text-lg font-bold shrink-0">
-                {profile.photo && !photoFailed ? (
-                  <img src={profile.photo} alt="" className="w-full h-full object-cover object-top" onError={() => setPhotoFailed(true)} />
-                ) : (
-                  initials
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-white/60">{todayLabel}</p>
-                <h1 className="text-xl md:text-2xl font-bold tracking-tight truncate">Welcome back, {firstName}</h1>
-                <p className="text-sm text-white/70 truncate">
-                  {profile.designation || 'Employee'} · {profile.department || '-'}
-                </p>
-              </div>
+          {/* Greeting (same as the app: date, "Hi, Name", role) */}
+          <div className="flex items-center justify-between gap-4 mb-4 md:mb-6">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-slate-400">{todayLabel}</p>
+              <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900 truncate">Hi, {firstName}</h1>
+              <p className="text-sm text-slate-500 truncate">
+                {[profile.designation, profile.department].filter(Boolean).join(' · ') || 'Employee portal'}
+              </p>
             </div>
-            <div className="relative mt-4 grid grid-cols-3 gap-2">
-              <div className="rounded-2xl bg-white/10 border border-white/15 px-3 py-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-white/60">Present</p>
-                <p className="text-lg font-bold">{attendance?.counts?.present || 0}</p>
-              </div>
-              <div className="rounded-2xl bg-white/10 border border-white/15 px-3 py-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-white/60">Absent</p>
-                <p className="text-lg font-bold">{attendance?.counts?.absent || 0}</p>
-              </div>
-              <div className="rounded-2xl bg-white/10 border border-white/15 px-3 py-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-white/60">Leave</p>
-                <p className="text-lg font-bold">{attendance?.counts?.leave || 0}</p>
-              </div>
-            </div>
+            <Link
+              to="/portal/employee/profile"
+              aria-label="My profile and photo"
+              className={`w-14 h-14 rounded-2xl bg-forest text-lime-200 overflow-hidden flex items-center justify-center text-lg font-bold shrink-0 ring-4 ring-white shadow-sm ${TAP}`}
+            >
+              {profile.photo && !photoFailed ? (
+                <img src={profile.photo} alt="" className="w-full h-full object-cover object-top" onError={() => setPhotoFailed(true)} />
+              ) : (
+                initials
+              )}
+            </Link>
           </div>
+
+          {fresh > 0 && (
+            <Link
+              to={freshTasks.length === 1 ? `/portal/employee/tasks/${freshTasks[0].id}` : '/portal/employee/tasks'}
+              className={`flex items-center gap-3 rounded-2xl bg-forest text-white px-4 py-3 mb-4 active:opacity-90 ${TAP}`}
+            >
+              <span className="w-9 h-9 rounded-xl bg-lime-200 text-forest flex items-center justify-center shrink-0"><BellRing size={17} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">{fresh === 1 ? 'New task assigned' : `${fresh} new tasks assigned`}</span>
+                <span className="block text-xs text-white/70 truncate">{freshTasks.map((t) => t.title).join(' · ')}</span>
+              </span>
+              <ArrowRight size={16} className="text-lime-200" />
+            </Link>
+          )}
 
           {/* Quick links */}
           <div className="grid grid-cols-4 gap-2 mb-4 md:mb-6">
+            {/* ID Card opens a popup right here (no page change) with Image / PDF download. */}
+            <button
+              type="button"
+              onClick={() => setIdOpen(true)}
+              className={`flex flex-col md:flex-row items-center justify-center gap-1.5 md:gap-2.5 bg-white border border-slate-200 rounded-2xl py-3 md:px-3 min-h-[72px] md:min-h-[56px] active:bg-slate-50 hover:shadow-sm transition ${TAP}`}
+            >
+              <span className="w-9 h-9 rounded-xl flex items-center justify-center bg-amber-50 text-amber-600">
+                <IdCard size={18} />
+              </span>
+              <span className="text-[11px] md:text-sm font-semibold text-slate-700">ID Card</span>
+            </button>
             {[
-              { to: '/portal/employee/tasks', label: 'Tasks', icon: ClipboardList, tint: 'bg-indigo-50 text-indigo-600' },
+              { to: '/portal/employee/lunch', label: 'Lunch', icon: UtensilsCrossed, tint: 'bg-lime-200 text-forest' },
+              { to: '/portal/employee/supplies', label: 'Supplies', icon: PackageOpen, tint: 'bg-forest-50 text-forest' },
               { to: '/portal/employee/work-log', label: 'Work Log', icon: NotebookPen, tint: 'bg-sky-50 text-sky-600' },
-              { to: '/portal/employee/attendance', label: 'Attendance', icon: CalendarCheck, tint: 'bg-emerald-50 text-emerald-600' },
-              { to: '/portal/employee/profile', label: 'ID Card', icon: IdCard, tint: 'bg-amber-50 text-amber-600' },
             ].map(({ to, label, icon: Icon, tint }) => (
               <Link
                 key={to}
@@ -340,6 +385,9 @@ export default function PortalEmployeeDashboard() {
               </div>
               <div className="order-1">
                 <TaskTimerCard />
+              </div>
+              <div className="order-1">
+                <LunchTodayCard />
               </div>
               <div className="order-2">
                 <SalaryCard />
@@ -414,7 +462,7 @@ export default function PortalEmployeeDashboard() {
                 className={`order-5 flex items-center justify-between bg-white border border-slate-200 rounded-2xl px-4 min-h-[56px] active:bg-slate-50 transition-colors ${TAP}`}
               >
                 <span className="flex items-center gap-3">
-                  <span className="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center">
+                  <span className="w-9 h-9 rounded-xl bg-forest-50 text-forest flex items-center justify-center">
                     <ListChecks size={18} />
                   </span>
                   <span className="text-sm font-semibold text-slate-800">My Requests</span>
@@ -423,6 +471,7 @@ export default function PortalEmployeeDashboard() {
               </Link>
             </div>
           </div>
+          <IdCardModal open={idOpen} profile={profile} onClose={() => setIdOpen(false)} />
         </>
       )}
     </PortalLayout>

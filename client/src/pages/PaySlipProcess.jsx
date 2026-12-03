@@ -113,6 +113,8 @@ function PayModal({ title, onClose, onConfirm }) {
   const [drAccount, setDrAccount] = useState('');
   const [crAccount, setCrAccount] = useState('');
   const [budgetCategory, setBudgetCategory] = useState('');
+  // Day the salary was actually handed over (October salary is often paid in November).
+  const [paidDate, setPaidDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -131,7 +133,7 @@ function PayModal({ title, onClose, onConfirm }) {
     setBusy(true);
     setError('');
     try {
-      await onConfirm({ drAccount, crAccount, budgetCategory: budgetCategory || undefined });
+      await onConfirm({ drAccount, crAccount, budgetCategory: budgetCategory || undefined, paidDate: paidDate || undefined });
     } catch (err) {
       setError(err.response?.data?.message || 'Could not complete payment');
       setBusy(false);
@@ -171,6 +173,13 @@ function PayModal({ title, onClose, onConfirm }) {
               {budgetCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <p className="mt-1 text-[11px] text-slate-400">Auto-selected to "Salary" if a category by that name exists.</p>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500">Payment Date</label>
+            <input type="date" value={paidDate} max={new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })}
+              onChange={(e) => setPaidDate(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400" />
+            <p className="mt-1 text-[11px] text-slate-400">The day the money actually went out. It can be in a later month than the salary month; employees see both.</p>
           </div>
           <button onClick={confirm} disabled={busy}
             className="w-full rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
@@ -436,12 +445,12 @@ export default function PaySlipProcess() {
     }
   }
 
-  async function handlePay({ drAccount, crAccount, budgetCategory }) {
+  async function handlePay({ drAccount, crAccount, budgetCategory, paidDate }) {
     const targets = payTarget === 'all'
       ? rows.filter((r) => r.status === 'Draft')
       : [payTarget];
     for (const slip of targets) {
-      await payPaySlip(slip.id, { drAccount, crAccount, budgetCategory });
+      await payPaySlip(slip.id, { drAccount, crAccount, budgetCategory, paidDate });
     }
     setPayTarget(null);
     setLastGeneratedIds([]);

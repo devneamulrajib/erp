@@ -15,6 +15,8 @@ router.use('/salary', require('./portalSalary'));
 router.use('/requests', require('./portalEmployeeRequests'));
 router.use('/account', require('./portalEmployeeAccount'));
 router.use('/tasks', require('./portalTasks'));
+router.use('/supplies', require('./portalEmployeeSupplies'));
+router.use('/lunch', require('./portalEmployeeLunch'));
 
 /* ---------- Attendance settings (edit here) ---------- */
 const TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Dhaka';

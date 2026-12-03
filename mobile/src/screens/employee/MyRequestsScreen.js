@@ -67,7 +67,7 @@ export default function MyRequestsScreen({ navigation }) {
           <Row gap={8} style={{ marginBottom: 12 }}>
             <Button small variant="outline" title="Day off" icon={<Plus size={13} color={colors.text2} />} onPress={() => navigation.navigate('Leave')} />
             <Button small variant="outline" title="Advance" icon={<Plus size={13} color={colors.text2} />} onPress={() => navigation.navigate('Advance')} />
-            <Button small variant="outline" title="Correction" icon={<Plus size={13} color={colors.text2} />} onPress={() => navigation.navigate('Tabs', { screen: 'Attendance' })} />
+            <Button small variant="outline" title="Correction" icon={<Plus size={13} color={colors.text2} />} onPress={() => navigation.navigate('AttendancePage')} />
           </Row>
           <Segmented value={filter} onChange={setFilter} options={[['all', `All ${countFor('all')}`], ['leave', `Day off ${countFor('leave')}`], ['advance', `Advance ${countFor('advance')}`], ['attendance', `Attendance ${countFor('attendance')}`]]} />
         </View>

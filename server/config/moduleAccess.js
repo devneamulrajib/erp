@@ -78,6 +78,8 @@ const API_MODULES = {
   '/employee': ['hrm', 'inventory', 'tasks'],
   '/payslip': ['accounts', 'hrm'],
   '/attendance-corrections': ['hrm'],
+  '/office-supplies': ['hrm'],
+  '/lunch': ['hrm'],
   '/tasks': ['hrm', 'tasks'],
   '/assign-share': ['project'],
   '/investor-management': ['investors'],

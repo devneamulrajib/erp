@@ -25,6 +25,11 @@ export const colors = {
   indigo: '#3347B8', // investor portal accent
   indigoSoft: '#eef2ff',
   white: '#ffffff',
+  // Trikon brand (same as the web ERP): forest primary, cream page, lime accent
+  forest: '#0f3d33',
+  forestSoft: '#eef5f2',
+  cream: '#f6f5f0',
+  lime: '#d9f99d',
 };
 
 export const radius = { sm: 8, md: 12, lg: 16, xl: 20, full: 999 };

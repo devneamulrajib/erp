@@ -9,6 +9,7 @@ import TaskTimerCard from '../../components/TaskTimerCard';
 import { PRIORITIES, PRIORITY_COLOR, timerInfo, todayYmd, useNow } from '../../portal/taskHelpers';
 import { colors } from '../../theme';
 import { fmtDate, errMsg } from '../../utils/format';
+import { useTaskCounts } from '../../context/TaskCountsContext';
 
 const TABS = [['open', 'Open'], ['Done', 'Done'], ['', 'All']];
 const EMPTY_FORM = { title: '', description: '', priority: 'Medium', dueDate: '', timerHours: '', timerMinutes: '' };
@@ -27,7 +28,8 @@ export default function TasksScreen({ navigation }) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
-  useFocusEffect(useCallback(() => { reload(); }, [tab])); // eslint-disable-line react-hooks/exhaustive-deps
+  const { reload: reloadCounts } = useTaskCounts();
+  useFocusEffect(useCallback(() => { reload(); reloadCounts(); }, [tab])); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleAction(t) {
     setBusyId(t.id);
@@ -37,6 +39,7 @@ export default function TasksScreen({ navigation }) {
       else if (t.running) await stopTimer(t.id);
       else await startTimer(t.id);
       reload();
+      reloadCounts();
     } catch (e) {
       setActionError(errMsg(e, 'Could not update the timer.'));
     } finally {

@@ -65,7 +65,7 @@ export default function AttendanceScreen({ navigation }) {
       <PageHeader title="Attendance" subtitle="Mark your attendance and review your record." />
       <CheckInCard onChange={() => setTick((t) => t + 1)} />
       {sent && (
-        <Pressable onPress={() => navigation.navigate('Tabs', { screen: 'MyRequests' })}>
+        <Pressable onPress={() => navigation.navigate('MyRequestsPage')}>
           <Notice message="Correction request sent to HR. Tap to track it in My Requests." />
         </Pressable>
       )}

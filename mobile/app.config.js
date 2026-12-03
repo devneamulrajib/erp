@@ -14,7 +14,7 @@ module.exports = {
     name: IS_DEV ? 'Trikon ERP (Dev)' : 'Trikon ERP',
     slug: 'trikon-erp',
     scheme: 'trikonerp',
-    version: '1.0.3',
+    version: '1.0.4',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
@@ -35,7 +35,7 @@ module.exports = {
     },
     android: {
       package: IS_DEV ? 'com.trikon.erp.dev' : 'com.trikon.erp',
-      versionCode: 3,
+      versionCode: 4,
       adaptiveIcon: {
         backgroundColor: '#FFFFFF',
         foregroundImage: './assets/android-icon-foreground.png',
@@ -43,8 +43,9 @@ module.exports = {
         monochromeImage: './assets/android-icon-monochrome.png',
       },
       // Attachments are picked through the system document picker, which needs no
-      // storage permission. Block permissions we never use.
-      permissions: ['android.permission.INTERNET'],
+      // storage permission. CAMERA is for "Take photo" (profile photo / task photos).
+      // Block permissions we never use.
+      permissions: ['android.permission.INTERNET', 'android.permission.CAMERA'],
       blockedPermissions: [
         'android.permission.RECORD_AUDIO',
         'android.permission.SYSTEM_ALERT_WINDOW',
@@ -57,6 +58,14 @@ module.exports = {
       'expo-secure-store',
       'expo-sharing',
       '@react-native-community/datetimepicker',
+      [
+        'expo-image-picker',
+        {
+          photosPermission: 'Trikon ERP uses your photos to set your profile picture and attach pictures to tasks.',
+          cameraPermission: 'Trikon ERP uses the camera to take your profile picture and photos for tasks.',
+          microphonePermission: false,
+        },
+      ],
       [
         'expo-build-properties',
         {

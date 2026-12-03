@@ -396,6 +396,21 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
       return res.status(400).json({ message: 'Debit account (Salary Expense) and Credit account (Cash/Bank) are required' });
     }
 
+    // The day the money actually went out. Salary for one month is often paid in the
+    // next month (e.g. October salary on 5 November), so admin can set it; default today.
+    const todayDhaka = new Date().toLocaleDateString('en-CA', { timeZone: process.env.APP_TIMEZONE || 'Asia/Dhaka' });
+    const paidOn = req.body.paidDate ? String(req.body.paidDate).slice(0, 10) : todayDhaka;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || Number.isNaN(new Date(`${paidOn}T00:00:00Z`).getTime())) {
+      await t.rollback();
+      return res.status(400).json({ message: 'Payment date is not valid' });
+    }
+    if (paidOn > todayDhaka) {
+      await t.rollback();
+      return res.status(400).json({ message: 'Payment date cannot be in the future' });
+    }
+    // Voucher / office expense dates are DATETIME: keep "now" for today, midday Dhaka otherwise.
+    const paidAt = paidOn === todayDhaka ? new Date() : new Date(`${paidOn}T12:00:00+06:00`);
+
     const slip = await PaySlip.findByPk(req.params.id, { include: [{ model: Employee, as: 'employee' }], transaction: t });
     if (!slip) {
       await t.rollback();
@@ -432,7 +447,7 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
     const voucher = await Voucher.create({
       voucherNo: await generateVoucherNo(),
       type: 'Payment',
-      date: new Date(),
+      date: paidAt,
       narration: `Salary - ${slip.employee?.name} (${slip.employee?.code}) - ${slip.month}/${slip.year}`,
       reference: `SAL-${slip.year}${String(slip.month).padStart(2, '0')}-${slip.employeeId}`,
       amount: netSalary,
@@ -444,7 +459,7 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
     let officeExpense = null;
     if (resolvedCategoryId) {
       officeExpense = await OfficeExpense.create({
-        date: new Date(),
+        date: paidAt,
         budgetCategoryId: resolvedCategoryId,
         title: `Salary - ${slip.employee?.name} (${slip.employee?.code}) - ${slip.month}/${slip.year}`,
         drAccount,
@@ -479,7 +494,7 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
     slip.advanceBreakdown = JSON.stringify(breakdown);
     slip.standingBreakdown = JSON.stringify(standingRows);
     slip.status = 'Paid';
-    slip.paidDate = new Date();
+    slip.paidDate = paidOn;
     slip.voucherId = voucher.id;
     slip.officeExpenseId = officeExpense ? officeExpense.id : null;
     slip.budgetCategoryId = resolvedCategoryId;

@@ -116,3 +116,35 @@ export async function changePassword(payload) {
   const res = await portalApi.post('/employee/account/change-password', payload);
   return res.data;
 }
+
+/* ---------- Office supplies (tissue, pen, notebook, ...) ---------- */
+
+// { catalog: [{ name, unit }], requests: [...] }
+export async function getSupplyRequests() {
+  const res = await portalApi.get('/employee/supplies');
+  return res.data;
+}
+
+// { items: [{ name, qty, unit }], note, neededBy }
+export async function createSupplyRequest(payload) {
+  const res = await portalApi.post('/employee/supplies', payload);
+  return res.data;
+}
+
+export async function cancelSupplyRequest(id) {
+  const res = await portalApi.delete(`/employee/supplies/${id}`);
+  return res.data;
+}
+
+/* ---------- Lunch ---------- */
+
+// { settings: { enabled, cutoffTime, defaultAttending }, today, days: [{ date, items, note, noLunch, attending, answered, locked }] }
+export async function getLunch(days = 6) {
+  const res = await portalApi.get('/employee/lunch', { params: { days } });
+  return res.data;
+}
+
+export async function setLunchAttendance(date, attending) {
+  const res = await portalApi.put(`/employee/lunch/${date}`, { attending });
+  return res.data;
+}

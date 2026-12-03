@@ -2,13 +2,13 @@
 import { useState } from 'react';
 import { Alert, Image, Text, View } from 'react-native';
 import { LogOut, KeyRound, Camera } from 'lucide-react-native';
-import * as ImagePicker from 'expo-image-picker';
 import { getEmployeeProfile, changePassword, uploadEmployeePhoto } from '../../portal/api/portalEmployee';
 import { useAuth } from '../../context/AuthContext';
 import { Button, Card, ErrorBox, H2, Input, KV, Loading, Notice, Row, Screen, Sub, useAsync } from '../../components/ui';
 import { colors } from '../../theme';
 import { fmtDate, initials, errMsg } from '../../utils/format';
 import { resolveFileUrl } from '../../config';
+import { pickPhoto, assetToFile } from '../../utils/photoPicker';
 
 export default function EmployeeProfileScreen() {
   const { logout } = useAuth();
@@ -22,23 +22,13 @@ export default function EmployeeProfileScreen() {
   const [uploading, setUploading] = useState(false);
 
   async function pickAndUploadPhoto() {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Permission needed', 'Please allow access to your photos to change your profile picture.');
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-    if (result.canceled || !result.assets?.[0]) return;
-
-    const asset = result.assets[0];
+    // Camera or gallery, square crop (same photo the web profile page uploads).
+    const asset = await pickPhoto('Change profile photo', { allowsEditing: true, aspect: [1, 1] });
+    if (!asset) return;
+    const file = assetToFile(asset);
     setUploading(true);
     try {
-      await uploadEmployeePhoto(asset.uri, asset.fileName || 'photo.jpg', asset.mimeType || 'image/jpeg');
+      await uploadEmployeePhoto(file.uri, file.name, file.type);
       await refresh();
     } catch (err) {
       Alert.alert('Upload failed', errMsg(err, 'Could not upload photo'));

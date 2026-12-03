@@ -7,17 +7,38 @@ import {
   MessageSquare,
   ShoppingCart,
   ClipboardList,
-  CalendarDays,
-  CalendarCheck,
-  Banknote,
   ListChecks,
   TrendingUp,
   Search,
   Bell,
+  LayoutGrid,
 } from 'lucide-react';
 import { getPortalUser, portalLogout } from '../api/portalAuth';
 import { PortalNotificationsProvider, usePortalNotifications } from '../context/PortalNotificationsContext';
+import useTaskCounts from '../hooks/useTaskCounts';
 import trikonLogo from '../../assets/trikon-logo.png';
+
+// Pages reached from the employee "More" screen; the More tab stays highlighted on them.
+const EMPLOYEE_MORE_ROUTES = [
+  '/portal/employee/attendance', '/portal/employee/leave', '/portal/employee/advance', '/portal/employee/requests',
+  '/portal/employee/work-log', '/portal/employee/supplies', '/portal/employee/lunch', '/portal/employee/profile',
+];
+
+// Number badge (tasks in progress) + a red dot when a new task was assigned.
+function TaskBadge({ working, fresh }) {
+  return (
+    <>
+      {working > 0 && (
+        <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-forest px-1 text-[9px] font-bold leading-none text-white ring-2 ring-white">
+          {working > 99 ? '99+' : working}
+        </span>
+      )}
+      {fresh > 0 && (
+        <span className="absolute -left-1.5 -top-1 size-2.5 rounded-full bg-rose-500 ring-2 ring-white" title={`${fresh} new task${fresh === 1 ? '' : 's'}`} />
+      )}
+    </>
+  );
+}
 
 const NAV_ITEMS = [
   { to: '/portal/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: null },
@@ -26,10 +47,9 @@ const NAV_ITEMS = [
   { to: '/portal/orders', label: 'Orders', icon: ShoppingCart, roles: ['supplier', 'vendor'] },
   { to: '/portal/material-requisitions', label: 'Requisitions', icon: ClipboardList, roles: ['supplier', 'vendor'] },
   { to: '/portal/earnings', label: 'Earnings', icon: TrendingUp, roles: ['supplier', 'vendor'] },
-  { to: '/portal/employee/tasks', label: 'Tasks', icon: ListChecks, roles: ['employee'] },
-  { to: '/portal/employee/attendance', label: 'Attendance', icon: CalendarCheck, roles: ['employee'] },
-  { to: '/portal/employee/leave', label: 'Leave', icon: CalendarDays, roles: ['employee'] },
-  { to: '/portal/employee/advance', label: 'Advance', icon: Banknote, roles: ['employee'] },
+  // Employees get only three tabs: Dashboard, Tasks (live badge) and More (every other feature as icons).
+  { to: '/portal/employee/tasks', label: 'Tasks', icon: ListChecks, roles: ['employee'], badge: 'tasks' },
+  { to: '/portal/employee/more', label: 'More', icon: LayoutGrid, roles: ['employee'], also: EMPLOYEE_MORE_ROUTES },
   { to: '/portal/requests', label: 'Requests', icon: MessageSquare, roles: ['customer', 'supplier', 'vendor'] },
 ];
 
@@ -63,6 +83,13 @@ function PortalLayoutInner({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { unreadCount, notifications, refreshList, markAllRead } = usePortalNotifications();
+  const isEmployee = user?.role === 'employee';
+  // Re-count when a new notification arrives (e.g. "New task assigned").
+  const taskCounts = useTaskCounts(isEmployee, notifications.length);
+  const isActive = (item) =>
+    location.pathname === item.to ||
+    (item.badge === 'tasks' && location.pathname.startsWith(`${item.to}/`)) ||
+    (item.also || []).includes(location.pathname);
   const [showNotifications, setShowNotifications] = useState(false);
   const panelRef = useRef(null);
 
@@ -129,7 +156,7 @@ function PortalLayoutInner({ children }) {
               <nav className="hidden md:flex items-center gap-1">
                 {visibleItems.map((item) => {
                   const Icon = item.icon;
-                  const active = location.pathname === item.to;
+                  const active = isActive(item);
                   return (
                     <Link
                       key={item.to}
@@ -138,7 +165,10 @@ function PortalLayoutInner({ children }) {
                         active ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'
                       }`}
                     >
-                      <Icon size={15} strokeWidth={active ? 2.4 : 2} />
+                      <span className="relative">
+                        <Icon size={15} strokeWidth={active ? 2.4 : 2} />
+                        {item.badge === 'tasks' && <TaskBadge working={taskCounts.working} fresh={taskCounts.fresh} />}
+                      </span>
                       {item.label}
                     </Link>
                   );
@@ -201,16 +231,19 @@ function PortalLayoutInner({ children }) {
         <nav className="md:hidden sticky bottom-0 bg-white border-t border-slate-100 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex items-center justify-around">
           {visibleItems.map((item) => {
             const Icon = item.icon;
-            const active = location.pathname === item.to;
+            const active = isActive(item);
             return (
               <Link
                 key={item.to}
                 to={item.to}
                 className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-colors ${
                   active ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'
-                }`}
+                } ${isEmployee ? 'min-w-[72px]' : ''}`}
               >
-                <Icon size={20} strokeWidth={active ? 2.4 : 2} />
+                <span className="relative">
+                  <Icon size={20} strokeWidth={active ? 2.4 : 2} />
+                  {item.badge === 'tasks' && <TaskBadge working={taskCounts.working} fresh={taskCounts.fresh} />}
+                </span>
                 <span className={`text-[10px] ${active ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
                 {active && <span className="w-1 h-1 rounded-full bg-slate-900" />}
               </Link>

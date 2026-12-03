@@ -123,6 +123,8 @@ const AdminApprovalCenter = lazyPage(() => import('./pages/AdminApprovalCenter')
 const AccountantDashboard = lazyPage(() => import('./pages/AccountantDashboard'))
 
 const AttendanceLogPage = lazyPage(() => import('./pages/AttendanceLogPage'))
+const LunchMenuPage = lazyPage(() => import('./pages/LunchMenuPage'))
+const OfficeSupplyRequestsPage = lazyPage(() => import('./pages/OfficeSupplyRequestsPage'))
 const EmployeeTaskOverview = lazyPage(() => import('./pages/EmployeeTaskOverview'))
 const TaskListPage = lazyPage(() => import('./pages/TaskListPage'))
 const TaskDetailPage = lazyPage(() => import('./pages/TaskDetailPage'))
@@ -140,6 +142,9 @@ const PortalLeaveRequestPage = lazyPage(() => import('./portal/pages/PortalLeave
 const PortalAdvanceRequestPage = lazyPage(() => import('./portal/pages/PortalAdvanceRequestPage'))
 const PortalMyRequestsPage = lazyPage(() => import('./portal/pages/PortalMyRequestsPage'))
 const PortalEmployeeProfilePage = lazyPage(() => import('./portal/pages/PortalEmployeeProfilePage'))
+const PortalMorePage = lazyPage(() => import('./portal/pages/PortalMorePage'))
+const PortalSuppliesPage = lazyPage(() => import('./portal/pages/PortalSuppliesPage'))
+const PortalLunchPage = lazyPage(() => import('./portal/pages/PortalLunchPage'))
 const PortalInvoices = lazyPage(() => import('./portal/pages/PortalInvoices'))
 const PortalQuotesPage = lazyPage(() => import('./portal/pages/PortalQuotesPage'))
 const PortalOrdersPage = lazyPage(() => import('./portal/pages/PortalOrdersPage'))
@@ -402,6 +407,8 @@ function App() {
         <Route path="/accounts-module/contra_list_add/:id" element={<ProtectedRoute><ContraVoucherPage /></ProtectedRoute>} />
         <Route path="/inventory-module/reports/stock" element={<ProtectedRoute><StockReportPage /></ProtectedRoute>} />
         <Route path="/hrm-module/attendance-log" element={<ProtectedRoute><AttendanceLogPage /></ProtectedRoute>} />
+        <Route path="/hrm-module/lunch" element={<ProtectedRoute><LunchMenuPage /></ProtectedRoute>} />
+        <Route path="/hrm-module/office-supplies" element={<ProtectedRoute><OfficeSupplyRequestsPage /></ProtectedRoute>} />
         <Route path="/hrm-module/tasks/overview" element={<ProtectedRoute><EmployeeTaskOverview /></ProtectedRoute>} />
         <Route path="/hrm-module/tasks/:id" element={<ProtectedRoute><TaskDetailPage /></ProtectedRoute>} />
         <Route path="/hrm-module/tasks" element={<ProtectedRoute><TaskListPage /></ProtectedRoute>} />
@@ -472,6 +479,9 @@ function App() {
         <Route path="/portal/employee/advance" element={<PortalProtectedRoute allowedRoles={['employee']}><PortalAdvanceRequestPage /></PortalProtectedRoute>} />
         <Route path="/portal/employee/requests" element={<PortalProtectedRoute allowedRoles={['employee']}><PortalMyRequestsPage /></PortalProtectedRoute>} />
         <Route path="/portal/employee/profile" element={<PortalProtectedRoute allowedRoles={['employee']}><PortalEmployeeProfilePage /></PortalProtectedRoute>} />
+        <Route path="/portal/employee/more" element={<PortalProtectedRoute allowedRoles={['employee']}><PortalMorePage /></PortalProtectedRoute>} />
+        <Route path="/portal/employee/supplies" element={<PortalProtectedRoute allowedRoles={['employee']}><PortalSuppliesPage /></PortalProtectedRoute>} />
+        <Route path="/portal/employee/lunch" element={<PortalProtectedRoute allowedRoles={['employee']}><PortalLunchPage /></PortalProtectedRoute>} />
         <Route path="/portal/invoices" element={<PortalProtectedRoute allowedRoles={['customer', 'supplier']}><PortalInvoices /></PortalProtectedRoute>} />
         <Route path="/portal/quotes" element={<PortalProtectedRoute allowedRoles={['customer', 'supplier']}><PortalQuotesPage /></PortalProtectedRoute>} />
         <Route path="/portal/orders" element={<PortalProtectedRoute allowedRoles={['customer', 'supplier']}><PortalOrdersPage /></PortalProtectedRoute>} />

@@ -357,6 +357,8 @@ const HRM_SUBPAGES = [
   { key: 'allowance-deduction', label: 'Allowance & Deduction', route: '/hrm-module/allowance-deduction', comingSoon: true },
   { key: 'salary-grade', label: 'Salary Grade', route: '/hrm-module/salary-grade', comingSoon: true },
   { key: 'attendance-log', label: 'Attendance Log', route: '/hrm-module/attendance-log' },
+  { key: 'lunch-menu', label: 'Lunch Menu', route: '/hrm-module/lunch' },
+  { key: 'office-supplies', label: 'Office Supplies', route: '/hrm-module/office-supplies' },
   {
     key: 'tasks-worklog',
     label: 'Tasks & Work Log',

@@ -212,7 +212,14 @@ router.get('/summary', requireUnlock, async (req, res) => {
   }
 });
 
-/* ---------- 12-month "salary received" tracker (status only, no amounts) ---------- */
+/* ---------- 12-month "salary received" tracker (status only, no amounts) ----------
+ * Each tile is a SALARY month (the period the payslip is for). A salary can be paid
+ * in a later month (e.g. October salary paid on 5 November), so every month also
+ * says when it was actually paid (`paidDate`, `paidLate`) and which other months'
+ * salaries were received during it (`receivedHere`). */
+const ymKey = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
+const dayStr = (d) => (d ? String(d instanceof Date ? d.toISOString() : d).slice(0, 10) : null);
+
 router.get('/months', async (req, res) => {
   try {
     const employeeId = req.portalUser.customerId;
@@ -222,22 +229,49 @@ router.get('/months', async (req, res) => {
     const year = parseInt(req.query.year, 10) || currentYear;
     if (year < 2000 || year > 2100) return res.status(400).json({ message: 'Invalid year' });
 
+    // Slips FOR this year, plus slips for other years that were PAID during this year.
     const slips = await PaySlip.findAll({
-      where: { employeeId, year },
-      attributes: ['id', 'month', 'status', 'paidDate'],
+      where: {
+        employeeId,
+        [Op.or]: [
+          { year },
+          { status: 'Paid', paidDate: { [Op.between]: [`${year}-01-01`, `${year}-12-31`] } },
+        ],
+      },
+      attributes: ['id', 'month', 'year', 'status', 'paidDate'],
     });
 
+    const paid = slips
+      .filter((x) => x.status === 'Paid' && x.paidDate)
+      .map((x) => ({ slipId: x.id, salaryYear: x.year, salaryMonth: x.month, paidDate: dayStr(x.paidDate) }));
+
     const months = Array.from({ length: 12 }, (_, i) => {
-      const s = slips.find((x) => x.month === i + 1);
+      const month = i + 1;
+      const s = slips.find((x) => x.year === year && x.month === month);
+      const isPaid = !!s && s.status === 'Paid';
+      const paidDate = isPaid ? dayStr(s.paidDate) : null;
+      const key = ymKey(year, month);
       return {
-        month: i + 1,
+        month,
         status: s ? s.status : null,
-        paidDate: s && s.status === 'Paid' ? s.paidDate : null,
-        slipId: s && s.status === 'Paid' ? s.id : null, // drafts are never exposed
+        paidDate,
+        // true when this month's salary was paid in a different calendar month
+        paidLate: !!paidDate && paidDate.slice(0, 7) !== key,
+        paidInMonth: paidDate ? Number(paidDate.slice(5, 7)) : null,
+        paidInYear: paidDate ? Number(paidDate.slice(0, 4)) : null,
+        slipId: isPaid ? s.id : null, // drafts are never exposed
+        // Salaries of OTHER months that were actually received in this calendar month
+        receivedHere: paid
+          .filter((p) => p.paidDate.slice(0, 7) === key && ymKey(p.salaryYear, p.salaryMonth) !== key)
+          .map(({ salaryYear, salaryMonth, paidDate: d }) => ({ salaryYear, salaryMonth, paidDate: d })),
       };
     });
 
-    res.json({ year, currentYear, currentMonth, months });
+    const receivedInYear = paid
+      .filter((p) => p.paidDate.slice(0, 4) === String(year))
+      .sort((a, b) => a.paidDate.localeCompare(b.paidDate));
+
+    res.json({ year, currentYear, currentMonth, months, receivedInYear });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

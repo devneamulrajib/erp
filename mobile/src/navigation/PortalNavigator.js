@@ -2,11 +2,13 @@
 // client/src/portal/components/PortalLayout.jsx and the investor layout.
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { Text, View } from 'react-native';
 import {
   LayoutDashboard, Receipt, FileCheck2, MessageSquare, ShoppingCart, ClipboardList,
-  CalendarCheck, ListChecks, TrendingUp, Briefcase, History, Mail, Menu,
+  ListChecks, TrendingUp, Briefcase, History, Mail, Menu, LayoutGrid,
 } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
+import { TaskCountsProvider, useTaskCounts } from '../context/TaskCountsContext';
 import { colors } from '../theme';
 import NotificationBell from '../components/NotificationBell';
 
@@ -31,6 +33,8 @@ import LeaveScreen from '../screens/employee/LeaveScreen';
 import AdvanceScreen from '../screens/employee/AdvanceScreen';
 import MyRequestsScreen from '../screens/employee/MyRequestsScreen';
 import EmployeeProfileScreen from '../screens/employee/EmployeeProfileScreen';
+import SuppliesScreen from '../screens/employee/SuppliesScreen';
+import LunchScreen from '../screens/employee/LunchScreen';
 
 import InvestorDashboardScreen from '../screens/investor/InvestorDashboardScreen';
 import InvestmentsScreen from '../screens/investor/InvestmentsScreen';
@@ -45,13 +49,12 @@ const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
 // Bottom tabs per role (max 5); everything else is reachable from "More".
+// Employees keep only Dashboard, Tasks (live badge) and More (all features as icons).
 const TABS = {
   employee: [
     ['Home', EmployeeDashboardScreen, LayoutDashboard, 'Dashboard'],
-    ['Tasks', TasksScreen, ListChecks, 'My Tasks'],
-    ['Attendance', AttendanceScreen, CalendarCheck, 'Attendance'],
-    ['MyRequests', MyRequestsScreen, MessageSquare, 'My Requests', 'Requests'],
-    ['More', MoreScreen, Menu, 'More'],
+    ['Tasks', TasksScreen, ListChecks, 'My Tasks', 'Tasks'],
+    ['More', MoreScreen, LayoutGrid, 'More'],
   ],
   customer: [
     ['Home', PortalDashboardScreen, LayoutDashboard, 'Dashboard'],
@@ -77,12 +80,34 @@ const TABS = {
 };
 TABS.vendor = TABS.supplier;
 
-function PortalTabs() {
+// Tasks tab icon: number = tasks in progress, red dot = newly assigned task.
+function TasksTabIcon({ Icon, color, focused }) {
+  const { working, fresh } = useTaskCounts();
+  return (
+    <View>
+      <Icon size={21} color={color} strokeWidth={focused ? 2.4 : 2} />
+      {working > 0 ? (
+        <View style={{ position: 'absolute', top: -6, right: -11, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' }}>
+          <Text style={{ color: '#fff', fontSize: 9, fontWeight: '800' }}>{working > 99 ? '99+' : working}</Text>
+        </View>
+      ) : null}
+      {fresh > 0 ? (
+        <View style={{ position: 'absolute', top: -3, left: -6, width: 10, height: 10, borderRadius: 5, backgroundColor: colors.red, borderWidth: 2, borderColor: '#fff' }} />
+      ) : null}
+    </View>
+  );
+}
+
+function PortalTabs({ navigation }) {
   const { session } = useAuth();
   const role = session?.user?.role;
   const tabs = TABS[role] || TABS.customer;
-  const accent = role === 'investor' ? colors.indigo : colors.primary;
+  const accent = role === 'investor' ? colors.indigo : role === 'employee' ? colors.forest : colors.primary;
   return (
+    <TaskCountsProvider
+      enabled={role === 'employee'}
+      onOpenTask={(id) => (id ? navigation.navigate('TaskDetail', { id }) : navigation.navigate('Tabs', { screen: 'Tasks' }))}
+    >
     <Tab.Navigator
       screenOptions={{
         tabBarActiveTintColor: accent,
@@ -101,11 +126,14 @@ function PortalTabs() {
           options={{
             title,
             tabBarLabel: tabLabel || title,
-            tabBarIcon: ({ color, focused }) => <Icon size={21} color={color} strokeWidth={focused ? 2.4 : 2} />,
+            tabBarIcon: ({ color, focused }) => (role === 'employee' && name === 'Tasks'
+              ? <TasksTabIcon Icon={Icon} color={color} focused={focused} />
+              : <Icon size={21} color={color} strokeWidth={focused ? 2.4 : 2} />),
           }}
         />
       ))}
     </Tab.Navigator>
+    </TaskCountsProvider>
   );
 }
 
@@ -131,6 +159,8 @@ export default function PortalNavigator() {
       <Stack.Screen name="MyRequestsPage" component={MyRequestsScreen} options={{ title: 'My Requests' }} />
       <Stack.Screen name="EmployeeProfile" component={EmployeeProfileScreen} options={{ title: 'My Profile' }} />
       <Stack.Screen name="AttendancePage" component={AttendanceScreen} options={{ title: 'Attendance' }} />
+      <Stack.Screen name="Supplies" component={SuppliesScreen} options={{ title: 'Office Supplies' }} />
+      <Stack.Screen name="Lunch" component={LunchScreen} options={{ title: 'Lunch' }} />
       {/* investor */}
       <Stack.Screen name="InvestmentDetail" component={InvestmentDetailScreen} options={{ title: 'Investment' }} />
       <Stack.Screen name="InvestorPayments" component={InvestorPaymentsScreen} options={{ title: 'Payouts' }} />

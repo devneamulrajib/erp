@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import { CheckCircle2, Play, Square, Plus, Trash2, Circle, CheckCircle, Paperclip, Send, Timer, FileText, X } from 'lucide-react-native';
+import { CheckCircle2, Play, Square, Plus, Trash2, Circle, CheckCircle, Paperclip, Send, Timer, FileText, X, ImagePlus } from 'lucide-react-native';
 import {
   getMyTask, updateMyTask, addProgress, confirmAndStartTask, startTimer, stopTimer,
   addMySubtask, updateMySubtask, deleteMySubtask, getMyTaskMessages, sendMyTaskMessage,
@@ -12,6 +12,7 @@ import { Badge, Button, Card, ErrorBox, H1, H2, Loading, ProgressBar, Row, Scree
 import { TASK_STATUSES, PRIORITY_COLOR, timerInfo, useNow } from '../../portal/taskHelpers';
 import { colors, radius } from '../../theme';
 import { fmtDate, fmtDateTime, errMsg } from '../../utils/format';
+import { pickPhoto, assetToFile } from '../../utils/photoPicker';
 
 const isImage = (m) => /^image\//.test(m || '');
 
@@ -58,6 +59,13 @@ export default function TaskDetailScreen({ route, navigation }) {
     const res = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
     if (res.canceled) return;
     setMsgFiles((f) => [...f, ...res.assets.map((a) => ({ uri: a.uri, name: a.name, type: a.mimeType || 'application/octet-stream' }))]);
+  }
+
+  // Photo from the camera or gallery (the web lets you attach images; now the app does too).
+  async function pickTaskPhoto() {
+    const asset = await pickPhoto('Attach a photo');
+    if (!asset) return;
+    setMsgFiles((f) => [...f, assetToFile(asset, `photo-${Date.now()}.jpg`)]);
   }
 
   async function handleSendMessage() {
@@ -189,12 +197,13 @@ export default function TaskDetailScreen({ route, navigation }) {
         {msgFiles.length > 0 && (
           <View style={{ marginTop: 10 }}>
             {msgFiles.map((f, i) => (
-              <Row key={`${f.uri}-${i}`} between><Sub numberOfLines={1} style={{ flex: 1 }}>📎 {f.name}</Sub><Pressable onPress={() => setMsgFiles((a) => a.filter((_, j) => j !== i))}><X size={14} color={colors.faint} /></Pressable></Row>
+              <Row key={`${f.uri}-${i}`} between>{isImage(f.type) ? <Image source={{ uri: f.uri }} style={{ width: 36, height: 36, borderRadius: 6 }} /> : null}<Sub numberOfLines={1} style={{ flex: 1 }}>📎 {f.name}</Sub><Pressable onPress={() => setMsgFiles((a) => a.filter((_, j) => j !== i))}><X size={14} color={colors.faint} /></Pressable></Row>
             ))}
           </View>
         )}
         <Row gap={8} style={{ marginTop: 12 }}>
-          <Pressable onPress={pickFiles} hitSlop={8}><Paperclip size={20} color={colors.muted} /></Pressable>
+          <Pressable onPress={pickTaskPhoto} hitSlop={8} accessibilityLabel="Attach a photo"><ImagePlus size={20} color={colors.muted} /></Pressable>
+          <Pressable onPress={pickFiles} hitSlop={8} accessibilityLabel="Attach a file"><Paperclip size={20} color={colors.muted} /></Pressable>
           <TextInput style={[inputSt, { flex: 1 }]} value={msgText} onChangeText={setMsgText} placeholder="Write a message…" placeholderTextColor={colors.faint} multiline />
           <Button small icon={<Send size={14} color="#fff" />} loading={msgBusy} onPress={handleSendMessage} />
         </Row>

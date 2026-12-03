@@ -88,7 +88,7 @@ export default function CheckInCard({ onChange }) {
           type="button"
           onClick={handleCheckIn}
           disabled={busy || !today}
-          className="w-full flex items-center justify-center gap-2 bg-slate-900 text-white text-sm font-semibold rounded-xl py-3.5 hover:bg-slate-800 disabled:opacity-60 transition-colors"
+          className="w-full flex items-center justify-center gap-2 bg-forest text-white text-sm font-semibold rounded-xl py-3.5 hover:bg-forest-900 disabled:opacity-60 transition-colors"
         >
           <Fingerprint size={18} />
           {busy ? 'Marking…' : 'Mark Present'}

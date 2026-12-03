@@ -1,1 +1,0 @@
-import{Ot as e}from"./index-D2Ghrhnu.js";async function t(){return(await e.get(`/users`)).data}export{t};

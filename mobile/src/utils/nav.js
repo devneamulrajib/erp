@@ -1,6 +1,6 @@
 // Navigate to a portal page whether it is a bottom tab for this role or a stacked screen.
 const TAB_KEYS = {
-  employee: ['Home', 'Tasks', 'Attendance', 'MyRequests', 'More'],
+  employee: ['Home', 'Tasks', 'More'],
   customer: ['Home', 'Invoices', 'Quotes', 'Requests', 'More'],
   supplier: ['Home', 'Orders', 'Requisitions', 'Earnings', 'More'],
   vendor: ['Home', 'Orders', 'Requisitions', 'Earnings', 'More'],
