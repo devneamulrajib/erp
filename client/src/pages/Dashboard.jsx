@@ -2,7 +2,8 @@
 // Executive command center (/dashboard) for admins / superadmins.
 // Light theme only, in the workspace colours (forest green, lime, cream,
 // white cards; tokens in index.css @theme). Layout: slim header row (date on
-// the left, Refresh / Export / New requisition on the right), five KPI cards, an
+// the left with the Daily / Weekly / Monthly / Custom period picker under it,
+// Refresh / Export / New requisition on the right), five KPI cards, an
 // operations strip of four counters, then cards with one shared header style:
 // cash flow, approvals, treasury, projects, inventory, expense mix, recent
 // activity and a business snapshot.
@@ -34,16 +35,11 @@ import {
 } from 'lucide-react';
 import api from '../api/axios';
 import Topbar from '../components/Topbar';
+import DashboardPeriodPicker from '../components/dashboard/DashboardPeriodPicker';
+import { fromYmd, getPeriod, shiftPeriod, canGoNext, startOfToday } from '../components/dashboard/periodUtils';
 import { Skeleton } from '../components/dashboard/DashboardKit';
 import { currentStaffUser } from '../components/dashboard/dashboardUtils';
 import { canOpenLink } from '../config/permissions';
-
-const RANGES = [
-  { key: '30d', label: '30 days' },
-  { key: '6m', label: '6 months' },
-  { key: '12m', label: '12 months' },
-];
-const RANGE_MONTHS = { '30d': 1, '6m': 6, '12m': 12 };
 
 // Forest / lime family plus two warm accents for the expense mix.
 const EXPENSE_COLORS = ['#0f3d33', '#84cc16', '#2f7a63', '#d9f99d', '#f59e0b', '#a8a29e'];
@@ -85,9 +81,17 @@ export default function Dashboard() {
   const [comments, setComments] = useState([]);
   const [officeOverview, setOfficeOverview] = useState(null);
   const [projectSummary, setProjectSummary] = useState(null);
-  // All-time receipts / expenses from /dashboard/executive (null until loaded).
+  // Receipts / expenses for the selected period (plus all-time pair) from
+  // /dashboard/executive (null until loaded).
   const [totals, setTotals] = useState(null);
-  const [range, setRange] = useState('12m');
+  // Period picker: defaults to the current month.
+  const [periodState, setPeriodState] = useState(() => ({ mode: 'month', anchor: startOfToday(), custom: null }));
+  const period = useMemo(
+    () => getPeriod(periodState.mode, periodState.anchor, periodState.custom),
+    [periodState]
+  );
+  const [periodLoading, setPeriodLoading] = useState(true);
+  const [periodError, setPeriodError] = useState('');
   const [approvingId, setApprovingId] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -120,7 +124,6 @@ export default function Dashboard() {
       // Same queue as the Approval Center (office expenses, vouchers, budgets, payslips).
       api.get('/approvals', { params: { status: 'pending' } }).then((r) => setVouchers(Array.isArray(r.data) ? r.data : [])).catch(() => setVouchers([])),
       api.get('/dashboard/recent-activity').then((r) => setComments(Array.isArray(r.data) ? r.data : [])).catch(() => setComments([])),
-      api.get('/dashboard/office-overview').then((r) => setOfficeOverview(r.data)).catch(() => setOfficeOverview(null)),
       api.get('/dashboard/project-summary').then((r) => setProjectSummary(r.data)).catch(() => setProjectSummary(null)),
     ];
     await Promise.all(requests);
@@ -131,22 +134,62 @@ export default function Dashboard() {
     loadDashboard();
   }, []);
 
+  // Month the office budget card reports on: the month the period ends in
+  // (never a future month).
+  const budgetDate = period.to > startOfToday() ? startOfToday() : period.to;
+  const budgetYear = budgetDate.getFullYear();
+  const budgetMonthNo = budgetDate.getMonth() + 1;
+
+  // Period figures: receipts, expenses, cash flow and expense mix.
   useEffect(() => {
     let cancelled = false;
-    const months = RANGE_MONTHS[range] || 12;
-    api.get('/dashboard/executive', { params: { months } }).then((r) => {
+    setPeriodLoading(true);
+    setPeriodError('');
+    api.get('/dashboard/executive', { params: { from: period.fromYmd, to: period.toYmd } }).then((r) => {
       if (cancelled) return;
       const d = r.data || {};
       setFlow(d.cashflow || { labels: [], inflow: [], outflow: [] });
       setExpenseChart(Array.isArray(d.expenseMix) ? d.expenseMix : []);
-      setTotals({ receipts: Number(d.receipts) || 0, expenses: Number(d.expenses) || 0 });
-    }).catch(() => {
+      setTotals({
+        receipts: Number(d.receipts) || 0,
+        expenses: Number(d.expenses) || 0,
+        allTime: { receipts: Number(d.allTime?.receipts) || 0, expenses: Number(d.allTime?.expenses) || 0 },
+      });
+    }).catch((e) => {
       if (cancelled) return;
+      setTotals(null);
       setFlow({ labels: [], inflow: [], outflow: [] });
       setExpenseChart([]);
+      setPeriodError(e.response?.data?.message || 'Could not load the figures for this period.');
+    }).finally(() => {
+      if (!cancelled) setPeriodLoading(false);
     });
     return () => { cancelled = true; };
-  }, [range, reloadKey]);
+  }, [period.fromYmd, period.toYmd, reloadKey]);
+
+  // Office budget for the month the period ends in (+ customers / vendors / advances).
+  useEffect(() => {
+    let cancelled = false;
+    api.get('/dashboard/office-overview', { params: { year: budgetYear, month: budgetMonthNo } })
+      .then((r) => { if (!cancelled) setOfficeOverview(r.data); })
+      .catch(() => { if (!cancelled) setOfficeOverview(null); });
+    return () => { cancelled = true; };
+  }, [budgetYear, budgetMonthNo, reloadKey]);
+
+  function changeMode(mode) {
+    setPeriodState({ mode, anchor: startOfToday(), custom: null });
+  }
+  function shiftBy(dir) {
+    if (dir > 0 && !canGoNext(period)) return;
+    const n = shiftPeriod(period, dir);
+    setPeriodState({ mode: period.mode, anchor: n.anchor, custom: n.custom });
+  }
+  function applyCustom(from, to) {
+    setPeriodState({ mode: 'custom', anchor: fromYmd(from), custom: { from, to } });
+  }
+  function resetPeriod() {
+    setPeriodState({ mode: period.mode === 'custom' ? 'month' : period.mode, anchor: startOfToday(), custom: null });
+  }
 
   const requisitionsTotal =
     (Number(summary?.materialReq) || 0) + (Number(summary?.serviceReq) || 0) ||
@@ -168,12 +211,16 @@ export default function Dashboard() {
       ? Math.min(100, Math.round((Number(officeTotals.spentAmount) / Number(officeTotals.allocatedAmount)) * 100))
       : 0;
 
-  // Prefer /dashboard/executive totals (incl. receipt-voucher and office-expense
-  // modules); fall back to the legacy /dashboard/summary figures.
-  const receiptsAll = totals ? totals.receipts : Number(summary?.receipt || 0);
-  const expensesAll = totals ? totals.expenses : Number(summary?.expenses || 0);
-  const netPosition = receiptsAll - expensesAll;
-  const budgetMonth = new Date().toLocaleDateString('en-GB', { month: 'long' });
+  // Period figures from /dashboard/executive (receipt-voucher and office-expense
+  // modules included). No fallback: the legacy summary is all-time and would be
+  // mislabelled under a period tag.
+  const periodReceipts = totals ? totals.receipts : 0;
+  const periodExpenses = totals ? totals.expenses : 0;
+  const netPosition = periodReceipts - periodExpenses;
+  const allTimeNet = totals ? totals.allTime.receipts - totals.allTime.expenses : null;
+  const dash = '\u2014';
+  const budgetMonth = budgetDate.toLocaleDateString('en-GB', { month: 'long' });
+  const budgetTag = budgetDate.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
   const runningProjects = projectSummary?.runningProject ?? projects.length;
 
 
@@ -199,16 +246,22 @@ export default function Dashboard() {
   }
 
   function handleExportReport() {
-    const months = RANGE_MONTHS[range] || 12;
     const rows = [
-      ['Metric', 'Value'],
-      ['Net Receipts', receiptsAll],
-      ['Gross Sales', summary?.sales ?? ''],
-      ['Total Expenses', expensesAll],
-      ['Requisitions', requisitionsTotal ?? ''],
-      ['Liquid Treasury', banks.total ?? ''],
+      ['Period', period.label],
       [],
-      [`Expense Breakdown (last ${months} months)`],
+      ['Metric', 'Value'],
+      ['Receipts (period)', periodReceipts],
+      ['Expenses (period)', periodExpenses],
+      ['Net position (period)', netPosition],
+      ['Inflow (cash flow)', inflowTotal],
+      ['Outflow (cash flow)', outflowTotal],
+      ['Receipts (all time)', totals ? totals.allTime.receipts : ''],
+      ['Expenses (all time)', totals ? totals.allTime.expenses : ''],
+      ['Gross Sales (all time)', summary?.sales ?? ''],
+      ['Requisitions (all time)', requisitionsTotal ?? ''],
+      ['Liquid Treasury (now)', banks.total ?? ''],
+      [],
+      [`Expense Breakdown (${period.label})`],
       ['Category', 'Total'],
       ...expenseChart.map((item) => [
         item.name ?? item.category ?? 'Category',
@@ -221,7 +274,7 @@ export default function Dashboard() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `dashboard-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `dashboard-report-${period.fromYmd}_to_${period.toYmd}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -255,10 +308,10 @@ export default function Dashboard() {
   }
 
   const ledger = [
-    { label: 'Running projects', value: runningProjects, hint: 'Projects in progress', icon: Building2, to: '/project-module/projects' },
-    { label: 'Unsold units', value: properties.length, hint: 'Units available', icon: PackageCheck, to: '/inventory-module/flat' },
-    { label: 'Requisitions', value: requisitionsTotal, hint: 'Material and service', icon: ClipboardList, to: '/requisition-module/material-requisition-list' },
-    { label: 'Pending approvals', value: vouchers.length, hint: 'Awaiting review', icon: Clock3, to: '/accounts-module/approval-center' },
+    { label: 'Running projects', value: runningProjects, hint: 'Projects in progress \u00b7 live', icon: Building2, to: '/project-module/projects' },
+    { label: 'Unsold units', value: properties.length, hint: 'Units available \u00b7 live', icon: PackageCheck, to: '/inventory-module/flat' },
+    { label: 'Requisitions', value: requisitionsTotal, hint: 'Material + service \u00b7 all time', icon: ClipboardList, to: '/requisition-module/material-requisition-list' },
+    { label: 'Pending approvals', value: vouchers.length, hint: 'Awaiting review \u00b7 live', icon: Clock3, to: '/accounts-module/approval-center' },
   ];
 
   const snapshot = [
@@ -269,13 +322,22 @@ export default function Dashboard() {
   ];
 
   const netMovement = inflowTotal - outflowTotal;
-  const rangeLabel = RANGES.find((r) => r.key === range)?.label;
 
   return frame(
     <main className="mx-auto w-full max-w-[1440px] space-y-6 px-4 pb-10 pt-6 sm:px-6 lg:px-8">
       {/* ===== PAGE HEADER ===== */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium text-slate-500">{todayLabel}</p>
+      <header className="flex flex-wrap items-end justify-between gap-x-3 gap-y-4">
+        <div className="min-w-0 space-y-2">
+          <p className="text-xs font-medium text-slate-500">{todayLabel}</p>
+          <DashboardPeriodPicker
+            period={period}
+            busy={periodLoading}
+            onMode={changeMode}
+            onShift={shiftBy}
+            onCustom={applyCustom}
+            onToday={resetPeriod}
+          />
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => loadDashboard(true)}
@@ -297,21 +359,38 @@ export default function Dashboard() {
         </div>
       </header>
 
+      {periodError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-100 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
+          <span className="flex items-center gap-2"><AlertCircle className="size-4 shrink-0" /> {periodError}</span>
+          <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="text-xs font-semibold underline underline-offset-2 hover:text-rose-900">Try again</button>
+        </div>
+      )}
+
       {/* ===== KPI CARDS ===== */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className={`grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 ${periodLoading ? 'opacity-60' : ''}`}>
         <Kpi
           label="Net position"
-          value={money(netPosition)}
-          sub="Receipts minus expenses, all time"
+          value={totals ? money(netPosition) : dash}
+          tag={period.short}
+          sub="Receipts minus expenses"
           icon={Landmark}
           tile="bg-forest text-lime-200"
           negative={netPosition < 0}
-        />
-        <Kpi label="Receipts" value={money(receiptsAll)} sub="All-time, excl. rejected" icon={ArrowUpRight} tile="bg-lime-100 text-forest" />
-        <Kpi label="Expenses" value={money(expensesAll)} sub="General + office, excl. rejected" icon={ArrowDownRight} tile="bg-orange-50 text-orange-600" />
+        >
+          {allTimeNet != null && (
+            <p className="mt-3 flex items-center justify-between gap-2 border-t border-stone-100 pt-2 text-xs text-slate-400">
+              <span>All time</span>
+              <span className={`font-medium tabular-nums ${allTimeNet < 0 ? 'text-rose-500' : 'text-slate-600'}`}>{money(allTimeNet)}</span>
+            </p>
+          )}
+        </Kpi>
+        <Kpi label="Receipts" value={totals ? money(periodReceipts) : dash} tag={period.short} sub="Excl. rejected" icon={ArrowUpRight} tile="bg-lime-100 text-forest" />
+        <Kpi label="Expenses" value={totals ? money(periodExpenses) : dash} tag={period.short} sub="General + office, excl. rejected" icon={ArrowDownRight} tile="bg-orange-50 text-orange-600" />
         <Kpi
           label="Treasury"
           value={money(banks.total)}
+          tag="Live"
+          live
           sub={`${number(banks.accounts.length)} linked account${banks.accounts.length === 1 ? '' : 's'}`}
           icon={Wallet}
           tile="bg-stone-100 text-slate-600"
@@ -319,9 +398,10 @@ export default function Dashboard() {
         <Kpi
           label="Office budget used"
           value={`${officeSpentPct}%`}
+          tag={budgetTag}
           sub={
             Number(officeTotals.allocatedAmount) > 0
-              ? `${money(officeTotals.spentAmount)} of ${money(officeTotals.allocatedAmount)} · ${budgetMonth}`
+              ? `${money(officeTotals.spentAmount)} of ${money(officeTotals.allocatedAmount)}`
               : `No budget set for ${budgetMonth}`
           }
           icon={Layers}
@@ -366,24 +446,9 @@ export default function Dashboard() {
       {/* ===== CASH FLOW | APPROVALS + TREASURY ===== */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card
-          className="lg:col-span-8"
+          className={`lg:col-span-8 transition-opacity ${periodLoading ? 'opacity-60' : ''}`}
           title="Cash flow"
-          subtitle={`Inflow vs outflow \u00b7 ${rangeLabel}`}
-          action={
-            <div className="inline-flex rounded-lg bg-stone-100 p-0.5">
-              {RANGES.map((item) => (
-                <button
-                  key={item.key}
-                  onClick={() => setRange(item.key)}
-                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                    range === item.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          }
+          subtitle={`Inflow vs outflow \u00b7 ${period.label}`}
         >
           <div className="grid grid-cols-3 divide-x divide-stone-200/80 rounded-xl border border-stone-200/80">
             <FlowStat label="Inflow" value={money(inflowTotal)} swatch="bg-lime-400" />
@@ -559,12 +624,12 @@ export default function Dashboard() {
           )}
         </Card>
 
-        <Card title="Expense mix" subtitle={`${rangeLabel} \u00b7 total ${money(expenseTotal)}`} className="md:col-span-2 lg:col-span-1">
+        <Card title="Expense mix" subtitle={`${period.short} \u00b7 total ${money(expenseTotal)}`} className={`md:col-span-2 lg:col-span-1 transition-opacity ${periodLoading ? 'opacity-60' : ''}`}>
           {expenseChart.length === 0 || !expenseTotal ? (
             <EmptyBlock
               icon={Layers}
               title="No expenses in this period"
-              text="Try a longer range, or record an office expense"
+              text="Try another period, or record an office expense"
               actionLabel={canGo('/accounts-module/office-expense') ? 'Record expense' : ''}
               onAction={() => navigate('/accounts-module/office-expense')}
             />
@@ -680,7 +745,7 @@ function Card({ title, subtitle, action, children, className = '', bodyClassName
   );
 }
 
-function Kpi({ label, value, sub, icon: Icon, tile, negative = false, children }) {
+function Kpi({ label, value, sub, tag, live = false, icon: Icon, tile, negative = false, children }) {
   return (
     <div className={`${cardBase} p-5`}>
       <div className="flex items-center justify-between gap-3">
@@ -690,7 +755,14 @@ function Kpi({ label, value, sub, icon: Icon, tile, negative = false, children }
         </span>
       </div>
       <p className={`mt-3 truncate text-2xl font-semibold tabular-nums tracking-tight ${negative ? 'text-rose-600' : 'text-slate-900'}`}>{value}</p>
-      <p className="mt-1 truncate text-xs text-slate-500">{sub}</p>
+      <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+        {tag && (
+          <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${live ? 'bg-stone-100 text-slate-500' : 'bg-lime-100 text-forest'}`}>
+            {tag}
+          </span>
+        )}
+        <span className="truncate">{sub}</span>
+      </p>
       {children}
     </div>
   );
@@ -734,6 +806,28 @@ function CashFlowChart({ labels, inflow, outflow }) {
   const hasData = n > 0 && values.some((v) => v > 0);
   if (!hasData) {
     return <EmptyBlock icon={Layers} title="No cash movement" text="Receipts and payments for this period will chart here" />;
+  }
+  if (n === 1) {
+    // One day has nothing to chart over time: show the two sides as bars.
+    const rows = [
+      { label: 'Inflow', value: Number(inflow[0]) || 0, bar: 'bg-lime-400' },
+      { label: 'Outflow', value: Number(outflow[0]) || 0, bar: 'bg-forest' },
+    ];
+    return (
+      <div className="space-y-5 py-4">
+        {rows.map((r) => (
+          <div key={r.label}>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-slate-600">{r.label}</span>
+              <span className="font-semibold tabular-nums text-slate-900">{money(r.value)}</span>
+            </div>
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-stone-100">
+              <div className={`h-full rounded-full ${r.bar}`} style={{ width: `${(r.value / top) * 100}%` }} />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
   }
   const step = Math.max(1, Math.ceil(n / 12));
   const h = (v) => {

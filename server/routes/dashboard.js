@@ -570,19 +570,73 @@ function flowBuckets(months) {
   return { start, fmt: '%Y-%m', keys, labels };
 }
 
-async function bucketSums(Model, where, fmt, start) {
+// ---- Custom date window (?from=YYYY-MM-DD&to=YYYY-MM-DD) ----
+// `end` is exclusive (the day after `to`), so a whole last day is included.
+const dateWindow = (start, end) => (end ? { [Op.gte]: start, [Op.lt]: end } : { [Op.gte]: start });
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const ymdOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const ymdParse = (s) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+// Returns { from, to, days } for a valid window, null when no window was
+// asked for, and { error } when it is invalid (so the API answers 400).
+function parseWindow(query = {}) {
+  if (!query.from && !query.to) return null;
+  const { from, to } = query;
+  if (!YMD.test(String(from)) || !YMD.test(String(to))) return { error: 'from and to must be YYYY-MM-DD' };
+  const a = ymdParse(from);
+  const b = ymdParse(to);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || ymdOf(a) !== from || ymdOf(b) !== to) {
+    return { error: 'from and to must be real dates' };
+  }
+  if (b < a) return { error: 'to must be on or after from' };
+  const days = Math.round((b - a) / 86400000) + 1;
+  if (days > 1830) return { error: 'The date range is too long (max 5 years)' };
+  return { from, to, days };
+}
+
+// Chart buckets for a window: one per day up to 62 days, else per calendar month.
+function windowBuckets({ from, to, days }) {
+  const a = ymdParse(from);
+  const b = ymdParse(to);
+  const pad = (v) => String(v).padStart(2, '0');
+  const keys = [];
+  const labels = [];
+  const end = ymdOf(new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1));
+  if (days <= 62) {
+    for (let i = 0; i < days; i += 1) {
+      const d = new Date(a.getFullYear(), a.getMonth(), a.getDate() + i);
+      keys.push(ymdOf(d));
+      labels.push(`${d.getDate()} ${d.toLocaleString('en-US', { month: 'short' })}`);
+    }
+    return { start: from, end, fmt: '%Y-%m-%d', keys, labels };
+  }
+  const first = new Date(a.getFullYear(), a.getMonth(), 1);
+  const last = new Date(b.getFullYear(), b.getMonth(), 1);
+  for (let d = first; d <= last; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+    keys.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`);
+    labels.push(`${d.toLocaleString('en-US', { month: 'short' })} '${String(d.getFullYear()).slice(2)}`);
+  }
+  return { start: from, end, fmt: '%Y-%m', keys, labels };
+}
+
+async function bucketSums(Model, where, fmt, start, end) {
   if (!Model) return {};
   const rows = await Model.findAll({
     attributes: [[fn('DATE_FORMAT', col('date'), fmt), 'k'], [fn('SUM', col('amount')), 't']],
-    where: { ...where, date: { [Op.gte]: start } },
+    where: { ...where, date: dateWindow(start, end) },
     group: [literal('k')],
     raw: true,
   }).catch(() => []);
   return Object.fromEntries(rows.map((r) => [r.k, Number(r.t) || 0]));
 }
 
-// GET /dashboard/executive?months=1|6|12
-// receipts / expenses: all-time totals (rejected excluded).
+// GET /dashboard/executive?months=1|6|12  or  ?from=YYYY-MM-DD&to=YYYY-MM-DD
+// receipts / expenses: all-time totals, or totals inside from..to when a
+//   window is given (rejected excluded). `allTime` always carries the all-time pair.
 //   receipts = ledger Receipt vouchers + Receipt Voucher module
 //   expenses = general Expense + Office Expense
 // cashflow: every bucket in the window (zeros included), inflow = receipts,
@@ -591,31 +645,48 @@ async function bucketSums(Model, where, fmt, start) {
 //   top-level budget category, general expenses by their category).
 router.get('/executive', auth, async (req, res) => {
   try {
+    // Optional ?from=YYYY-MM-DD&to=YYYY-MM-DD drives every figure; without it
+    // the old ?months=1|6|12 behaviour is unchanged.
+    const win = parseWindow(req.query);
+    if (win && win.error) return res.status(400).json({ message: win.error });
     const months = monthsFromQuery(req.query);
-    const b = flowBuckets(months);
+    const b = win ? windowBuckets(win) : flowBuckets(months);
+    const inWindow = win ? { date: dateWindow(b.start, b.end) } : {};
     const [vIn, rvIn, vOut, pvOut, vReceipts, rvReceipts, expTotal, oeTotal, oeRows, expRows, cats] = await Promise.all([
-      bucketSums(Voucher, { type: 'Receipt', ...notRejected() }, b.fmt, b.start),
-      bucketSums(ReceiptVoucher, notRejected(), b.fmt, b.start),
-      bucketSums(Voucher, { type: 'Payment', ...notRejected() }, b.fmt, b.start),
-      bucketSums(PaymentVoucher, notRejected(), b.fmt, b.start),
+      bucketSums(Voucher, { type: 'Receipt', ...notRejected() }, b.fmt, b.start, b.end),
+      bucketSums(ReceiptVoucher, notRejected(), b.fmt, b.start, b.end),
+      bucketSums(Voucher, { type: 'Payment', ...notRejected() }, b.fmt, b.start, b.end),
+      bucketSums(PaymentVoucher, notRejected(), b.fmt, b.start, b.end),
       safeSum(Voucher, 'amount', { where: { type: 'Receipt', ...notRejected() } }),
       safeSum(ReceiptVoucher, 'amount', { where: notRejected() }),
       safeSum(Expense, 'amount', { where: notRejected() }),
       safeSum(OfficeExpense, 'amount', { where: notRejected() }),
       OfficeExpense.findAll({
         attributes: ['budgetCategoryId', [fn('SUM', col('amount')), 't']],
-        where: { ...notRejected(), date: { [Op.gte]: b.start } },
+        where: { ...notRejected(), date: dateWindow(b.start, b.end) },
         group: ['budgetCategoryId'],
         raw: true,
       }).catch(() => []),
       Expense.findAll({
         attributes: ['category', [fn('SUM', col('amount')), 't']],
-        where: { ...notRejected(), date: { [Op.gte]: b.start } },
+        where: { ...notRejected(), date: dateWindow(b.start, b.end) },
         group: ['category'],
         raw: true,
       }).catch(() => []),
       BudgetCategory.findAll({ raw: true }).catch(() => []),
     ]);
+
+    // Totals for the chosen window (all-time totals above stay as `allTime`).
+    let period = null;
+    if (win) {
+      const [pv, prv, pe, poe] = await Promise.all([
+        safeSum(Voucher, 'amount', { where: { type: 'Receipt', ...notRejected(), ...inWindow } }),
+        safeSum(ReceiptVoucher, 'amount', { where: { ...notRejected(), ...inWindow } }),
+        safeSum(Expense, 'amount', { where: { ...notRejected(), ...inWindow } }),
+        safeSum(OfficeExpense, 'amount', { where: { ...notRejected(), ...inWindow } }),
+      ]);
+      period = { receipts: pv + prv, expenses: pe + poe };
+    }
 
     const catById = Object.fromEntries(cats.map((c) => [c.id, c]));
     const topName = (id) => {
@@ -633,10 +704,13 @@ router.get('/executive', auth, async (req, res) => {
       mix[name] = (mix[name] || 0) + (Number(r.t) || 0);
     });
 
+    const allTime = { receipts: vReceipts + rvReceipts, expenses: expTotal + oeTotal };
     res.json({
       months,
-      receipts: vReceipts + rvReceipts,
-      expenses: expTotal + oeTotal,
+      ...(win ? { from: win.from, to: win.to, days: win.days, bucket: b.fmt === '%Y-%m-%d' ? 'day' : 'month' } : {}),
+      receipts: period ? period.receipts : allTime.receipts,
+      expenses: period ? period.expenses : allTime.expenses,
+      allTime,
       cashflow: {
         labels: b.labels,
         inflow: b.keys.map((k) => (vIn[k] || 0) + (rvIn[k] || 0)),
