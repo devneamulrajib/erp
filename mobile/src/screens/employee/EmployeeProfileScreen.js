@@ -40,7 +40,7 @@ export default function EmployeeProfileScreen() {
   async function submitPassword() {
     setPwError(''); setPwOk('');
     if (!currentPassword || !newPassword) { setPwError('Fill in both passwords.'); return; }
-    if (newPassword.length < 6) { setPwError('New password must be at least 6 characters.'); return; }
+    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) { setPwError('New password must be at least 8 characters, with a letter and a number.'); return; }
     if (newPassword !== confirm) { setPwError('New passwords do not match.'); return; }
     setBusy(true);
     try {

@@ -56,7 +56,7 @@ const PortalInvestorProfile = () => {
         <div className="text-center sm:text-left">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
             <h1 className="text-xl md:text-2xl font-bold text-[#0B1530] font-wealth-display">{profile?.name}</h1>
-            <span className="rounded-full bg-indigo-50 border border-indigo-200/60 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+            <span className="rounded-full bg-lime-50 border border-lime-200 px-2.5 py-0.5 text-[11px] font-semibold text-[#0f3d33]">
               Verified Partner
             </span>
           </div>
@@ -127,7 +127,7 @@ const PortalInvestorProfile = () => {
                 required
                 value={currPass}
                 onChange={(e) => setCurrPass(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-indigo-600"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0f3d33]"
               />
             </div>
             <div>
@@ -135,10 +135,12 @@ const PortalInvestorProfile = () => {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
+                pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"
+                title="At least 8 characters, with a letter and a number"
                 value={newPass}
                 onChange={(e) => setNewPass(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-indigo-600"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0f3d33]"
               />
             </div>
             <button

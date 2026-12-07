@@ -11,6 +11,15 @@ import {
   getUsers, addUser, updateUserRole, updateUserStatus, deleteUser, updateUserAccess,
 } from '../api/userManagement';
 import { ALL_ROLES, ACCESS_MODULES, MODULE_LABELS, normalizeModules } from '../config/permissions';
+import { PASSWORD_HINT, passwordProblem } from '../utils/passwordPolicy';
+
+// "08 Dec 2026, 3:15 pm" in Dhaka time, or "Never".
+function formatLastLogin(value) {
+  if (!value) return 'Never';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return 'Never';
+  return d.toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+}
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 const ASSIGNABLE_ROLES = ALL_ROLES.filter((r) => r !== 'superadmin');
@@ -44,12 +53,12 @@ function SectionAccessPicker({ mode, modules, onModeChange, onToggle, allowSetti
             onClick={() => onModeChange(opt.value)}
             className={`rounded-xl border p-3 text-left transition ${
               mode === opt.value
-                ? 'border-indigo-500 bg-indigo-50/60 shadow-2xs'
+                ? 'border-[#0f3d33] bg-lime-50 shadow-2xs'
                 : 'border-slate-200 bg-white hover:bg-slate-50'
             }`}
           >
             <span className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-              <span className={`flex h-4 w-4 items-center justify-center rounded-full border ${mode === opt.value ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'}`}>
+              <span className={`flex h-4 w-4 items-center justify-center rounded-full border ${mode === opt.value ? 'border-[#0f3d33] bg-[#0f3d33]' : 'border-slate-300'}`}>
                 {mode === opt.value && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
               </span>
               {opt.title}
@@ -69,10 +78,10 @@ function SectionAccessPicker({ mode, modules, onModeChange, onToggle, allowSetti
                 type="button"
                 onClick={() => onToggle(m.key)}
                 className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${
-                  checked ? 'border-indigo-500 bg-indigo-50/50' : 'border-slate-200 bg-white hover:bg-slate-50'
+                  checked ? 'border-[#0f3d33] bg-lime-50' : 'border-slate-200 bg-white hover:bg-slate-50'
                 }`}
               >
-                <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-md border ${checked ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white'}`}>
+                <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-md border ${checked ? 'border-[#0f3d33] bg-[#0f3d33] text-white' : 'border-slate-300 bg-white'}`}>
                   {checked && <Check size={12} strokeWidth={3} />}
                 </span>
                 <span className="min-w-0">
@@ -90,7 +99,7 @@ function SectionAccessPicker({ mode, modules, onModeChange, onToggle, allowSetti
 
 const ROLE_BADGE_STYLES = {
   superadmin: 'bg-violet-50 text-violet-600 ring-violet-600/20',
-  admin: 'bg-indigo-50 text-indigo-600 ring-indigo-600/20',
+  admin: 'bg-lime-50 text-[#0f3d33] ring-[#0f3d33]/20',
   manager: 'bg-blue-50 text-blue-600 ring-blue-600/20',
   accountant: 'bg-amber-50 text-amber-700 ring-amber-600/20',
   storekeeper: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
@@ -293,6 +302,11 @@ export default function UserManagementPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (!form.name || !form.email || !form.password) return;
+    const pwProblem = passwordProblem(form.password);
+    if (pwProblem) {
+      setFormError(pwProblem);
+      return;
+    }
     if (form.accessMode === 'custom' && form.modules.length === 0) {
       setFormError('Tick at least one section, or choose Role defaults.');
       return;
@@ -366,7 +380,7 @@ export default function UserManagementPage() {
           </div>
           <button
             onClick={openAddModal}
-            className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-indigo-600/20 transition-colors"
+            className="inline-flex items-center gap-2 bg-[#0f3d33] hover:bg-[#0b2e26] active:bg-[#082219] text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-[#0f3d33]/20 transition-colors"
           >
             <Plus size={16} strokeWidth={2.5} />
             Add Member
@@ -419,7 +433,7 @@ export default function UserManagementPage() {
               <select
                 value={pageSize}
                 onChange={(e) => setPageSize(Number(e.target.value))}
-                className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0f3d33]/20"
               >
                 {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
@@ -430,7 +444,7 @@ export default function UserManagementPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by name or email..."
-              className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-64 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+              className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-64 bg-white focus:outline-none focus:ring-2 focus:ring-[#0f3d33]/20 focus:border-[#0f3d33] transition"
             />
           </div>
 
@@ -444,13 +458,14 @@ export default function UserManagementPage() {
                   <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Additional Assigned Roles</th>
                   <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Section Access</th>
                   <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Status</th>
+                  <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Last login</th>
                   <th className="px-5 py-3 text-right font-medium text-xs uppercase tracking-wide">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="text-center py-16 text-slate-400 text-sm">
+                    <td colSpan={8} className="text-center py-16 text-slate-400 text-sm">
                       <span className="inline-flex items-center gap-2">
                         <Loader2 className="h-4 w-4 animate-spin" />
                         Loading team members…
@@ -459,7 +474,7 @@ export default function UserManagementPage() {
                   </tr>
                 ) : pageRows.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="text-center py-16">
+                    <td colSpan={8} className="text-center py-16">
                       <div className="flex flex-col items-center gap-2 text-slate-400">
                         <LayoutGrid size={28} strokeWidth={1.5} />
                         <p className="text-sm">No team members found.</p>
@@ -533,7 +548,7 @@ export default function UserManagementPage() {
                                 type="button"
                                 disabled={busy}
                                 onClick={() => openRoleModal(user)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/60 transition"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold text-[#0f3d33] bg-lime-50 hover:bg-lime-100 border border-lime-200 transition"
                               >
                                 <Plus size={10} strokeWidth={3} />
                                 Manage
@@ -593,6 +608,11 @@ export default function UserManagementPage() {
                               {isActive ? 'Active' : 'Deactivated'}
                             </button>
                           )}
+                        </td>
+
+                        {/* Last login (Dhaka time) */}
+                        <td className="px-5 py-3.5 whitespace-nowrap text-xs text-slate-500" title={user.lastLogin ? 'Asia/Dhaka time' : 'Has not logged in since this was recorded'}>
+                          {formatLastLogin(user.lastLogin)}
                         </td>
 
                         {/* Action Column */}
@@ -657,13 +677,13 @@ export default function UserManagementPage() {
                     onClick={() => toggleRoleSelection(r)}
                     className={`flex items-center justify-between p-3 rounded-xl border text-left text-xs font-semibold capitalize transition ${
                       isChecked
-                        ? 'border-indigo-500 bg-indigo-50/50 text-indigo-900 shadow-2xs'
+                        ? 'border-[#0f3d33] bg-lime-50 text-[#0f3d33] shadow-2xs'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                     } ${isPrimary ? 'opacity-80 cursor-not-allowed bg-slate-50 border-slate-200' : ''}`}
                   >
                     <div className="flex items-center gap-2">
                       <span className={`w-4 h-4 rounded-md flex items-center justify-center border ${
-                        isChecked ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 bg-white'
+                        isChecked ? 'bg-[#0f3d33] border-[#0f3d33] text-white' : 'border-slate-300 bg-white'
                       }`}>
                         {isChecked && <Check size={12} strokeWidth={3} />}
                       </span>
@@ -689,7 +709,7 @@ export default function UserManagementPage() {
                 type="button"
                 disabled={savingRoles}
                 onClick={handleSaveRoles}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition shadow-2xs"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#0f3d33] hover:bg-[#0b2e26] disabled:opacity-50 transition shadow-2xs"
               >
                 {savingRoles && <Loader2 size={13} className="animate-spin" />}
                 Save Changes
@@ -730,7 +750,7 @@ export default function UserManagementPage() {
                 type="button"
                 disabled={savingAccess}
                 onClick={handleSaveAccess}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition shadow-2xs"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#0f3d33] hover:bg-[#0b2e26] disabled:opacity-50 transition shadow-2xs"
               >
                 {savingAccess && <Loader2 size={13} className="animate-spin" />}
                 Save Access
@@ -756,7 +776,7 @@ export default function UserManagementPage() {
                 placeholder="Full name"
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f3d33]/20 focus:border-[#0f3d33] transition"
               />
             </div>
             <div>
@@ -767,7 +787,7 @@ export default function UserManagementPage() {
                 placeholder="name@company.com"
                 value={form.email}
                 onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f3d33]/20 focus:border-[#0f3d33] transition"
               />
             </div>
             <div>
@@ -777,9 +797,10 @@ export default function UserManagementPage() {
                   required
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Temporary password"
+                  minLength={8}
                   value={form.password}
                   onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                  className="w-full border border-slate-200 rounded-lg px-3 py-2.5 pr-9 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2.5 pr-9 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f3d33]/20 focus:border-[#0f3d33] transition"
                 />
                 <button
                   type="button"
@@ -790,13 +811,14 @@ export default function UserManagementPage() {
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
+              <p className="mt-1 text-[11px] text-slate-400">{PASSWORD_HINT}</p>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-500 mb-1.5">Primary Role</label>
               <select
                 value={form.role}
                 onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition capitalize"
+                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0f3d33]/20 focus:border-[#0f3d33] transition capitalize"
               >
                 {roleChoices.map((role) => (
                   <option key={role} value={role} className="capitalize">{role}</option>
@@ -827,7 +849,7 @@ export default function UserManagementPage() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 shadow-sm shadow-indigo-600/20 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium bg-[#0f3d33] text-white hover:bg-[#0b2e26] disabled:opacity-50 shadow-sm shadow-[#0f3d33]/20 transition-colors"
             >
               {saving && <Loader2 size={14} className="animate-spin" />}
               {saving ? 'Adding...' : 'Add Member'}

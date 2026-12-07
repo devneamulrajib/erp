@@ -41,6 +41,11 @@ const User = sequelize.define('User', {
     type: DataTypes.BOOLEAN,
     defaultValue: true,
   },
+  // Set on every successful staff login (routes/auth.js).
+  lastLogin: {
+    type: DataTypes.DATE,
+    allowNull: true,
+  },
 }, { timestamps: true });
 
 module.exports = User;

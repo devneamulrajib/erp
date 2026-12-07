@@ -7,6 +7,8 @@ const { requireRole } = require('../middleware/permissions');
 const { ROLE_PERMISSIONS } = require('../config/permissions');
 const limiter = require('../utils/attemptLimiter');
 const { getModulesFor } = require('../utils/userModules');
+const { passwordProblem } = require('../utils/passwordPolicy');
+const logActivity = require('../utils/activityLog');
 
 // Creating users requires a logged-in admin/superadmin (the ERP UI uses
 // POST /api/users; this endpoint is kept only for API/script use).
@@ -24,6 +26,8 @@ router.post('/register', auth, requireRole('superadmin', 'admin'), async (req, r
     if (role === 'superadmin' && req.user.role !== 'superadmin') {
       return res.status(403).json({ message: 'Only a superadmin can create a superadmin' });
     }
+    const pwProblem = passwordProblem(password);
+    if (pwProblem) return res.status(400).json({ message: pwProblem });
     const existingUser = await User.findOne({ where: { email } });
     if (existingUser) {
       return res.status(400).json({ message: 'A user with this email already exists' });
@@ -58,19 +62,31 @@ router.post('/login', async (req, res) => {
     // Everyone, including the superadmin, logs in as a real database user.
     // The SUPERADMIN_* account from .env is created/synced at startup by
     // seed/createSuperAdmin.js (the old 'temp-superadmin' token is gone).
-    const user = await User.findOne({ where: { email } });
+    // lastLogin is left out of this read so login keeps working even before
+    // migrate-user-last-login.js has added the column.
+    const user = await User.findOne({ where: { email }, attributes: { exclude: ['lastLogin'] } });
     if (!user) {
       limiter.fail(key);
+      logActivity({ module: 'Auth', action: 'Login failed', message: `Failed staff login for unknown email "${String(email).slice(0, 100)}" from ${ip}`, performedBy: 'System' });
       return res.status(400).json({ message: 'Invalid credentials' });
     }
-    if (!user.isActive) return res.status(403).json({ message: 'This account has been deactivated' });
+    if (!user.isActive) {
+      logActivity({ module: 'Auth', action: 'Login blocked', message: `Deactivated account ${user.email} tried to log in from ${ip}`, relatedType: 'User', relatedId: user.id, performedBy: user.name || user.email });
+      return res.status(403).json({ message: 'This account has been deactivated' });
+    }
 
     const match = await bcrypt.compare(password, user.password);
     if (!match) {
       limiter.fail(key);
+      logActivity({ module: 'Auth', action: 'Login failed', message: `Wrong password for ${user.email} from ${ip}`, relatedType: 'User', relatedId: user.id, performedBy: user.name || user.email });
       return res.status(400).json({ message: 'Invalid credentials' });
     }
     limiter.clear(key);
+
+    // Last login + login history (never blocks the login).
+    User.update({ lastLogin: new Date() }, { where: { id: user.id } })
+      .catch((e) => console.error('lastLogin update failed:', e.message));
+    logActivity({ module: 'Auth', action: 'Login', message: `${user.name || user.email} logged in from ${ip}`, relatedType: 'User', relatedId: user.id, performedBy: user.name || user.email });
 
     const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d' });
 

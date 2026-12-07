@@ -1,6 +1,7 @@
 // server/routes/users.js
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
+const { passwordProblem } = require('../utils/passwordPolicy');
 const auth = require('../middleware/auth');
 const { requireUserManager } = require('../middleware/permissions');
 const User = require('../models/User');
@@ -52,6 +53,12 @@ function readModules(raw) {
 
     try {
       await sequelize.query(`ALTER TABLE ${table} ADD COLUMN isActive TINYINT(1) NOT NULL DEFAULT 1`);
+    } catch (err) {
+      // Column already exists or table name doesn't match this casing
+    }
+
+    try {
+      await sequelize.query(`ALTER TABLE ${table} ADD COLUMN lastLogin DATETIME NULL`);
     } catch (err) {
       // Column already exists or table name doesn't match this casing
     }
@@ -113,6 +120,10 @@ router.post('/', auth, requireUserManager, async (req, res) => {
     if (mods.error) return res.status(400).json({ message: mods.error });
     const blocked = managerBlock(req, { role, roles, modules: mods.value });
     if (blocked) return res.status(403).json({ message: blocked });
+
+    if (!name || !email) return res.status(400).json({ message: 'Name and email are required' });
+    const pwProblem = passwordProblem(password);
+    if (pwProblem) return res.status(400).json({ message: pwProblem });
 
     const existingUser = await User.findOne({ where: { email } });
     if (existingUser) {

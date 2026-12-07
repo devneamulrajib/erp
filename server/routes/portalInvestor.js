@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
+const { passwordProblem } = require('../utils/passwordPolicy');
 const { Op } = require('sequelize');
 const { Investor, Investment, InvestorPayment, Project } = require('../models/associations');
 const { portalAuth } = require('../middleware/portalAuth');
@@ -782,8 +783,9 @@ router.post('/change-password', async (req, res) => {
     if (!currentPassword || !newPassword) {
       return res.status(400).json({ message: 'Current and new passwords are required.' });
     }
-    if (newPassword.length < 6) {
-      return res.status(400).json({ message: 'New password must be at least 6 characters.' });
+    const pwProblem = passwordProblem(newPassword);
+    if (pwProblem) {
+      return res.status(400).json({ message: pwProblem });
     }
 
     const investor = await Investor.findByPk(investorId);

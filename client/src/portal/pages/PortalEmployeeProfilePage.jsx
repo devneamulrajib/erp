@@ -61,9 +61,9 @@ function ChangePasswordSheet({ open, onClose }) {
     if (open) { setCurrent(''); setNext(''); setConfirm(''); setError(''); setDone(false); }
   }, [open]);
 
-  const tooShort = next.length > 0 && next.length < 8;
+  const tooShort = next.length > 0 && (next.length < 8 || !/[A-Za-z]/.test(next) || !/[0-9]/.test(next));
   const mismatch = confirm.length > 0 && next !== confirm;
-  const canSubmit = current && next.length >= 8 && next === confirm && !busy;
+  const canSubmit = current && next.length >= 8 && /[A-Za-z]/.test(next) && /[0-9]/.test(next) && next === confirm && !busy;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -99,7 +99,7 @@ function ChangePasswordSheet({ open, onClose }) {
           <PasswordField label="Current password" value={current} onChange={setCurrent} autoComplete="current-password" autoFocus />
           <div>
             <PasswordField label="New password" value={next} onChange={setNext} autoComplete="new-password" />
-            <p className={`text-[11px] mt-1 ${tooShort ? 'text-red-500' : 'text-slate-400'}`}>At least 8 characters.</p>
+            <p className={`text-[11px] mt-1 ${tooShort ? 'text-red-500' : 'text-slate-400'}`}>At least 8 characters, with a letter and a number.</p>
           </div>
           <div>
             <PasswordField label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" />

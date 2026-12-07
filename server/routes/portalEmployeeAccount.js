@@ -2,6 +2,7 @@
 // Mounted from portalEmployee.js at /account (portalAuth + requireRole('employee') already ran).
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
+const { passwordProblem } = require('../utils/passwordPolicy');
 const Employee = require('../models/Employee');
 const limiter = require('../utils/attemptLimiter');
 
@@ -14,8 +15,9 @@ router.post('/change-password', async (req, res) => {
     if (!currentPassword || !newPassword) {
       return res.status(400).json({ message: 'Current and new password are required' });
     }
-    if (newPassword.length < 8) {
-      return res.status(400).json({ message: 'New password must be at least 8 characters' });
+    const pwProblem = passwordProblem(newPassword);
+    if (pwProblem) {
+      return res.status(400).json({ message: pwProblem });
     }
     if (newPassword === currentPassword) {
       return res.status(400).json({ message: 'New password must be different from the current one' });

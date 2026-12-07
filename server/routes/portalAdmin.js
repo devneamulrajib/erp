@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
+const { passwordProblem } = require('../utils/passwordPolicy');
 const { Op } = require('sequelize');
 const { Customer, Party, Employee, Investor, ChartOfAccount } = require('../models/associations');
 const auth = require('../middleware/auth');
@@ -158,6 +159,8 @@ router.post('/create', async (req, res) => {
       }
     }
 
+    const pwProblem = passwordProblem(password);
+    if (pwProblem) return res.status(400).json({ message: pwProblem });
     const hashedPassword = await bcrypt.hash(password, 10);
 
     syncEntityFields(entity, {
@@ -193,6 +196,8 @@ router.post('/reset-password', async (req, res) => {
     const entity = await Model.findByPk(entityId);
     if (!entity) return res.status(404).json({ message: 'Record not found.' });
 
+    const pwProblem = passwordProblem(password);
+    if (pwProblem) return res.status(400).json({ message: pwProblem });
     const hashedPassword = await bcrypt.hash(password, 10);
     syncEntityFields(entity, { passwordHash: hashedPassword });
     await entity.save();
@@ -257,6 +262,8 @@ router.put('/customers/:id/access', async (req, res) => {
 
     let hashedPassword = null;
     if (password) {
+      const pwProblem = passwordProblem(password);
+      if (pwProblem) return res.status(400).json({ message: pwProblem });
       hashedPassword = await bcrypt.hash(password, 10);
     }
 
@@ -299,6 +306,8 @@ router.put('/employees/:id/access', async (req, res) => {
 
     let hashedPassword = null;
     if (password) {
+      const pwProblem = passwordProblem(password);
+      if (pwProblem) return res.status(400).json({ message: pwProblem });
       hashedPassword = await bcrypt.hash(password, 10);
     }
 

@@ -21,6 +21,7 @@ import {
   bulkDeleteLeaveRequests, wipeAllLeaveRequests,
 } from '../api/employee';
 import api from '../api/axios';
+import { passwordProblem } from '../utils/passwordPolicy';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Date(2000, i, 1).toLocaleString(undefined, { month: 'long' })
@@ -249,12 +250,8 @@ export default function EmployeeListPage() {
   async function handleGrantAccess(e) {
     e.preventDefault();
     setError('');
-    if (!accessEmp.createUser && accessPwd.length < 6) {
-      setError('Password must be at least 6 characters.');
-      return;
-    }
-    if (accessPwd && accessPwd.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if ((!accessEmp.createUser || accessPwd) && passwordProblem(accessPwd)) {
+      setError(passwordProblem(accessPwd));
       return;
     }
     if (accessPwd !== accessConfirm) {
@@ -551,7 +548,7 @@ export default function EmployeeListPage() {
             ) : activeTab === 'advances' ? (
               <button
                 onClick={handleOpenAdvModal}
-                className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-indigo-600/20 transition-colors"
+                className="inline-flex items-center gap-2 bg-[#0f3d33] hover:bg-[#0b2e26] text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-[#0f3d33]/20 transition-colors"
               >
                 <Plus size={16} strokeWidth={2.5} />
                 Request Advance / Loan
@@ -572,7 +569,7 @@ export default function EmployeeListPage() {
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4">
             <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Disbursed Advances / Loans</div>
-            <div className="text-2xl font-bold text-indigo-600">৳{totalDisbursedAdvances.toLocaleString()}</div>
+            <div className="text-2xl font-bold text-[#0f3d33]">৳{totalDisbursedAdvances.toLocaleString()}</div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4">
             <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Outstanding Balance</div>
@@ -585,7 +582,7 @@ export default function EmployeeListPage() {
           <button onClick={() => setActiveTab('employees')} className={tabClass('employees', 'border-rose-600 text-rose-600')}>
             Employee Directory ({employees.length})
           </button>
-          <button onClick={() => setActiveTab('advances')} className={tabClass('advances', 'border-indigo-600 text-indigo-600')}>
+          <button onClick={() => setActiveTab('advances')} className={tabClass('advances', 'border-[#0f3d33] text-[#0f3d33]')}>
             Advance Salary & Loans ({advances.length})
           </button>
           <button onClick={() => setActiveTab('summary')} className={tabClass('summary', 'border-amber-600 text-amber-600')}>
@@ -745,7 +742,7 @@ export default function EmployeeListPage() {
                             </button>
                             <button
                               onClick={() => handleOpenEmpModal(emp)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-[#0f3d33] hover:bg-lime-50"
                               title="Edit Employee & Salary"
                             >
                               <Pencil size={15} />
@@ -1244,7 +1241,7 @@ export default function EmployeeListPage() {
                   type="password"
                   value={accessPwd}
                   onChange={(e) => setAccessPwd(e.target.value)}
-                  placeholder="Min. 6 characters"
+                  placeholder="8+ characters, letter and number"
                   className="w-full border rounded-lg px-3 py-2 text-sm"
                 />
               </div>
@@ -1399,7 +1396,7 @@ export default function EmployeeListPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg"
+              className="px-4 py-2 text-sm bg-[#0f3d33] hover:bg-[#0b2e26] text-white rounded-lg"
             >
               {submitting ? 'Submitting...' : 'Submit Request'}
             </button>
@@ -1410,7 +1407,7 @@ export default function EmployeeListPage() {
       {/* Disburse Modal */}
       <Modal open={disburseModalOpen} title="Approve & Disburse (Post to Office Budget & Accounts)" onClose={() => setDisburseModalOpen(false)}>
         <form onSubmit={handleDisburse} className="space-y-4">
-          <div className="p-3 bg-indigo-50 text-indigo-700 rounded-lg text-xs flex gap-2">
+          <div className="p-3 bg-lime-50 text-[#0f3d33] rounded-lg text-xs flex gap-2">
             <AlertCircle size={16} className="shrink-0" />
             <div>
               Disbursing <strong>৳{Number(selectedAdvance?.amount).toLocaleString()}</strong> for{' '}

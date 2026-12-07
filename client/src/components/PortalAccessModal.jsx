@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, ShieldAlert, ShieldOff, KeyRound, X, Loader2 } from 'lucide-react';
 import axios from '../api/axios';
+import { passwordProblem } from '../utils/passwordPolicy';
 
 // Rows from the Customer / Supplier account pages (ChartOfAccount) carry a
 // contactType. For those, the portal role is fixed and no choice is needed.
@@ -64,8 +65,8 @@ export default function PortalAccessModal({
     e.preventDefault();
     setError('');
 
-    if (!password || password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (passwordProblem(password)) {
+      setError(passwordProblem(password));
       return;
     }
 
@@ -164,7 +165,7 @@ export default function PortalAccessModal({
                   onClose();
                   onNeedsEmail(entity);
                 }}
-                className="text-xs font-semibold text-indigo-700 underline hover:text-indigo-800"
+                className="text-xs font-semibold text-[#0f3d33] underline hover:text-[#0b2e26]"
               >
                 Configure Email Now →
               </button>
@@ -205,7 +206,7 @@ export default function PortalAccessModal({
               onChange={(e) => setUsername(e.target.value)}
               required
               placeholder="e.g. 01700000000 or username"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/10 disabled:bg-slate-50 disabled:text-slate-500 transition"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0f3d33] focus:ring-2 focus:ring-[#0f3d33]/10 disabled:bg-slate-50 disabled:text-slate-500 transition"
             />
           </div>
 
@@ -217,7 +218,7 @@ export default function PortalAccessModal({
               <select
                 value={portalRole}
                 onChange={(e) => setPortalRole(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/10 transition bg-white"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0f3d33] focus:ring-2 focus:ring-[#0f3d33]/10 transition bg-white"
               >
                 <option value="customer">Customer</option>
                 <option value="supplier">Supplier / Vendor</option>
@@ -234,9 +235,9 @@ export default function PortalAccessModal({
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min. 6 chars"
+                placeholder="8+ chars, letter & number"
                 required
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/10 transition"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0f3d33] focus:ring-2 focus:ring-[#0f3d33]/10 transition"
               />
             </div>
             <div>
@@ -248,7 +249,7 @@ export default function PortalAccessModal({
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Repeat password"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/10 transition"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0f3d33] focus:ring-2 focus:ring-[#0f3d33]/10 transition"
               />
             </div>
           </div>
@@ -283,7 +284,7 @@ export default function PortalAccessModal({
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50 transition"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f3d33] px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-[#0b2e26] disabled:opacity-50 transition"
               >
                 {loading ? (
                   <Loader2 size={14} className="animate-spin" />

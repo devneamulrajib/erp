@@ -8,7 +8,9 @@ router.get('/', auth, async (req, res) => {
   try {
     const { year, month, module: mod, budgetCategoryId, limit } = req.query;
     const where = {};
-    if (mod) where.module = mod;
+    // Staff login entries (module 'Auth') only appear when asked for, so they
+    // don't crowd the Office Report feed.
+    where.module = mod || { [Op.ne]: 'Auth' };
     if (budgetCategoryId) where.budgetCategoryId = budgetCategoryId;
     if (year) {
       const y = Number(year);
