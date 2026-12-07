@@ -10,7 +10,9 @@ import {
   deleteFundRequisition,
   approveFundRequisition,
   rejectFundRequisition,
+  uploadFundRequisitionFiles,
 } from '../api/fundRequisition';
+import FundRequisitionAttachments, { FUND_FILE_ACCEPT, fileSize } from '../components/FundRequisitionAttachments';
 import { getUsers } from '../api/user';
 import { canApproveFundRequisition, readStoredUser } from '../config/permissions';
 import {
@@ -243,6 +245,7 @@ export default function FundRequisitionList() {
   const [formErrors, setFormErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [formFiles, setFormFiles] = useState([]); // bills / receipts picked in the form, uploaded after save
 
   const [viewRow, setViewRow] = useState(null);
   const [deleteRow, setDeleteRow] = useState(null);
@@ -349,6 +352,7 @@ export default function FundRequisitionList() {
   }
 
   function openAdd() {
+    setFormFiles([]);
     setEditingId(null);
     setForm(emptyForm(me));
     setFormErrors({});
@@ -357,6 +361,7 @@ export default function FundRequisitionList() {
   }
 
   function openEdit(row) {
+    setFormFiles([]);
     setEditingId(row.id);
     setForm({
       date: row.date || todayISO(),
@@ -401,10 +406,18 @@ export default function FundRequisitionList() {
     try {
       const payload = { ...form, amount: num(form.amount) };
       delete payload.site;
-      if (editingId) await updateFundRequisition(editingId, payload);
-      else await createFundRequisition(payload);
+      const saved = editingId ? await updateFundRequisition(editingId, payload) : await createFundRequisition(payload);
+      let fileNote = '';
+      if (formFiles.length && (saved?.id || editingId)) {
+        try {
+          await uploadFundRequisitionFiles(saved?.id || editingId, formFiles);
+        } catch (uploadErr) {
+          fileNote = ` The files were not attached: ${uploadErr.response?.data?.message || 'upload failed'}. Open it and use Add files.`;
+        }
+      }
+      setFormFiles([]);
       setShowForm(false);
-      setToast({ message: editingId ? 'Requisition updated.' : 'Requisition submitted for approval.' });
+      setToast({ message: `${editingId ? 'Requisition updated.' : 'Requisition submitted for approval.'}${fileNote}` });
       await loadRows();
     } catch (err) {
       setFormError(err.response?.data?.message || err.message || 'Could not save this requisition.');
@@ -762,6 +775,13 @@ export default function FundRequisitionList() {
               </div>
               <div className="mt-3"><PaidBar row={viewRow} /></div>
             </div>
+            <FundRequisitionAttachments
+              row={viewRow}
+              canUpload={!viewRow.cancelled}
+              canRemove={viewRow.canEdit || canSettle}
+              onUpdated={(updated) => { setViewRow(updated); loadRows(); }}
+              onMessage={(message) => setToast({ message })}
+            />
             <div>
               <h4 className="mb-3 text-sm font-semibold text-slate-800">History</h4>
               <ol className="space-y-3 border-l-2 border-stone-200 pl-4">
@@ -843,13 +863,34 @@ export default function FundRequisitionList() {
                     </Field>
                   </div>
                 </StepCard>
-                <Accordion title="More details" hint="Remarks or a linked bill / reference. Optional.">
+                <Accordion title="More details" hint="Remarks, a linked reference, or bill / receipt files. Optional.">
                   <div className="grid grid-cols-1 gap-4 px-5 pb-5 sm:grid-cols-2 sm:px-7">
                     <Field label="Remarks" className="sm:col-span-2">
                       <textarea className={`${inputClass} h-20 py-2`} value={form.remarks} onChange={(e) => setField('remarks', e.target.value)} />
                     </Field>
                     <Field label="Linked reference" hint="A bill, PO or other number, if you have one.">
                       <input type="text" className={inputClass} value={form.linkedReference} onChange={(e) => setField('linkedReference', e.target.value)} />
+                    </Field>
+                    <Field label="Bill / receipt files" hint="Photos, PDF, Excel or Word. Up to 5 files, 10 MB each." className="sm:col-span-2">
+                      <input
+                        type="file"
+                        multiple
+                        accept={FUND_FILE_ACCEPT}
+                        className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-lime-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-forest hover:file:bg-lime-200"
+                        onChange={(e) => { setFormFiles((prev) => [...prev, ...(e.target.files || [])].slice(0, 5)); e.target.value = ''; }}
+                      />
+                      {formFiles.length > 0 && (
+                        <ul className="mt-2 flex flex-wrap gap-2">
+                          {formFiles.map((f, i) => (
+                            <li key={`${f.name}-${i}`} className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs text-slate-700 ring-1 ring-stone-200">
+                              {f.name} <span className="text-slate-400">{fileSize(f.size)}</span>
+                              <button type="button" className="text-slate-400 hover:text-rose-600" aria-label={`Remove ${f.name}`} onClick={() => setFormFiles((prev) => prev.filter((_, j) => j !== i))}>
+                                <X className="size-3.5" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </Field>
                   </div>
                 </Accordion>
@@ -883,6 +924,9 @@ export default function FundRequisitionList() {
         <Field label="Note (optional)">
           <textarea className={`${inputClass} h-20 py-2`} value={approvalNote} onChange={(e) => setApprovalNote(e.target.value)} />
         </Field>
+        {approveRow && (approveRow.attachments || []).length > 0 && (
+          <FundRequisitionAttachments row={approveRow} canUpload={false} canRemove={false} />
+        )}
       </ActionDialog>
 
       <ActionDialog

@@ -49,3 +49,35 @@ export async function deleteFundRequisition(id) {
   const res = await api.delete(`/fund-requisitions/${id}`);
   return res.data;
 }
+
+// Attachments (bill / receipt photos, PDFs). files: File[]
+export async function uploadFundRequisitionFiles(id, files) {
+  const fd = new FormData();
+  [...files].forEach((f) => fd.append('files', f));
+  const res = await api.post(`/fund-requisitions/${id}/attachments`, fd, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return res.data;
+}
+
+export async function openFundRequisitionFile(id, file, { download = false } = {}) {
+  const res = await api.get(`/fund-requisitions/${id}/attachments/${file.id}`, { responseType: 'blob' });
+  const url = window.URL.createObjectURL(res.data);
+  if (download) {
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', file.name || 'attachment');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  } else {
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+  }
+}
+
+export async function deleteFundRequisitionFile(id, fileId) {
+  const res = await api.delete(`/fund-requisitions/${id}/attachments/${fileId}`);
+  return res.data;
+}

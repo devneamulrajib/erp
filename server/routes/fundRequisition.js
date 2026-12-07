@@ -1,7 +1,11 @@
 const router = require('express').Router();
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const multer = require('multer');
 const { Op } = require('sequelize');
 const auth = require('../middleware/auth');
-const { requireFundSettler } = require('../middleware/permissions');
+const { requireFundSettler, canSettleFundRequisition } = require('../middleware/permissions');
 const sequelize = require('../config/db');
 const {
   FundRequisition, FundRequisitionPayment, FundRequisitionApproval, Project, Site, User,
@@ -10,6 +14,47 @@ const {
 const CATEGORIES = ['Site Expense', 'Labour', 'Supplier Advance', 'Material', 'Office', 'Utility', 'Transport', 'Other'];
 const PRIORITIES = ['Normal', 'Urgent'];
 const METHODS = ['Cash', 'Cheque', 'Bank'];
+
+/* ---------- attachments (bill / receipt photos, PDFs) ---------- */
+// Outside server/uploads on purpose: /uploads is public, these are not.
+const UPLOAD_DIR = path.join(__dirname, '..', 'private-uploads', 'fund-requisitions');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_FILES = 5; // per upload
+const MAX_TOTAL_FILES = 15; // per requisition
+const EXT_MIME = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.pdf': 'application/pdf', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.xls': 'application/vnd.ms-excel', '.csv': 'text/csv',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.doc': 'application/msword',
+};
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, UPLOAD_DIR),
+    filename: (req, file, cb) =>
+      cb(null, `${Date.now()}-${crypto.randomBytes(10).toString('hex')}${path.extname(file.originalname).toLowerCase()}`),
+  }),
+  limits: { fileSize: MAX_FILE_BYTES, files: MAX_FILES },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (EXT_MIME[ext]) return cb(null, true);
+    cb(Object.assign(new Error(`"${file.originalname}" is not allowed. Use a photo, PDF, Excel or Word file.`), { status: 400 }));
+  },
+});
+
+const uploadFiles = (req, res, next) =>
+  upload.array('files', MAX_FILES)(req, res, (err) => {
+    if (!err) return next();
+    const message =
+      err.code === 'LIMIT_FILE_SIZE' ? `Each file must be ${MAX_FILE_BYTES / 1048576} MB or smaller.`
+        : err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE' ? `You can attach up to ${MAX_FILES} files at a time.`
+          : err.message;
+    res.status(400).json({ message });
+  });
+
+const removeUploaded = (files) => (files || []).forEach((f) => fs.unlink(f.path, () => {}));
 
 const num = (v) => Number(v) || 0;
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -322,6 +367,86 @@ router.post('/:id/cancel', auth, requireFundSettler, async (req, res) => {
 
     await FundRequisition.update({ cancelled: true, cancelReason: reason }, { where: { id: req.params.id } });
     res.json(await loadOne(req.params.id));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// ---------- Attachments ----------
+// Anyone who can see the requisition can add files (e.g. the bill after
+// payment) unless it is cancelled. Removing needs an approver, or the
+// requisition must still be untouched.
+router.post('/:id/attachments', auth, uploadFiles, async (req, res) => {
+  const files = req.files || [];
+  try {
+    if (!files.length) return res.status(400).json({ message: 'Choose at least one file' });
+    const requisition = await FundRequisition.findByPk(req.params.id);
+    if (!requisition) {
+      removeUploaded(files);
+      return res.status(404).json({ message: 'Not found' });
+    }
+    if (requisition.cancelled) {
+      removeUploaded(files);
+      return res.status(409).json({ message: 'Files cannot be added to a cancelled requisition' });
+    }
+    const current = requisition.attachments || [];
+    if (current.length + files.length > MAX_TOTAL_FILES) {
+      removeUploaded(files);
+      return res.status(400).json({ message: `A requisition can have at most ${MAX_TOTAL_FILES} files` });
+    }
+    const added = files.map((f) => ({
+      id: crypto.randomBytes(8).toString('hex'),
+      name: String(f.originalname || 'file').slice(0, 200),
+      file: f.filename,
+      size: f.size,
+      mime: EXT_MIME[path.extname(f.originalname).toLowerCase()] || f.mimetype,
+      uploadedBy: req.user?.name || 'User',
+      uploadedAt: new Date().toISOString(),
+    }));
+    requisition.attachments = [...current, ...added];
+    await requisition.save();
+    res.status(201).json(await loadOne(requisition.id));
+  } catch (err) {
+    removeUploaded(files);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.get('/:id/attachments/:fileId', auth, async (req, res) => {
+  try {
+    const requisition = await FundRequisition.findByPk(req.params.id);
+    if (!requisition) return res.status(404).json({ message: 'Not found' });
+    const att = (requisition.attachments || []).find((a) => a.id === req.params.fileId);
+    if (!att) return res.status(404).json({ message: 'File not found' });
+    const filePath = path.join(UPLOAD_DIR, path.basename(att.file));
+    if (!fs.existsSync(filePath)) return res.status(404).json({ message: 'File is missing on the server' });
+    res.setHeader('Content-Type', att.mime || 'application/octet-stream');
+    const safeName = String(att.name || 'file').replace(/[^\w.\- ]+/g, '_');
+    res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${safeName}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.sendFile(filePath, (err) => {
+      if (err && !res.headersSent) res.status(500).json({ message: 'Could not read the file' });
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.delete('/:id/attachments/:fileId', auth, async (req, res) => {
+  try {
+    const existing = await loadOne(req.params.id);
+    if (!existing) return res.status(404).json({ message: 'Not found' });
+    if (!existing.canEdit && !canSettleFundRequisition(req.user)) {
+      return res.status(403).json({ message: 'Only an approver can remove files once the requisition is approved, paid or closed' });
+    }
+    const requisition = await FundRequisition.findByPk(existing.id);
+    const list = requisition.attachments || [];
+    const att = list.find((a) => a.id === req.params.fileId);
+    if (!att) return res.status(404).json({ message: 'File not found' });
+    requisition.attachments = list.filter((a) => a.id !== att.id);
+    await requisition.save();
+    fs.unlink(path.join(UPLOAD_DIR, path.basename(att.file)), () => {});
+    res.json(await loadOne(requisition.id));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

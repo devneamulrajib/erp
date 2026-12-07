@@ -29,6 +29,28 @@ const FundRequisition = sequelize.define('FundRequisition', {
   rejected: { type: DataTypes.BOOLEAN, defaultValue: false },
   rejectReason: DataTypes.STRING,
   approvalNote: DataTypes.TEXT,
+
+  // --- Attachments (bill / receipt photos, PDFs) ---
+  // JSON list: [{ id, name, file, size, mime, uploadedBy, uploadedAt }]
+  // Files live in server/private-uploads/fund-requisitions (not public).
+  attachments: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get() {
+      const raw = this.getDataValue('attachments');
+      if (!raw) return [];
+      if (Array.isArray(raw)) return raw;
+      try {
+        const list = JSON.parse(raw);
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    },
+    set(val) {
+      this.setDataValue('attachments', Array.isArray(val) && val.length ? JSON.stringify(val) : null);
+    },
+  },
 }, { timestamps: true });
 
 module.exports = FundRequisition;

@@ -7,3 +7,6 @@ node_modules/
 # Local backup files - keep on disk, do not track
 *.bak-*
 client/dist.bak-*
+
+# Private uploaded files (fund requisition / support ticket attachments) - live only on the server
+server/private-uploads/
