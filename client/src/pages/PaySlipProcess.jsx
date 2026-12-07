@@ -3,7 +3,7 @@ import { Wallet, Plus, Banknote, CheckCircle2, X, Undo2, RotateCcw, Settings2, T
 import Topbar from '../components/Topbar';
 import api from '../api/axios';
 import {
-  previewPaySlips, generatePaySlips, getPaySlips, payPaySlip, unpayPaySlip, deletePaySlip, addSalaryDeduction,
+  previewPaySlips, generatePaySlips, getPaySlips, payPaySlip, unpayPaySlip, deletePaySlip, addSalaryDeduction, getPaySlipDues,
   getStandingDeductions, createStandingDeduction, toggleStandingDeduction, deleteStandingDeduction,
 } from '../api/paySlip';
 import { getEmployees } from '../api/employee';
@@ -107,7 +107,75 @@ function AddAdjustmentModal({ employee, year, month, onClose, onSaved }) {
   );
 }
 
-function PayModal({ title, onClose, onConfirm }) {
+const DUE_KIND = { advance: 'Advance / loan', bill: 'Bill', lunch: 'Lunch' };
+
+// Pending dues of one employee, ticked = taken from this salary. Admin can untick a
+// line or lower its amount; whatever is not taken stays pending for the next salary.
+function DuesChecklist({ slipId, onChange }) {
+  const [data, setData] = useState(null);
+  const [lines, setLines] = useState([]);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    getPaySlipDues(slipId).then((d) => {
+      if (!alive) return;
+      setData(d);
+      setLines(d.lines.map((l) => ({ ...l, checked: !!l.includeDefault, value: String(l.amount) })));
+    }).catch(() => alive && setFailed(true));
+    return () => { alive = false; };
+  }, [slipId]);
+
+  useEffect(() => {
+    if (!data) return;
+    onChange(lines.filter((l) => l.checked).map((l) => ({ key: l.key, amount: Math.min(Number(l.value) || 0, l.full) })));
+  }, [lines, data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (failed) return <p className="text-[11px] text-slate-400">Could not load dues — the usual deductions will be applied.</p>;
+  if (!data) return <p className="text-[11px] text-slate-400">Loading dues…</p>;
+
+  const update = (key, patch) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const base = Number(data.grossSalary) + Number(data.additionTotal) - Number(data.standingDeduction);
+  const wanted = lines.filter((l) => l.checked).reduce((s, l) => s + Math.min(Number(l.value) || 0, l.full), 0);
+  const taken = Math.min(wanted, Math.max(0, base));
+  const carried = wanted - taken;
+
+  return (
+    <div className="rounded-xl border border-stone-200 bg-[#f6f5f0] p-3">
+      <p className="text-xs font-semibold text-slate-700">Dues to clear with this salary</p>
+      {lines.length === 0 ? (
+        <p className="mt-1 text-[11px] text-slate-500">No pending dues.</p>
+      ) : (
+        <ul className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">
+          {lines.map((l) => (
+            <li key={l.key} className="flex items-center gap-2 rounded-lg bg-white px-2 py-1.5">
+              <input type="checkbox" checked={l.checked} onChange={(e) => update(l.key, { checked: e.target.checked })} className="size-4 accent-[#0f3d33]" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-slate-800" title={l.title}>{l.title}</p>
+                <p className="text-[10px] text-slate-400">
+                  {DUE_KIND[l.kind] || 'Due'}
+                  {l.kind === 'advance' ? ` · ৳${Number(l.full).toLocaleString()} left` : ''}
+                  {!l.includeDefault ? ' · later month' : ''}
+                </p>
+              </div>
+              <input type="number" min="0" max={l.full} step="0.01" value={l.value} disabled={!l.checked}
+                onChange={(e) => update(l.key, { value: e.target.value })}
+                className="h-8 w-24 rounded-md border border-stone-200 px-2 text-right text-xs outline-none focus:border-[#0f3d33]/50 disabled:bg-stone-50 disabled:text-slate-300" />
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-2 space-y-0.5 border-t border-stone-200 pt-2 text-xs">
+        <div className="flex justify-between text-slate-500"><span>Salary before dues</span><span>{fmt(base)}</span></div>
+        <div className="flex justify-between text-slate-500"><span>Dues taken</span><span>− {fmt(taken)}</span></div>
+        <div className="flex justify-between font-semibold text-slate-900"><span>Net to pay</span><span>{fmt(Math.max(0, base) - taken)}</span></div>
+        {carried > 0 && <p className="pt-1 text-[11px] text-amber-700">{fmt(carried)} does not fit in this salary and stays pending for the next one.</p>}
+      </div>
+    </div>
+  );
+}
+
+function PayModal({ title, slip, onClose, onConfirm }) {
   const [accounts, setAccounts] = useState([]);
   const [budgetCategories, setBudgetCategories] = useState([]);
   const [drAccount, setDrAccount] = useState('');
@@ -117,6 +185,7 @@ function PayModal({ title, onClose, onConfirm }) {
   const [paidDate, setPaidDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [dueLines, setDueLines] = useState(undefined); // undefined = server defaults (Pay All)
 
   useEffect(() => {
     api.get('/chart-of-accounts').then((res) => setAccounts(res.data || [])).catch(() => setAccounts([]));
@@ -133,7 +202,7 @@ function PayModal({ title, onClose, onConfirm }) {
     setBusy(true);
     setError('');
     try {
-      await onConfirm({ drAccount, crAccount, budgetCategory: budgetCategory || undefined, paidDate: paidDate || undefined });
+      await onConfirm({ drAccount, crAccount, budgetCategory: budgetCategory || undefined, paidDate: paidDate || undefined, dueLines });
     } catch (err) {
       setError(err.response?.data?.message || 'Could not complete payment');
       setBusy(false);
@@ -142,7 +211,7 @@ function PayModal({ title, onClose, onConfirm }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
+      <div className={`max-h-[92vh] w-full overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl ${slip ? 'max-w-lg' : 'max-w-sm'}`}>
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-900">{title}</h3>
           <button onClick={onClose}><X size={16} className="text-slate-400" /></button>
@@ -181,8 +250,15 @@ function PayModal({ title, onClose, onConfirm }) {
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400" />
             <p className="mt-1 text-[11px] text-slate-400">The day the money actually went out. It can be in a later month than the salary month; employees see both.</p>
           </div>
+          {slip ? (
+            <DuesChecklist slipId={slip.id} onChange={setDueLines} />
+          ) : (
+            <p className="rounded-lg bg-[#f6f5f0] px-3 py-2 text-[11px] text-slate-500">
+              Each employee&apos;s pending dues up to this month (advance / loan installment, bills, lunch) are taken from their salary. To change one, pay that employee on their own.
+            </p>
+          )}
           <button onClick={confirm} disabled={busy}
-            className="w-full rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
+            className="w-full rounded-lg bg-[#0f3d33] py-2.5 text-sm font-semibold text-white hover:bg-[#0a2d25] disabled:opacity-60">
             {busy ? 'Processing…' : 'Confirm Payment'}
           </button>
         </div>
@@ -445,12 +521,13 @@ export default function PaySlipProcess() {
     }
   }
 
-  async function handlePay({ drAccount, crAccount, budgetCategory, paidDate }) {
+  async function handlePay({ drAccount, crAccount, budgetCategory, paidDate, dueLines }) {
     const targets = payTarget === 'all'
       ? rows.filter((r) => r.status === 'Draft')
       : [payTarget];
     for (const slip of targets) {
-      await payPaySlip(slip.id, { drAccount, crAccount, budgetCategory, paidDate });
+      // dueLines only for a single slip (ticked dues); Pay All uses each slip's defaults
+      await payPaySlip(slip.id, { drAccount, crAccount, budgetCategory, paidDate, ...(payTarget === 'all' ? {} : { dueLines }) });
     }
     setPayTarget(null);
     setLastGeneratedIds([]);
@@ -629,6 +706,7 @@ export default function PaySlipProcess() {
       {payTarget && (
         <PayModal
           title={payTarget === 'all' ? `Pay ${draftCount} Draft Payslips` : `Pay ${payTarget.employee?.name}`}
+          slip={payTarget === 'all' ? null : payTarget}
           onClose={() => setPayTarget(null)}
           onConfirm={handlePay}
         />

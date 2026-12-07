@@ -33,7 +33,7 @@ export default function SalaryCard() {
   const [password, setPassword] = useState('');
   const [unlockError, setUnlockError] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(AUTO_HIDE_SECONDS);
-  const [open, setOpen] = useState({ breakdown: false, advance: true, leave: true });
+  const [open, setOpen] = useState({ breakdown: false, advance: true, dues: false, pending: false, leave: true });
   const timer = useRef(null);
 
   const toggle = (k) => setOpen((o) => ({ ...o, [k]: !o[k] }));
@@ -145,6 +145,31 @@ export default function SalaryCard() {
           <View key={a.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.borderLight }}>
             <Row between><T bold>{a.type} · {money(a.amount)}</T><Badge status={a.status} /></Row>
             <Sub>Paid {money(a.paidAmount)} · Remaining {money(a.remaining)}{Number(a.dueThisMonth) ? ` · This month ${money(a.dueThisMonth)}` : ''}</Sub>
+          </View>
+        ))}
+      </Section>
+
+      <Section isOpen={open.dues} onToggle={() => toggle('dues')} title={`My dues · ${money(data.dues?.total || 0)}`}>
+        <Sub style={{ marginTop: 6 }}>Advance, loan, lunch and other bills you owe the office. They are cut from your salary when it is paid{Number(data.dues?.nextSalary) ? ` (next salary: ${money(data.dues.nextSalary)})` : ''}.</Sub>
+        {(data.dues?.items || []).length === 0 ? <Sub style={{ marginTop: 6 }}>Nothing pending.</Sub> : data.dues.items.map((d) => (
+          <View key={d.key} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.borderLight }}>
+            <Row between><T bold style={{ flex: 1, marginRight: 8 }}>{d.title}</T><T bold>{money(d.amount)}</T></Row>
+            <Sub>{Number(d.nextSalary) ? `${money(d.nextSalary)} from next salary` : d.startsFrom ? `Starts ${d.startsFrom}` : 'Later'}{d.running ? ' · this month so far' : ''}</Sub>
+          </View>
+        ))}
+        {(data.duesHistory || []).filter((h) => h.lines.length).map((h) => (
+          <View key={h.slipId} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.borderLight }}>
+            <Row between><T bold>Cleared · {MONTH_SHORT[h.month - 1]} {h.year} salary</T><T bold>{money(h.total)}</T></Row>
+            {h.lines.map((l, i) => <Sub key={i}>{l.title} · {money(l.amount)}</Sub>)}
+          </View>
+        ))}
+      </Section>
+
+      <Section isOpen={open.pending} onToggle={() => toggle('pending')} title={`Salary pending (${data.salaryPending?.months?.length || 0})`}>
+        {(data.salaryPending?.months || []).length === 0 ? <Sub style={{ marginTop: 6 }}>All past salaries paid.</Sub> : data.salaryPending.months.map((m) => (
+          <View key={`${m.year}-${m.month}`} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.borderLight }}>
+            <Row between><T bold>{MONTH_SHORT[m.month - 1]} {m.year}</T><T bold>{money(m.amount)}</T></Row>
+            <Sub>{m.status === 'Draft' ? 'Being processed' : 'Not processed yet'}</Sub>
           </View>
         ))}
       </Section>

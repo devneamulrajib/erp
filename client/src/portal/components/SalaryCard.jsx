@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Wallet, CalendarDays, Banknote, Eye, EyeOff, Loader2, ChevronDown, Lock } from 'lucide-react';
+import { Wallet, CalendarDays, Banknote, Eye, EyeOff, Loader2, ChevronDown, Lock, HandCoins, CalendarClock } from 'lucide-react';
 import { getSalarySummary, unlockSalary } from '../api/portalEmployee';
 import { getUnlockToken, setUnlockToken, clearUnlockToken } from '../utils/salaryUnlock';
 import BottomSheet from './BottomSheet';
@@ -110,7 +110,7 @@ export default function SalaryCard() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(AUTO_HIDE_SECONDS);
-  const [open, setOpen] = useState({ breakdown: false, advance: true, leave: true });
+  const [open, setOpen] = useState({ breakdown: false, advance: true, dues: false, pending: false, leave: true });
   const [showUnlock, setShowUnlock] = useState(false);
 
   const now = new Date();
@@ -129,7 +129,7 @@ export default function SalaryCard() {
       const d = await getSalarySummary(unlockToken);
       setData(d);
       setSecondsLeft(AUTO_HIDE_SECONDS);
-      setOpen({ breakdown: false, advance: true, leave: true });
+      setOpen({ breakdown: false, advance: true, dues: false, pending: false, leave: true });
       setRevealed(true);
     } catch (err) {
       if (err?.response?.status === 403 && err?.response?.data?.code === 'LOCKED') {
@@ -184,6 +184,10 @@ export default function SalaryCard() {
   const advanceCount = data?.advances?.length || 0;
   const advanceLeft = (data?.advances || []).reduce((s, a) => s + a.remaining, 0);
   const pendingLeaves = (data?.leaves || []).filter((l) => l.status === 'Pending').length;
+  const dueItems = data?.dues?.items || [];
+  const duesTotal = Number(data?.dues?.total) || 0;
+  const clearedHistory = (data?.duesHistory || []).filter((h) => h.lines.length > 0);
+  const salaryPending = data?.salaryPending || { months: [], total: 0 };
 
   const leaveSummary = !data
     ? ''
@@ -196,7 +200,7 @@ export default function SalaryCard() {
   return (
     <>
       <div
-        className="rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white p-4 sm:p-5 shadow-lg shadow-slate-900/10"
+        className="rounded-3xl bg-gradient-to-br from-[#0f3d33] via-[#0f3d33] to-[#0a2d25] text-white p-4 sm:p-5 shadow-lg shadow-slate-900/10"
         onPointerDown={() => revealed && setSecondsLeft(AUTO_HIDE_SECONDS)}
       >
         {/* Header */}
@@ -238,7 +242,7 @@ export default function SalaryCard() {
             <div>
               <div className="h-0.5 rounded-full bg-white/10 overflow-hidden">
                 <div
-                  className="h-full bg-indigo-400 transition-all duration-1000 ease-linear"
+                  className="h-full bg-lime-200 transition-all duration-1000 ease-linear"
                   style={{ width: `${(secondsLeft / AUTO_HIDE_SECONDS) * 100}%` }}
                 />
               </div>
@@ -309,6 +313,72 @@ export default function SalaryCard() {
             </Section>
 
             <Section
+              icon={<HandCoins size={18} className="text-amber-300" />}
+              title="My dues"
+              summary={duesTotal > 0
+                ? `${fmt(duesTotal)} pending · ${fmt(data.dues.nextSalary)} from next salary`
+                : 'Nothing pending'}
+              expandable={dueItems.length > 0 || clearedHistory.length > 0}
+              open={open.dues}
+              onToggle={() => toggle('dues')}
+            >
+              <p className="text-xs text-slate-400">
+                Advance, loan, lunch and other bills you owe the office. They are cut from your salary when it is paid.
+              </p>
+              {dueItems.map((d) => (
+                <div key={d.key} className="rounded-xl bg-black/20 p-3 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold line-clamp-2">{d.title}</p>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {d.nextSalary > 0 ? `${fmt(d.nextSalary)} from next salary` : d.startsFrom ? `Starts ${d.startsFrom}` : 'Later'}
+                      {d.running ? ' · this month so far' : ''}
+                    </p>
+                  </div>
+                  <p className="text-sm font-bold text-amber-300 shrink-0">{fmt(d.amount)}</p>
+                </div>
+              ))}
+              {clearedHistory.length > 0 && (
+                <div className="pt-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1.5">Cleared from salary</p>
+                  {clearedHistory.map((h) => (
+                    <div key={h.slipId} className="rounded-xl bg-black/20 p-3 mb-2">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="font-semibold">{MONTH_LONG[h.month - 1]} {h.year} salary</span>
+                        <span className="font-bold text-emerald-300">{fmt(h.total)}</span>
+                      </div>
+                      {h.lines.map((l, i) => (
+                        <div key={i} className="flex justify-between text-xs text-slate-400 mt-1">
+                          <span className="truncate pr-3">{l.title}</span><span>{fmt(l.amount)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Section>
+
+            <Section
+              icon={<CalendarClock size={18} className="text-lime-200" />}
+              title="Salary pending"
+              summary={salaryPending.months.length
+                ? `${salaryPending.months.length} month${salaryPending.months.length === 1 ? '' : 's'} not paid yet · ${fmt(salaryPending.total)}`
+                : 'All past salaries paid'}
+              expandable={salaryPending.months.length > 0}
+              open={open.pending}
+              onToggle={() => toggle('pending')}
+            >
+              {salaryPending.months.map((m) => (
+                <div key={`${m.year}-${m.month}`} className="rounded-xl bg-black/20 p-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold">{MONTH_LONG[m.month - 1]} {m.year}</p>
+                    <p className="text-xs text-slate-400">{m.status === 'Draft' ? 'Being processed' : 'Not processed yet'}</p>
+                  </div>
+                  <p className="text-sm font-bold text-lime-200">{fmt(m.amount)}</p>
+                </div>
+              ))}
+            </Section>
+
+            <Section
               icon={<CalendarDays size={18} className="text-sky-300" />}
               title="Day off"
               summary={leaveSummary}
@@ -333,7 +403,7 @@ export default function SalaryCard() {
             </Section>
 
             <Section
-              icon={<Wallet size={18} className="text-indigo-300" />}
+              icon={<Wallet size={18} className="text-lime-200" />}
               title="Salary breakdown"
               summary="Basic, allowances and adjustments"
               open={open.breakdown}

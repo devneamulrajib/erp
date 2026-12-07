@@ -23,6 +23,9 @@ const PaySlip = sequelize.define('PaySlip', {
   // JSON string: [{ standingDeductionId, title, amount, type }] — snapshot
   // of which recurring items (e.g. Food Allowance) were applied this period.
   standingBreakdown: { type: DataTypes.TEXT, allowNull: true },
+  // JSON string: [{ key, kind, title, requested, deducted, carried }] — employee dues
+  // (advance, bills, lunch) that this slip cleared, and anything carried forward.
+  duesBreakdown: { type: DataTypes.TEXT, allowNull: true },
 
   status: { type: DataTypes.ENUM('Draft', 'Paid'), defaultValue: 'Draft' },
   paidDate: { type: DataTypes.DATEONLY, allowNull: true },

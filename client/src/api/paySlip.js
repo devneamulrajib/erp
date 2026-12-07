@@ -81,3 +81,20 @@ export async function downloadPayrollReportPdf(params) {
   const res = await api.get('/payslip/report/pdf', { params, responseType: 'blob' });
   triggerDownload(res.data, `Payroll-Report-${params.year || 'all'}-${params.month || 'all'}.pdf`);
 }
+// Employee dues (advance / loan installments, bills, lunch) — cleared when salary is paid.
+export async function getDuesOverview() {
+  const res = await api.get('/payslip/dues/overview');
+  return res.data;
+}
+export async function getEmployeeDues(employeeId) {
+  const res = await api.get('/payslip/dues', { params: { employeeId } });
+  return res.data;
+}
+export async function addEmployeeDue(data) {
+  const res = await api.post('/payslip/dues', data);
+  return res.data;
+}
+export async function getPaySlipDues(id) {
+  const res = await api.get(`/payslip/${id}/dues`);
+  return res.data;
+}

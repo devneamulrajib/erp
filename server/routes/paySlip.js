@@ -9,12 +9,11 @@ const { notifyEmployee } = require('../utils/notify');
 const { buildPaySlipPdf, buildPayrollReportPdf } = require('../utils/payrollPdf');
 const logActivity = require('../utils/activityLog');
 const {
-  grossOf,
-  computeAdvanceDeduction,
-  computeAdjustments,
   buildSlipData,
   syncDraftPaySlip,
+  syncEmployeeDrafts,
 } = require('../utils/payroll');
+const dues = require('../utils/dues');
 const {
   Employee,
   EmployeeAdvance,
@@ -130,27 +129,24 @@ router.get('/preview', auth, async (req, res) => {
 
     const rows = [];
     for (const emp of employees) {
-      const gross = grossOf(emp);
-      const { total: advanceDeduction, breakdown } = await computeAdvanceDeduction(emp.id, year, month);
-      const { deductionTotal, additionTotal, deductionRows, additionRows, standingRows } =
-        await computeAdjustments(emp.id, year, month);
-      const totalDeduction = advanceDeduction + deductionTotal;
+      const f = await dues.computeSlipFigures(emp, year, month);
 
       rows.push({
         employeeId: emp.id,
         code: emp.code,
         name: emp.name,
         department: emp.department,
-        grossSalary: gross,
-        advanceDeduction,
-        otherDeduction: deductionTotal,
-        otherAddition: additionTotal,
-        totalDeduction,
-        netSalary: gross - totalDeduction + additionTotal,
-        breakdown,
-        deductionRows,
-        additionRows,
-        standingRows,
+        grossSalary: f.grossSalary,
+        advanceDeduction: f.advanceDeduction,
+        otherDeduction: f.otherDeduction,
+        otherAddition: f.additionTotal,
+        totalDeduction: f.totalDeduction,
+        netSalary: f.netSalary,
+        breakdown: f.breakdown,
+        deductionRows: f.settled.filter((l) => l.kind !== 'advance' && l.deducted > 0),
+        additionRows: f.additionRows,
+        standingRows: f.standingRows,
+        duesLines: dues.snapshotLines(f.settled),
       });
     }
 
@@ -228,7 +224,7 @@ router.post('/deductions', auth, async (req, res) => {
       addedBy: req.user?.name || 'Admin',
     });
 
-    await syncDraftPaySlip(employeeId, Number(year), Number(month), req.user?.name);
+    await syncEmployeeDrafts(employeeId, req.user?.name);
 
     res.status(201).json(row);
   } catch (err) {
@@ -266,9 +262,85 @@ router.delete('/deductions/:id', auth, async (req, res) => {
     const { employeeId, year, month } = row;
     await row.destroy();
 
-    await syncDraftPaySlip(employeeId, year, month, req.user?.name);
+    await syncEmployeeDrafts(employeeId, req.user?.name);
 
     res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/* ---------------- Employee dues (advance, loan, bills, lunch) ---------------- */
+
+// All active employees: what each owes the company and which salary months are unpaid.
+router.get('/dues/overview', auth, async (req, res) => {
+  try {
+    const employees = await Employee.findAll({ where: { status: 'Active' }, order: [['name', 'ASC']] });
+    const rows = [];
+    for (const emp of employees) {
+      const lines = await dues.computeDues(emp);
+      const salaryPending = await dues.computeSalaryPending(emp);
+      rows.push({
+        employeeId: emp.id, name: emp.name, code: emp.code, department: emp.department, designation: emp.designation,
+        dues: dues.summarizeLines(lines),
+        pendingCount: lines.length,
+        salaryPending: { count: salaryPending.months.length, total: salaryPending.total, months: salaryPending.months.map((m) => m.label) },
+      });
+    }
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// One employee's dues ledger: pending lines, unpaid salary months and settled history.
+router.get('/dues', auth, async (req, res) => {
+  try {
+    const emp = await Employee.findByPk(req.query.employeeId);
+    if (!emp) return res.status(404).json({ message: 'Employee not found' });
+    const lines = await dues.computeDues(emp);
+    const [salaryPending, history] = await Promise.all([
+      dues.computeSalaryPending(emp),
+      dues.computeDuesHistory(emp.id, 24),
+    ]);
+    res.json({
+      employee: { id: emp.id, name: emp.name, code: emp.code, department: emp.department, designation: emp.designation },
+      pending: lines,
+      totals: dues.summarizeLines(lines),
+      salaryPending,
+      history,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Add a bill the employee owes (stays pending until a salary is paid).
+router.post('/dues', auth, async (req, res) => {
+  try {
+    const { employeeId, title, amount, date, note } = req.body || {};
+    const amt = Number(amount);
+    const cleanTitle = String(title || '').trim().slice(0, 200);
+    if (!employeeId || !cleanTitle) return res.status(400).json({ message: 'Employee and reason are required' });
+    if (!Number.isFinite(amt) || amt <= 0) return res.status(400).json({ message: 'Amount must be more than 0' });
+    const day = date && /^\d{4}-\d{2}-\d{2}$/.test(String(date)) ? String(date) : dues.todayStr();
+    const emp = await Employee.findByPk(employeeId);
+    if (!emp) return res.status(404).json({ message: 'Employee not found' });
+
+    const row = await SalaryDeduction.create({
+      employeeId: emp.id,
+      title: cleanTitle,
+      amount: dues.round2(amt),
+      month: Number(day.slice(5, 7)),
+      year: Number(day.slice(0, 4)),
+      note: String(note || '').slice(0, 250),
+      type: 'Deduction',
+      source: 'Manual',
+      dueDate: day,
+      addedBy: req.user?.name || 'Admin',
+    });
+    await syncEmployeeDrafts(emp.id, req.user?.name);
+    res.status(201).json(row);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -332,23 +404,7 @@ router.get('/:id', auth, async (req, res) => {
     });
     if (!slip) return res.status(404).json({ message: 'Not found' });
 
-    const adjustments = await SalaryDeduction.findAll({
-      where: {
-        employeeId: slip.employeeId,
-        year: slip.year,
-        month: slip.month,
-        [Op.or]: [{ status: 'Pending' }, { paySlipId: slip.id }],
-      },
-      order: [['createdAt', 'ASC']],
-    });
-
-    res.json({
-      ...slip.toJSON(),
-      advanceBreakdown: slip.advanceBreakdown ? JSON.parse(slip.advanceBreakdown) : [],
-      standingBreakdown: slip.standingBreakdown ? JSON.parse(slip.standingBreakdown) : [],
-      deductions: adjustments.filter((a) => a.type !== 'Addition'),
-      additions: adjustments.filter((a) => a.type === 'Addition'),
-    });
+    res.json(await dues.slipDetail(slip));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -361,26 +417,32 @@ router.get('/:id/pdf', auth, async (req, res) => {
     });
     if (!slip) return res.status(404).json({ message: 'Not found' });
 
-    const adjustments = await SalaryDeduction.findAll({
-      where: {
-        employeeId: slip.employeeId,
-        year: slip.year,
-        month: slip.month,
-        [Op.or]: [{ status: 'Pending' }, { paySlipId: slip.id }],
-      },
-      order: [['createdAt', 'ASC']],
-    });
-
-    const slipData = {
-      ...slip.toJSON(),
-      standingBreakdown: slip.standingBreakdown ? JSON.parse(slip.standingBreakdown) : [],
-      deductions: adjustments.filter((a) => a.type !== 'Addition'),
-      additions: adjustments.filter((a) => a.type === 'Addition'),
-    };
+    const slipData = await dues.slipDetail(slip);
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="Payslip-${slip.employee?.code || slip.employeeId}-${slip.month}-${slip.year}.pdf"`);
     buildPaySlipPdf(slipData, res);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Pending dues for the Pay window of one Draft slip (ticked = deducted by default).
+router.get('/:id/dues', auth, async (req, res) => {
+  try {
+    const slip = await PaySlip.findByPk(req.params.id, { include: [{ model: Employee, as: 'employee' }] });
+    if (!slip) return res.status(404).json({ message: 'Not found' });
+    if (slip.status === 'Paid') return res.status(400).json({ message: 'This payslip is already paid' });
+    const f = await dues.computeSlipFigures(slip.employee, slip.year, slip.month, { gross: slip.grossSalary });
+    res.json({
+      slipId: slip.id, year: slip.year, month: slip.month,
+      grossSalary: f.grossSalary,
+      additionTotal: f.additionTotal,
+      standingDeduction: f.standingDeduction,
+      standingRows: f.standingRows,
+      lines: f.allLines,
+      netSalary: f.netSalary,
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -421,11 +483,17 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
       return res.status(400).json({ message: 'This payslip is already paid' });
     }
 
-    const { total: advanceDeduction, breakdown } = await computeAdvanceDeduction(slip.employeeId, slip.year, slip.month);
-    const { deductionTotal, additionTotal, deductionRows, additionRows, standingRows } =
-      await computeAdjustments(slip.employeeId, slip.year, slip.month);
-    const totalDeduction = advanceDeduction + deductionTotal;
-    const netSalary = Number(slip.grossSalary) - totalDeduction + additionTotal;
+    // Pending dues up to this month are cleared by this payment. `dueLines` (from the
+    // Pay window) lets admin untick or lower lines; without it the defaults are used.
+    // Anything the salary cannot cover stays pending for the next one.
+    const figures = await dues.computeSlipFigures(slip.employee, slip.year, slip.month, {
+      overrides: Array.isArray(req.body.dueLines) ? req.body.dueLines : undefined,
+      gross: slip.grossSalary,
+    });
+    const {
+      advanceDeduction, otherDeduction: deductionTotal, additionTotal, additionRows,
+      standingRows, totalDeduction, netSalary, breakdown, settled,
+    } = figures;
 
     const drAccountId = await resolveAccountId(drAccount);
     const crAccountId = await resolveAccountId(crAccount);
@@ -453,7 +521,20 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
       amount: netSalary,
       addedBy: req.user?.name || 'Admin',
     }, { transaction: t });
-    await VoucherEntry.create({ accountId: drAccountId, debit: netSalary, credit: 0, voucherId: voucher.id }, { transaction: t });
+    // Advance / loan recovered from this salary goes back to the account the advance
+    // was disbursed to (e.g. "Staff Advance"): Dr Salary Expense (net + recovered),
+    // Cr that account (recovered), Cr Cash/Bank (net). If that account can't be found
+    // the old net-only posting is kept.
+    const recoveries = [];
+    for (const r of await dues.advanceRecoveryAccounts(breakdown, t)) {
+      const accountId = await resolveAccountId(r.accountName);
+      if (accountId && r.amount > 0) recoveries.push({ accountId, amount: r.amount });
+    }
+    const recovered = dues.round2(recoveries.reduce((s, r) => s + r.amount, 0));
+    await VoucherEntry.create({ accountId: drAccountId, debit: dues.round2(netSalary + recovered), credit: 0, voucherId: voucher.id }, { transaction: t });
+    for (const r of recoveries) {
+      await VoucherEntry.create({ accountId: r.accountId, debit: 0, credit: r.amount, voucherId: voucher.id }, { transaction: t });
+    }
     await VoucherEntry.create({ accountId: crAccountId, debit: 0, credit: netSalary, voucherId: voucher.id }, { transaction: t });
 
     let officeExpense = null;
@@ -472,17 +553,14 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
       }, { transaction: t });
     }
 
-    for (const b of breakdown) {
-      const adv = await EmployeeAdvance.findByPk(b.advanceId, { transaction: t });
-      if (!adv) continue;
-      adv.paidAmount = Number(adv.paidAmount || 0) + b.deduct;
-      if (adv.paidAmount >= Number(adv.amount)) adv.status = 'Completed';
-      await adv.save({ transaction: t });
-    }
+    // advances (paidAmount), bills (Applied / split) and lunch (new Applied rows)
+    await dues.applySettlement(slip, settled, t, req.user?.name || 'Payroll');
 
-    for (const row of [...deductionRows, ...additionRows]) {
+    for (const row of additionRows) {
       row.status = 'Applied';
       row.paySlipId = slip.id;
+      row.settledMonth = slip.month;
+      row.settledYear = slip.year;
       await row.save({ transaction: t });
     }
 
@@ -493,6 +571,7 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
     slip.netSalary = netSalary;
     slip.advanceBreakdown = JSON.stringify(breakdown);
     slip.standingBreakdown = JSON.stringify(standingRows);
+    slip.duesBreakdown = JSON.stringify(dues.snapshotLines(settled));
     slip.status = 'Paid';
     slip.paidDate = paidOn;
     slip.voucherId = voucher.id;
@@ -521,7 +600,11 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
       slip.id,
     );
 
-    res.json({ ...slip.toJSON(), budgetWarning });
+    // other Draft slips of this employee no longer owe what was just cleared
+    try { await syncEmployeeDrafts(slip.employeeId, req.user?.name); } catch { /* non-critical */ }
+
+    const carried = dues.round2(settled.reduce((s, l) => s + l.carried, 0));
+    res.json({ ...slip.toJSON(), budgetWarning, carriedForward: carried });
   } catch (err) {
     await t.rollback();
     res.status(500).json({ message: err.message });
@@ -554,10 +637,8 @@ router.post('/:id/unpay', auth, requireAdmin, async (req, res) => {
       await adv.save({ transaction: t });
     }
 
-    await SalaryDeduction.update(
-      { status: 'Pending', paySlipId: null },
-      { where: { paySlipId: slip.id }, transaction: t },
-    );
+    // bills back to pending, part-payments merged back, lunch rows removed (worked out again)
+    await dues.restoreSettlement(slip, t);
 
     if (slip.officeExpenseId) {
       await OfficeExpense.destroy({ where: { id: slip.officeExpenseId }, transaction: t });
@@ -572,6 +653,7 @@ router.post('/:id/unpay', auth, requireAdmin, async (req, res) => {
     slip.voucherId = null;
     slip.officeExpenseId = null;
     slip.budgetCategoryId = null;
+    slip.duesBreakdown = null;
     await slip.save({ transaction: t });
 
     await t.commit();
@@ -588,6 +670,7 @@ router.post('/:id/unpay', auth, requireAdmin, async (req, res) => {
     });
 
     const refreshed = await syncDraftPaySlip(slip.employeeId, slip.year, slip.month, req.user?.name);
+    try { await syncEmployeeDrafts(slip.employeeId, req.user?.name); } catch { /* non-critical */ }
 
     res.json(refreshed || slip);
   } catch (err) {

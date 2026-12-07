@@ -22,14 +22,23 @@ router.get('/settings', auth, async (req, res) => {
 router.put('/settings', auth, async (req, res) => {
   try {
     const { LunchSetting } = getEmployeeServiceModels();
-    const { enabled, cutoffTime, defaultAttending } = req.body || {};
+    const { enabled, cutoffTime, defaultAttending, lunchRate, lunchChargeFrom } = req.body || {};
     if (cutoffTime !== undefined && !isValidTime(cutoffTime)) return res.status(400).json({ message: 'Cut-off time must look like 10:30.' });
+    const rate = lunchRate === undefined || lunchRate === '' || lunchRate === null ? undefined : Number(lunchRate);
+    if (rate !== undefined && (!Number.isFinite(rate) || rate < 0 || rate > 100000)) return res.status(400).json({ message: 'Price per meal must be 0 or more.' });
+    if (lunchChargeFrom && !isValidDateStr(lunchChargeFrom)) return res.status(400).json({ message: 'Pick a valid "charge from" date.' });
 
     let row = await LunchSetting.findOne({ order: [['id', 'ASC']] });
     if (!row) row = LunchSetting.build({});
     if (typeof enabled === 'boolean') row.enabled = enabled;
     if (cutoffTime !== undefined) row.cutoffTime = cutoffTime;
     if (typeof defaultAttending === 'boolean') row.defaultAttending = defaultAttending;
+    if (rate !== undefined) {
+      // Turning billing on: start from the chosen day (default today), never from old months.
+      if (rate > 0 && !(Number(row.lunchRate) > 0) && !lunchChargeFrom) row.lunchChargeFrom = todayStr();
+      row.lunchRate = rate;
+    }
+    if (lunchChargeFrom) row.lunchChargeFrom = lunchChargeFrom;
     row.updatedBy = req.user?.name || 'Admin';
     await row.save();
     res.json(row.toJSON());

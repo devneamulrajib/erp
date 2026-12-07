@@ -124,6 +124,13 @@ function buildPaySlipPdf(slip, stream) {
   doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor('#e5e7eb').stroke();
   doc.moveDown(0.3);
   rowLine('Total Deduction', slip.totalDeduction, { bold: true, color: '#b45309' });
+  // Dues the salary could not cover (or admin left for later) stay pending
+  const duesLines = Array.isArray(slip.duesBreakdown) ? slip.duesBreakdown : [];
+  const carried = duesLines.reduce((s, l) => s + (Number(l.carried) || 0), 0);
+  if (carried > 0) {
+    doc.fontSize(8.5).fillColor('#6b7280')
+      .text(`${money(carried)} of dues was carried forward to the next salary.`, cols.label, doc.y);
+  }
   doc.moveDown(1);
 
   const boxY = doc.y;

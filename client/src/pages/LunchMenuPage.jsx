@@ -124,6 +124,8 @@ function SettingsCard({ settings, onSaved, setToast }) {
   const [enabled, setEnabled] = useState(!!settings.enabled);
   const [cutoffTime, setCutoff] = useState(settings.cutoffTime || '10:30');
   const [defaultAttending, setDefault] = useState(!!settings.defaultAttending);
+  const [lunchRate, setLunchRate] = useState(settings.lunchRate ? String(settings.lunchRate) : '');
+  const [chargeFrom, setChargeFrom] = useState(settings.lunchChargeFrom ? String(settings.lunchChargeFrom).slice(0, 10) : '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -132,10 +134,18 @@ function SettingsCard({ settings, onSaved, setToast }) {
       setError('Pick a cut-off time.');
       return;
     }
+    if (lunchRate !== '' && !(Number(lunchRate) >= 0)) {
+      setError('Price per meal must be 0 or more.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-      await saveLunchSettings({ enabled, cutoffTime, defaultAttending });
+      await saveLunchSettings({
+        enabled, cutoffTime, defaultAttending,
+        lunchRate: lunchRate === '' ? 0 : Number(lunchRate),
+        ...(chargeFrom ? { lunchChargeFrom: chargeFrom } : {}),
+      });
       setToast({ type: 'ok', message: 'Lunch settings saved' });
       onSaved();
     } catch (err) {
@@ -164,6 +174,19 @@ function SettingsCard({ settings, onSaved, setToast }) {
             <option value="no">Count them as not eating</option>
           </select>
         </div>
+      </div>
+      <div className="mt-4 grid gap-4 border-t border-stone-100 pt-4 sm:grid-cols-3">
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-500">Price per meal (৳), taken from salary</label>
+          <input type="number" min="0" step="1" value={lunchRate} onChange={(e) => setLunchRate(e.target.value)} placeholder="0 = lunch is free" className={inputClass} />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-500">Charge meals from</label>
+          <input type="date" value={chargeFrom} onChange={(e) => setChargeFrom(e.target.value)} className={inputClass} />
+        </div>
+        <p className="self-end text-[11px] leading-relaxed text-slate-500">
+          Meals eaten (said “yes”, or not answered but present when unanswered counts as eating) × price show as a pending due and are cut when salary is paid. Leave the date empty to start from today.
+        </p>
       </div>
       {error && <p className="mt-2 text-xs font-medium text-rose-600">{error}</p>}
       <div className="mt-4 flex justify-end">

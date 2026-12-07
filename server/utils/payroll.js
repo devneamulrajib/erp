@@ -103,22 +103,23 @@ async function computeAdjustments(employeeId, year, month) {
   return { deductionTotal, additionTotal, deductionRows, additionRows, standingRows: standing.rows, rows };
 }
 
+// Draft figures: pending dues up to this month (advance installments, bills from
+// this or earlier months, unbilled lunch) are deducted by default — see utils/dues.js.
 async function buildSlipData(emp, year, month) {
+  const { computeSlipFigures, snapshotLines } = require('./dues'); // lazy: dues.js requires this file
   const gross = grossOf(emp);
-  const { total: advanceDeduction, breakdown } = await computeAdvanceDeduction(emp.id, year, month);
-  const { deductionTotal, additionTotal, standingRows } = await computeAdjustments(emp.id, year, month);
-  const totalDeduction = advanceDeduction + deductionTotal;
-  const netSalary = gross - totalDeduction + additionTotal;
+  const f = await computeSlipFigures(emp, year, month, { gross });
 
   return {
     employeeId: emp.id, year, month,
     basicSalary: emp.basicSalary, houseRent: emp.houseRent,
     medicalAllowance: emp.medicalAllowance, otherAllowance: emp.otherAllowance,
     grossSalary: gross,
-    advanceDeduction, otherDeduction: deductionTotal, otherAddition: additionTotal,
-    totalDeduction, netSalary,
-    advanceBreakdown: JSON.stringify(breakdown),
-    standingBreakdown: JSON.stringify(standingRows),
+    advanceDeduction: f.advanceDeduction, otherDeduction: f.otherDeduction, otherAddition: f.additionTotal,
+    totalDeduction: f.totalDeduction, netSalary: f.netSalary,
+    advanceBreakdown: JSON.stringify(f.breakdown),
+    standingBreakdown: JSON.stringify(f.standingRows),
+    duesBreakdown: JSON.stringify(snapshotLines(f.settled)),
   };
 }
 
@@ -136,7 +137,13 @@ async function syncDraftPaySlip(employeeId, year, month, actorName) {
   return existing;
 }
 
+// Re-work every Draft slip of an employee (a due added / paid / undone changes them all).
+async function syncEmployeeDrafts(employeeId, actorName) {
+  const drafts = await PaySlip.findAll({ where: { employeeId, status: 'Draft' }, attributes: ['year', 'month'] });
+  for (const d of drafts) await syncDraftPaySlip(employeeId, d.year, d.month, actorName);
+}
+
 module.exports = {
   grossOf, computeAdvanceDeduction, computeAdjustments, computeStandingAdjustments,
-  buildSlipData, syncDraftPaySlip, periodKey,
+  buildSlipData, syncDraftPaySlip, syncEmployeeDrafts, periodKey,
 };

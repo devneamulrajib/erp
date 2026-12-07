@@ -74,7 +74,7 @@ const supplyJson = (row, employee) => ({
 });
 
 /* ---------- Lunch ---------- */
-const DEFAULT_LUNCH_SETTINGS = { enabled: true, cutoffTime: '10:30', defaultAttending: true };
+const DEFAULT_LUNCH_SETTINGS = { enabled: true, cutoffTime: '10:30', defaultAttending: true, lunchRate: 0, lunchChargeFrom: null };
 
 async function getLunchSettings() {
   const { LunchSetting } = getEmployeeServiceModels();

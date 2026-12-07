@@ -60,6 +60,10 @@ function getEmployeeServiceModels() {
     cutoffTime: { type: DataTypes.STRING(5), allowNull: false, defaultValue: '10:30' },
     // What we assume when an employee has not answered for a day
     defaultAttending: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    // Per-meal price recovered from salary (0 = lunch is free). Added by migrate-employee-dues.js
+    lunchRate: { type: DataTypes.FLOAT, allowNull: false, defaultValue: 0 },
+    // Meals are billed from this day on (so turning billing on never charges old months)
+    lunchChargeFrom: { type: DataTypes.DATEONLY, allowNull: true },
     updatedBy: { type: DataTypes.STRING, allowNull: true },
   }, {
     tableName: 'lunch_settings',

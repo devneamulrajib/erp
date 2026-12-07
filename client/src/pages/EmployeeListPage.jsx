@@ -3,11 +3,12 @@ import { useState, useEffect, useCallback } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import {
   Plus, Search, Pencil, Trash2, CheckCircle, AlertCircle, XCircle, TrendingDown,
-  KeyRound, ShieldCheck, ShieldOff, CalendarDays, CalendarCheck, Save,
+  KeyRound, ShieldCheck, ShieldOff, CalendarDays, CalendarCheck, Save, HandCoins,
 } from 'lucide-react';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
 import Modal from '../components/Modal';
+import EmployeeDuesPanel from '../components/EmployeeDuesPanel';
 import {
   getEmployees, getNextEmployeeCode, createEmployee, updateEmployee, deleteEmployee,
   bulkDeleteEmployees, wipeAllEmployees,
@@ -74,7 +75,7 @@ const WIPE_LABELS = {
 
 // Which tab to open from the link: ?tab=leave|advance|attendance|summary
 // (used by notifications and My Workspace), or the HRM menu page it came from.
-const TAB_FROM_QUERY = { employees: 'employees', advance: 'advances', advances: 'advances', summary: 'summary', leave: 'leave', attendance: 'attendance' };
+const TAB_FROM_QUERY = { employees: 'employees', advance: 'advances', advances: 'advances', summary: 'summary', leave: 'leave', attendance: 'attendance', dues: 'dues' };
 const TAB_FROM_SUBPAGE = { attendance: 'attendance', 'leave-application': 'leave' };
 const tabFromLocation = (search, subpage) =>
   TAB_FROM_QUERY[new URLSearchParams(search).get('tab')] || TAB_FROM_SUBPAGE[subpage] || 'employees';
@@ -518,7 +519,7 @@ export default function EmployeeListPage() {
 
   // Whether the current tab supports bulk delete / wipe (Summary is a
   // computed rollup of Advances, so it has nothing of its own to delete).
-  const showBulkControls = activeTab !== 'summary';
+  const showBulkControls = activeTab !== 'summary' && activeTab !== 'dues';
 
   return (
     <div className="min-h-screen w-full bg-slate-50 text-left">
@@ -591,6 +592,10 @@ export default function EmployeeListPage() {
             <TrendingDown size={14} />
             Advance Summary ({summary.length})
           </button>
+          <button onClick={() => setActiveTab('dues')} className={tabClass('dues', 'border-[#0f3d33] text-[#0f3d33]')}>
+            <HandCoins size={14} />
+            Dues & Salary Pending
+          </button>
           <button onClick={() => setActiveTab('leave')} className={tabClass('leave', 'border-sky-600 text-sky-600')}>
             <CalendarDays size={14} />
             Leave Requests{pendingLeaves > 0 ? ` (${pendingLeaves} pending)` : ` (${leaveRequests.length})`}
@@ -601,7 +606,13 @@ export default function EmployeeListPage() {
           </button>
         </div>
 
-        {/* Table Container */}
+        {/* Dues tab: its own panel (advance / loan, bills, lunch + unpaid salary months) */}
+        {activeTab === 'dues' ? (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <EmployeeDuesPanel />
+          </div>
+        ) : (
+        /* Table Container */
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 bg-slate-50/50">
             <div className="relative w-72">
@@ -1007,6 +1018,7 @@ export default function EmployeeListPage() {
             )}
           </div>
         </div>
+        )}
       </div>
 
       {/* Add / Edit Employee Modal */}

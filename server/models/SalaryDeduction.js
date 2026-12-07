@@ -15,6 +15,17 @@ const SalaryDeduction = sequelize.define('SalaryDeduction', {
   // Pending = not yet paid out; Applied = already included on a Paid payslip
   status: { type: DataTypes.ENUM('Pending', 'Applied'), defaultValue: 'Pending' },
   paySlipId: { type: DataTypes.INTEGER, allowNull: true },
+  // Employee dues (migrate-employee-dues.js):
+  // Manual = bill added by admin, Lunch = office lunch, Legacy = rows from before dues
+  source: { type: DataTypes.STRING(20), allowNull: true, defaultValue: 'Manual' },
+  dueDate: { type: DataTypes.DATEONLY, allowNull: true },
+  // Salary month whose payment cleared it (paySlipId is the payslip)
+  settledMonth: { type: DataTypes.INTEGER, allowNull: true },
+  settledYear: { type: DataTypes.INTEGER, allowNull: true },
+  // Set when only part was deducted: the full amount before the split (the rest
+  // lives on a new Pending row whose carriedFromId points here)
+  originalAmount: { type: DataTypes.FLOAT, allowNull: true },
+  carriedFromId: { type: DataTypes.INTEGER, allowNull: true },
   addedBy: DataTypes.STRING,
 }, {
   tableName: 'salary_deductions',

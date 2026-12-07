@@ -13,7 +13,8 @@ const {
   PaySlip,
   SalaryDeduction,
 } = require('../models/associations');
-const { grossOf, computeAdvanceDeduction, computeAdjustments } = require('../utils/payroll');
+const { grossOf } = require('../utils/payroll');
+const dues = require('../utils/dues');
 const { buildPaySlipPdf } = require('../utils/payrollPdf');
 
 const UNLOCK_MINUTES = 5;
@@ -107,18 +108,34 @@ router.get('/summary', requireUnlock, async (req, res) => {
       otherAddition = Number(slip.otherAddition) || 0;
       breakdown = safeJson(slip.advanceBreakdown);
     } else {
-      const adv = await computeAdvanceDeduction(employeeId, year, month);
-      const adj = await computeAdjustments(employeeId, year, month);
-      advanceDeduction = adv.total;
-      breakdown = adv.breakdown;
-      otherDeduction = adj.deductionTotal;
-      otherAddition = adj.additionTotal;
+      // live estimate: this month's salary with every pending due up to this month taken off
+      const f = await dues.computeSlipFigures(employee, year, month, slip ? { gross: slip.grossSalary } : {});
+      advanceDeduction = f.advanceDeduction;
+      breakdown = f.breakdown;
+      otherDeduction = f.otherDeduction;
+      otherAddition = f.additionTotal;
     }
 
     const src = slip || employee;
     const gross = slip ? Number(slip.grossSalary) || 0 : grossOf(employee);
-    const totalDeduction = advanceDeduction + otherDeduction;
-    const net = isPaid ? Number(slip.netSalary) || 0 : gross - totalDeduction + otherAddition;
+    const totalDeduction = dues.round2(advanceDeduction + otherDeduction);
+    const net = isPaid ? Number(slip.netSalary) || 0 : dues.round2(gross - totalDeduction + otherAddition);
+
+    /* --- Dues (I owe the company), unpaid salary months (company owes me), cleared history --- */
+    const dueLines = await dues.computeDues(employee);
+    const [salaryPending, duesHistory] = await Promise.all([
+      dues.computeSalaryPending(employee),
+      dues.computeDuesHistory(employeeId, 6),
+    ]);
+    const duesSummary = {
+      ...dues.summarizeLines(dueLines),
+      items: dueLines.map((l) => ({
+        key: l.key, kind: l.kind, title: l.title, amount: l.outstanding,
+        nextSalary: l.includeDefault ? l.amount : 0,
+        year: l.year || null, month: l.month || null, date: l.date || null,
+        running: !!l.running, startsFrom: l.startsFrom ? l.startsFrom.label : null,
+      })),
+    };
 
     /* --- Advances / loans relevant to this month --- */
     const dueMap = {};
@@ -204,6 +221,9 @@ router.get('/summary', requireUnlock, async (req, res) => {
       totalDeduction,
       net,
       advances: advanceRows,
+      dues: duesSummary,
+      salaryPending,
+      duesHistory,
       leaves: leaveRows,
       approvedLeaveDays,
     });
@@ -289,22 +309,7 @@ router.get('/payslips/:id/pdf', async (req, res) => {
       return res.status(400).json({ message: 'Payslip is not available until salary is paid' });
     }
 
-    const adjustments = await SalaryDeduction.findAll({
-      where: {
-        employeeId: slip.employeeId,
-        year: slip.year,
-        month: slip.month,
-        [Op.or]: [{ status: 'Pending' }, { paySlipId: slip.id }],
-      },
-      order: [['createdAt', 'ASC']],
-    });
-
-    const slipData = {
-      ...slip.toJSON(),
-      standingBreakdown: safeJson(slip.standingBreakdown),
-      deductions: adjustments.filter((a) => a.type !== 'Addition'),
-      additions: adjustments.filter((a) => a.type === 'Addition'),
-    };
+    const slipData = await dues.slipDetail(slip);
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
