@@ -2,6 +2,8 @@ require('dotenv').config();
 require('./models/associations');
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const { rateLimit } = require('express-rate-limit');
 const http = require('http');
 const path = require('path');
 const sequelize = require('./config/db');
@@ -11,8 +13,58 @@ const { init: initSocket } = require('./utils/socket');
 
 const app = express();
 
+// ---------- Security ----------
+// Behind the cPanel / Nginx proxy: trust the first hop so req.ip (used by the
+// rate limiter and login logs) is the real visitor IP, not the proxy's.
+app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 1));
+
+// Standard security headers. This server only answers JSON, files and PDFs
+// (the web app is served separately), so no Content-Security-Policy; and
+// images/PDFs under /uploads must stay loadable from erp.mwm247.com.
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  crossOriginEmbedderPolicy: false,
+}));
+
+// CORS allow-list. Requests with no Origin header (the mobile app, curl,
+// server-to-server) are always allowed. Extra origins can be added with
+// CORS_ORIGINS="https://a.example.com,https://b.example.com" in .env.
+const DEFAULT_CORS_ORIGINS = [
+  'https://erp.mwm247.com',
+  'https://api.erp.mwm247.com',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:5000',
+  'http://localhost:4173',
+  'http://localhost:8081',
+  'http://localhost:19006',
+];
+const corsOrigins = new Set([
+  ...DEFAULT_CORS_ORIGINS,
+  ...String(process.env.CORS_ORIGINS || '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean),
+]);
+const MWM_SUBDOMAIN = /^https:\/\/([a-z0-9-]+\.)*mwm247\.com$/i;
+app.use(cors({
+  origin(origin, cb) {
+    if (!origin || corsOrigins.has(origin) || MWM_SUBDOMAIN.test(origin)) return cb(null, true);
+    return cb(null, false); // no CORS headers: the browser blocks it, nothing else changes
+  },
+  exposedHeaders: ['Content-Disposition'],
+}));
+
+// General API limit per IP (generous: a whole office can share one public IP).
+// The login routes keep their own wrong-password lock (utils/attemptLimiter).
+app.use('/api', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: Number(process.env.RATE_LIMIT_MAX) || 3000,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  skip: (req) => req.method === 'OPTIONS',
+  message: { message: 'Too many requests from this network. Please wait a few minutes and try again.' },
+}));
+
 // Middleware
-app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
