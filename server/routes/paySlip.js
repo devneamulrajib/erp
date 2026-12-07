@@ -8,6 +8,7 @@ const sequelize = require('../config/db');
 const { notifyEmployee } = require('../utils/notify');
 const { buildPaySlipPdf, buildPayrollReportPdf } = require('../utils/payrollPdf');
 const logActivity = require('../utils/activityLog');
+const { isMailConfigured, sendMail, pdfToBuffer } = require('../utils/mailer');
 const {
   buildSlipData,
   syncDraftPaySlip,
@@ -26,6 +27,32 @@ const {
   BudgetCategory,
 } = require('../models/associations');
 const StandingDeduction = require('../models/StandingDeduction');
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+// Emails the payslip PDF to the employee. Throws a 400-style error when the
+// employee has no email or SMTP is not set up; callers that must never fail
+// (the Pay step) catch and log.
+async function emailPaySlip(slipId) {
+  const slip = await PaySlip.findByPk(slipId, { include: [{ model: Employee, as: 'employee' }] });
+  if (!slip) throw Object.assign(new Error('Payslip not found'), { status: 404 });
+  if (slip.status !== 'Paid') throw Object.assign(new Error('Only a paid payslip can be emailed'), { status: 400 });
+  const to = String(slip.employee?.email || '').trim();
+  if (!to) throw Object.assign(new Error(`${slip.employee?.name || 'This employee'} has no email address on file`), { status: 400 });
+  if (!isMailConfigured()) throw Object.assign(new Error('Email is not set up on the server (SMTP settings missing)'), { status: 400 });
+
+  const slipData = await dues.slipDetail(slip);
+  const pdf = await pdfToBuffer((stream) => buildPaySlipPdf(slipData, stream));
+  const period = `${MONTH_NAMES[slip.month - 1]} ${slip.year}`;
+  const net = Number(slip.netSalary) || 0;
+  await sendMail({
+    to,
+    subject: `Payslip for ${period} - TRIKON`,
+    text: `Dear ${slip.employee?.name || 'colleague'},\n\nYour salary for ${period} has been paid (net Tk ${net.toLocaleString('en-IN')}). Your payslip is attached.\n\nTRIKON HOLDINGS`,
+    attachments: [{ filename: `Payslip-${slip.employee?.code || slip.employeeId}-${slip.month}-${slip.year}.pdf`, content: pdf }],
+  });
+  return to;
+}
 
 async function generateVoucherNo() {
   const d = new Date();
@@ -359,7 +386,7 @@ router.get('/', auth, async (req, res) => {
 
     const rows = await PaySlip.findAll({
       where,
-      include: [{ model: Employee, as: 'employee', attributes: ['id', 'name', 'code', 'department', 'designation'] }],
+      include: [{ model: Employee, as: 'employee', attributes: ['id', 'name', 'code', 'department', 'designation', 'email'] }],
       order: [['year', 'DESC'], ['month', 'DESC'], ['id', 'DESC']],
     });
     res.json(rows);
@@ -424,6 +451,17 @@ router.get('/:id/pdf', auth, async (req, res) => {
     buildPaySlipPdf(slipData, res);
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+});
+
+// Resend the payslip PDF by email (Admin / Superadmin only).
+router.post('/:id/email', auth, requireAdmin, async (req, res) => {
+  try {
+    const to = await emailPaySlip(req.params.id);
+    res.json({ sent: true, to });
+  } catch (err) {
+    console.error('Payslip email failed:', err.message);
+    res.status(err.status || 500).json({ message: err.status ? err.message : `Could not send the email: ${err.message}` });
   }
 });
 
@@ -602,6 +640,13 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
 
     // other Draft slips of this employee no longer owe what was just cleared
     try { await syncEmployeeDrafts(slip.employeeId, req.user?.name); } catch { /* non-critical */ }
+
+    // Email the payslip in the background: never delays or fails the payment.
+    if (slip.employee?.email && isMailConfigured()) {
+      emailPaySlip(slip.id)
+        .then((to) => console.log(`Payslip ${slip.id} emailed to ${to}`))
+        .catch((e) => console.error(`Payslip ${slip.id} email failed:`, e.message));
+    }
 
     const carried = dues.round2(settled.reduce((s, l) => s + l.carried, 0));
     res.json({ ...slip.toJSON(), budgetWarning, carriedForward: carried });

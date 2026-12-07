@@ -20,6 +20,11 @@ export async function payPaySlip(id, data) {
   const res = await api.post(`/payslip/${id}/pay`, data);
   return res.data;
 }
+// Re-send the paid payslip PDF to the employee's email.
+export async function emailPaySlip(id) {
+  const res = await api.post(`/payslip/${id}/email`);
+  return res.data;
+}
 export async function unpayPaySlip(id) {
   const res = await api.post(`/payslip/${id}/unpay`);
   return res.data;

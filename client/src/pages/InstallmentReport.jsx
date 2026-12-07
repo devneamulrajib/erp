@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Banknote, RotateCcw, Search, Wallet } from 'lucide-react';
+import { AlertTriangle, Banknote, Printer, RotateCcw, Search, Wallet } from 'lucide-react';
 import logo from '../assets/trikon-logo.png';
-import { getInstallmentReport } from '../api/flatSale';
+import { downloadInstallmentReceipt, getInstallmentReport } from '../api/flatSale';
 import { getProjects } from '../api/project';
 import OverduePaymentModal from '../components/OverduePaymentModal';
 import {
@@ -208,8 +208,9 @@ export default function InstallmentReport() {
     }
   }
 
+  // The modal stays open on its "Payment recorded" step so the money receipt
+  // can be printed; it closes itself with Done.
   function handlePaid() {
-    setPay(null);
     setToast({ type: 'ok', message: 'Payment recorded.' });
     load();
   }
@@ -349,7 +350,18 @@ export default function InstallmentReport() {
                                         : 'bg-amber-50 text-amber-800'
                                   }`}>{status}</span>
                                 </td>
-                                <td className="px-3 py-2 text-right">
+                                <td className="space-x-2 whitespace-nowrap px-3 py-2 text-right">
+                                  {num(r.recovered) > 0 ? (
+                                    <button
+                                      type="button"
+                                      className={btnOutline}
+                                      title="Download the money receipt for the latest payment on this installment"
+                                      onClick={() => downloadInstallmentReceipt(r.saleId, r.installmentId)
+                                        .catch(() => setToast({ type: 'err', message: 'Could not create the money receipt.' }))}
+                                    >
+                                      <Printer size={14} className="mr-1 inline" />Receipt
+                                    </button>
+                                  ) : null}
                                   {num(r.installmentDue) > 0 ? (
                                     <button
                                       type="button"

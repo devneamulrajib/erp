@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Wallet, Plus, Banknote, CheckCircle2, X, Undo2, RotateCcw, Settings2, Trash2, Ban, RefreshCcw } from 'lucide-react';
+import { Wallet, Plus, Banknote, CheckCircle2, X, Undo2, RotateCcw, Settings2, Trash2, Ban, RefreshCcw, Mail } from 'lucide-react';
 import Topbar from '../components/Topbar';
 import api from '../api/axios';
 import {
-  previewPaySlips, generatePaySlips, getPaySlips, payPaySlip, unpayPaySlip, deletePaySlip, addSalaryDeduction, getPaySlipDues,
+  previewPaySlips, generatePaySlips, getPaySlips, payPaySlip, unpayPaySlip, deletePaySlip, addSalaryDeduction, getPaySlipDues, emailPaySlip,
   getStandingDeductions, createStandingDeduction, toggleStandingDeduction, deleteStandingDeduction,
 } from '../api/paySlip';
 import { getEmployees } from '../api/employee';
@@ -383,7 +383,7 @@ function StandingDeductionsModal({ onClose, onChanged }) {
             </div>
           )}
           <button type="submit" disabled={saving}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+            className="inline-flex items-center gap-2 rounded-lg bg-[#0f3d33] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0b2e26] disabled:opacity-60">
             <Plus size={14} /> {saving ? 'Saving…' : 'Add Standing Item'}
           </button>
         </form>
@@ -439,6 +439,8 @@ export default function PaySlipProcess() {
   const [lastGeneratedIds, setLastGeneratedIds] = useState([]);
   const [undoing, setUndoing] = useState(false);
   const [unpayingId, setUnpayingId] = useState(null);
+  const [emailingId, setEmailingId] = useState(null);
+  const [emailedIds, setEmailedIds] = useState([]);
   const [standingModalOpen, setStandingModalOpen] = useState(false);
 
   async function load() {
@@ -534,6 +536,19 @@ export default function PaySlipProcess() {
     await load();
   }
 
+  async function handleEmail(slip) {
+    setEmailingId(slip.id);
+    setError('');
+    try {
+      await emailPaySlip(slip.id);
+      setEmailedIds((prev) => [...prev, slip.id]);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not email this payslip');
+    } finally {
+      setEmailingId(null);
+    }
+  }
+
   async function handleUnpay(slip) {
     if (!window.confirm(`Undo payment for ${slip.employee?.name}? This restores the budget and advance balances.`)) return;
     setUnpayingId(slip.id);
@@ -590,7 +605,7 @@ export default function PaySlipProcess() {
           )}
           {rows.length > 0 && (
             <button onClick={handleRequestBudget} disabled={requestingBudget}
-              className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60">
+              className="inline-flex items-center gap-2 rounded-lg border border-lime-200 bg-lime-50 px-4 py-2.5 text-sm font-semibold text-[#0f3d33] hover:bg-lime-100 disabled:opacity-60">
               <Banknote size={15} /> {requestingBudget ? 'Requesting…' : 'Request Budget for This Month'}
             </button>
           )}
@@ -667,6 +682,13 @@ export default function PaySlipProcess() {
                           <button onClick={() => setPayTarget(r)}
                             className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
                             Pay
+                          </button>
+                        )}
+                        {mode === 'slips' && r.status === 'Paid' && (
+                          <button onClick={() => handleEmail(r)} disabled={emailingId === r.id || !r.employee?.email}
+                            title={r.employee?.email ? `Email the payslip PDF to ${r.employee.email}` : 'No email address on file for this employee'}
+                            className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 disabled:opacity-50">
+                            <Mail size={12} /> {emailingId === r.id ? '…' : emailedIds.includes(r.id) ? 'Sent' : 'Email'}
                           </button>
                         )}
                         {mode === 'slips' && r.status === 'Paid' && (

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
-import { payInstallment } from '../api/flatSale';
+import { CheckCircle2, Printer, X } from 'lucide-react';
+import { downloadInstallmentReceipt, payInstallment } from '../api/flatSale';
 import { btnOutline, btnPrimary, inputClass } from './inventory/AdjustmentKit';
 
 export default function OverduePaymentModal({
@@ -12,9 +12,12 @@ export default function OverduePaymentModal({
   const [comment, setComment] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [recorded, setRecorded] = useState(null); // { paymentId, amount } after a successful save
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setRecorded(null);
     setMethod('Cash');
     setAmount(defaultAmount != null ? String(defaultAmount) : '');
     setReceiptNo('');
@@ -44,12 +47,52 @@ export default function OverduePaymentModal({
         comment,
       });
       onPaid?.(updatedSale);
-      onClose();
+      // Find the payment just saved so its money receipt can be printed.
+      const inst = (updatedSale?.FlatSaleInstallments || []).find((i) => String(i.id) === String(installmentId));
+      const payments = inst?.FlatSaleInstallmentPayments || [];
+      const latest = payments.reduce((a, b) => (Number(b.id) > Number(a?.id || 0) ? b : a), null);
+      setRecorded({ paymentId: latest?.id || null, amount: numAmount });
     } catch (e) {
       setError(e.response?.data?.message || e.message || 'Could not record this payment.');
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleReceipt() {
+    setDownloading(true);
+    setError('');
+    try {
+      await downloadInstallmentReceipt(saleId, installmentId, recorded?.paymentId);
+    } catch {
+      setError('Could not create the money receipt. You can print it later from the installment list.');
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  if (recorded) {
+    return (
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
+        <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl">
+          <div className="space-y-3 p-6 text-center">
+            <CheckCircle2 className="mx-auto size-10 text-emerald-600" />
+            <h2 className="text-lg font-semibold text-[#0f3d33]">Payment recorded</h2>
+            <p className="text-sm text-slate-600">
+              ৳{Number(recorded.amount).toLocaleString('en-IN')} collected. Print or download the money receipt for the buyer.
+            </p>
+            {error ? <p className="text-sm text-rose-700">{error}</p> : null}
+          </div>
+          <div className="flex items-center justify-end gap-3 border-t border-stone-100 px-6 py-4">
+            <button type="button" onClick={onClose} className={btnOutline}>Done</button>
+            <button type="button" onClick={handleReceipt} disabled={downloading} className={btnPrimary}>
+              <Printer size={16} className="mr-1.5 inline" />
+              {downloading ? 'Preparing…' : 'Money receipt (PDF)'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (

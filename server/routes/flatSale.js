@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const auth = require('../middleware/auth');
 const { Op } = require('sequelize');
+const { buildMoneyReceiptPdf, receiptNoFor } = require('../utils/moneyReceiptPdf');
 const {
   FlatSale, FlatSaleInstallment, FlatSaleInstallmentPayment,
   Flat, Project, Site, ChartOfAccount,
@@ -122,6 +123,7 @@ router.put('/:saleId/installments/:installmentId/pay', auth, async (req, res) =>
       comment,
       date: new Date(),
       installmentId: installment.id,
+      receivedBy: req.user?.name || null,
     });
     if (installment.recovered >= installment.amount) installment.paid = true;
     await installment.save();
@@ -133,6 +135,51 @@ router.put('/:saleId/installments/:installmentId/pay', auth, async (req, res) =>
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
     res.json(populated);
   } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Money receipt PDF for one installment collection. Without ?paymentId the
+// latest payment on that installment is used. Must stay ABOVE GET /:id.
+router.get('/:saleId/installments/:installmentId/receipt', auth, async (req, res) => {
+  try {
+    const { saleId, installmentId } = req.params;
+    const sale = await FlatSale.findByPk(saleId, {
+      include: [
+        { model: Project, attributes: ['name'] },
+        { model: Flat, attributes: ['flatLandNo'] },
+        { model: ChartOfAccount, attributes: ['name'] },
+        { model: FlatSaleInstallment, attributes: ['id', 'date', 'type', 'amount', 'recovered'] },
+      ],
+    });
+    if (!sale) return res.status(404).json({ message: 'Sale not found' });
+
+    const installments = [...(sale.FlatSaleInstallments || [])].sort((a, b) => a.id - b.id);
+    const index = installments.findIndex((i) => String(i.id) === String(installmentId));
+    if (index === -1) return res.status(404).json({ message: 'Installment not found' });
+    const installment = installments[index];
+
+    const where = { installmentId: installment.id };
+    if (req.query.paymentId) where.id = req.query.paymentId;
+    const payment = await FlatSaleInstallmentPayment.findOne({ where, order: [['id', 'DESC']] });
+    if (!payment) return res.status(404).json({ message: 'No payment has been collected on this installment yet' });
+
+    const fileName = `Money-Receipt-${receiptNoFor(payment)}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${req.query.inline ? 'inline' : 'attachment'}; filename="${fileName}"`);
+    buildMoneyReceiptPdf({
+      payment: payment.toJSON(),
+      installment: installment.toJSON(),
+      installmentNo: index + 1,
+      installmentCount: installments.length,
+      sale: sale.toJSON(),
+      buyer: sale.ChartOfAccount?.name,
+      project: sale.Project?.name,
+      unit: sale.Flat?.flatLandNo,
+      receivedBy: payment.receivedBy || sale.collectionOfficer || '',
+    }, res);
+  } catch (err) {
+    if (res.headersSent) return res.end();
     res.status(500).json({ message: err.message });
   }
 });

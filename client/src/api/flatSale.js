@@ -39,3 +39,19 @@ export async function payInstallment(saleId, installmentId, payload) {
   const res = await api.put(`/flat-sales/${saleId}/installments/${installmentId}/pay`, payload);
   return res.data;
 }
+
+// Money receipt PDF for an installment collection (latest payment unless paymentId is given).
+export async function downloadInstallmentReceipt(saleId, installmentId, paymentId) {
+  const res = await api.get(`/flat-sales/${saleId}/installments/${installmentId}/receipt`, {
+    params: paymentId ? { paymentId } : {},
+    responseType: 'blob',
+  });
+  const url = window.URL.createObjectURL(res.data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', `Money-Receipt-${paymentId || `${saleId}-${installmentId}`}.pdf`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
