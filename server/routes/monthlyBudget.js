@@ -34,7 +34,8 @@ router.get('/summary', auth, async (req, res) => {
 
     async function spentFor(categoryId) {
       const spent = await OfficeExpense.sum('amount', {
-        where: { budgetCategoryId: categoryId, date: { [Op.gte]: startDate, [Op.lt]: endDate } },
+        // Only approved (posted) expenses count as spent; pending and rejected do not.
+        where: { budgetCategoryId: categoryId, status: 'approved', date: { [Op.gte]: startDate, [Op.lt]: endDate } },
       });
       return Number(spent) || 0;
     }

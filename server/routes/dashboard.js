@@ -377,7 +377,7 @@ router.get('/office-overview', auth, async (req, res) => {
 
     async function spentFor(categoryId) {
       const spent = await OfficeExpense.sum('amount', {
-        where: { budgetCategoryId: categoryId, date: { [Op.gte]: startDate, [Op.lt]: endDate } },
+        where: { budgetCategoryId: categoryId, status: 'approved', date: { [Op.gte]: startDate, [Op.lt]: endDate } },
       });
       return Number(spent) || 0;
     }
@@ -731,7 +731,7 @@ router.get('/recent-activity', auth, async (req, res) => {
   try {
     const limit = Math.min(Number(req.query.limit) || 10, 30);
     const [logs, comments] = await Promise.all([
-      ActivityLog.findAll({ order: [['createdAt', 'DESC']], limit, raw: true }).catch(() => []),
+      ActivityLog.findAll({ where: { module: { [Op.ne]: 'Auth' } }, order: [['createdAt', 'DESC']], limit, raw: true }).catch(() => []),
       Comment.findAll({ order: [['createdAt', 'DESC']], limit, raw: true }).catch(() => []),
     ]);
     const items = [

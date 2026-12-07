@@ -153,10 +153,17 @@ async function postExpense(expense, user, t) {
 // Remove the voucher and its lines, so the expense no longer touches the ledger.
 async function unpostExpense(expense, t) {
   if (!expense.voucherId) return;
-  await VoucherEntry.destroy({ where: { voucherId: expense.voucherId }, transaction: t });
-  await VoucherApproval.destroy({ where: { voucherId: expense.voucherId }, transaction: t });
-  await Voucher.destroy({ where: { id: expense.voucherId }, transaction: t });
+  const voucherId = expense.voucherId;
+  // Detach first: where officeexpenses.voucherId was created with
+  // ON DELETE CASCADE (Sequelize's default for this association), deleting
+  // the voucher would otherwise delete the expense row itself.
   expense.voucherId = null;
+  if (expense.id) {
+    await expense.constructor.update({ voucherId: null }, { where: { id: expense.id }, transaction: t });
+  }
+  await VoucherEntry.destroy({ where: { voucherId }, transaction: t });
+  await VoucherApproval.destroy({ where: { voucherId }, transaction: t });
+  await Voucher.destroy({ where: { id: voucherId }, transaction: t });
 }
 
 // The one call routes make after changing an expense: puts the ledger in line

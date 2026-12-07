@@ -162,6 +162,7 @@ export default function PaymentVoucherPage() {
       setQuickAddForm({ chartOfGroup: '', code: '', name: '' });
     } catch (err) {
       console.error('Failed to create account', err);
+      window.alert(err.response?.data?.message || 'Could not add the account.');
     } finally {
       setQuickAddSaving(false);
     }

@@ -26,6 +26,21 @@ const PREFIX_BY_TYPE = { Customer: 'CUS', Supplier: 'SUP', Investor: 'INV' };
 // is populated instead of coming back undefined.
 const GROUP_INCLUDE = { model: ChartOfGroup, as: 'chartOfGroup', attributes: ['id', 'name'] };
 
+// Ledger names must be unique: office-expense posting (and other lookups)
+// find an account by its name, so two heads with the same name break posting.
+// Compared ignoring upper/lower case and extra spaces.
+const normalizeName = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+async function findNameClash(name, excludeId) {
+  const wanted = normalizeName(name);
+  if (!wanted) return null;
+  const rows = await ChartOfAccount.findAll({ attributes: ['id', 'name', 'code'] });
+  return rows.find((r) => normalizeName(r.name) === wanted && String(r.id) !== String(excludeId || '')) || null;
+}
+
+const clashMessage = (clash) =>
+  `An account named "${clash.name}"${clash.code ? ` (code ${clash.code})` : ''} already exists. Use a different name, for example add the area, project or phone number.`;
+
 router.get('/', auth, async (req, res) => {
   try {
     const { chartOfGroup, contactType, search } = req.query;
@@ -89,10 +104,13 @@ router.post('/', auth, upload.single('image'), async (req, res) => {
       return res.status(400).json({ message: 'Chart of group, code and name are required' });
     }
 
+    const clash = await findNameClash(name);
+    if (clash) return res.status(409).json({ message: clashMessage(clash) });
+
     const created = await ChartOfAccount.create({
       chartOfGroupId: chartOfGroup || null,
       code,
-      name,
+      name: String(name).trim().replace(/\s+/g, ' '),
       openingBalance: openingBalance || 0,
       isDefault: isDefault === 'true' || isDefault === true,
       contactType: contactType || 'Others',
@@ -119,6 +137,15 @@ router.put('/:id', auth, upload.single('image'), async (req, res) => {
       'code', 'name', 'openingBalance', 'isDefault', 'contactType',
       'mobile', 'email', 'nid', 'address', 'businessName', 'buyerReference', 'creditLimit', 'dueDate',
     ];
+    // Renaming: block a name another account already uses. Saving with the
+    // account's own current name always works (even if an old duplicate exists).
+    if (req.body.name !== undefined && normalizeName(req.body.name) !== normalizeName(item.name)) {
+      if (!normalizeName(req.body.name)) return res.status(400).json({ message: 'Name is required' });
+      const clash = await findNameClash(req.body.name, item.id);
+      if (clash) return res.status(409).json({ message: clashMessage(clash) });
+      req.body.name = String(req.body.name).trim().replace(/\s+/g, ' ');
+    }
+
     fields.forEach((key) => {
       if (req.body[key] !== undefined) item[key] = req.body[key];
     });

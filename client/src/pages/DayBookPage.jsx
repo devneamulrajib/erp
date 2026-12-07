@@ -23,7 +23,7 @@ const C = {
   dangerSoft: 'bg-[#FBEAE3]',
 };
 
-const VOUCHER_TYPES = ['Journal', 'Payment', 'Receipt', 'Contra', 'Expense', 'Purchase', 'Sales'];
+const VOUCHER_TYPES = ['Journal', 'Payment', 'Receipt', 'Contra', 'Expense', 'Office Expense', 'Purchase', 'Sales'];
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
 function todayStr() { return new Date().toISOString().slice(0, 10); }

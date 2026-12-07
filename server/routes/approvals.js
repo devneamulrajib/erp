@@ -20,7 +20,9 @@ const {
   Project,
   ChartOfAccount,
 } = require('../models/associations');
+const sequelize = require('../config/db');
 const logActivity = require('../utils/activityLog');
+const { syncLedger } = require('../utils/officeExpensePosting');
 const { notifyAccountant } = require('../utils/notify');
 
 // Voucher-style modules that share the same approval behaviour.
@@ -324,11 +326,26 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
 
     // 1. Office Expense
     if (requestType === 'OfficeExpense') {
-      const expense = await OfficeExpense.findByPk(id);
-      if (!expense) return res.status(404).json({ message: 'Record not found' });
-
-      expense.status = action;
-      await expense.save();
+      // Same ledger rule as approving from the Daily Expense screen
+      // (PATCH /office-expenses/:id/status): approving posts the journal entry
+      // (re-approving rebuilds the same voucher, never a second one), rejecting
+      // removes it. Status and ledger are saved together or not at all.
+      const t = await sequelize.transaction();
+      let expense;
+      try {
+        expense = await OfficeExpense.findByPk(id, { transaction: t });
+        if (!expense) {
+          await t.rollback();
+          return res.status(404).json({ message: 'Record not found' });
+        }
+        expense.status = action;
+        await syncLedger(expense, req.user, t);
+        await expense.save({ transaction: t });
+        await t.commit();
+      } catch (postErr) {
+        await t.rollback();
+        return res.status(postErr.status || 500).json({ message: postErr.message });
+      }
 
       await safeLog({
         module: 'Expense',

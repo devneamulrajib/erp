@@ -140,6 +140,32 @@ router.get('/day-book', auth, async (req, res) => {
       });
     }
 
+    // Office Expense — approved office expenses posted by
+    // utils/officeExpensePosting.js (the same vouchers the Trial Balance sums).
+    // Payroll and staff-advance vouchers use the Payment / Expense types above,
+    // so nothing is listed twice.
+    if (wantType('Office Expense')) {
+      const where = { date: dateWhere, type: 'Office Expense', status: 'approved' };
+      if (project) where.projectId = project;
+      const vouchers = await Voucher.findAll({
+        where,
+        include: voucherIncludes,
+        order: [['date', 'ASC'], ['createdAt', 'ASC']],
+      });
+      vouchers.forEach((v) => {
+        (v.entries || []).forEach((e) => {
+          const debit = Number(e.debit) || 0;
+          const credit = Number(e.credit) || 0;
+          totalDebit += debit;
+          totalCredit += credit;
+          rows.push({
+            date: v.date, voucherNo: v.voucherNo, project: v.project?.name || '-',
+            description: e.account?.name || '', debit, credit, note: v.narration || '',
+          });
+        });
+      });
+    }
+
     rows.sort((a, b) => new Date(a.date) - new Date(b.date));
 
     res.json({ rows, totals: { debit: totalDebit, credit: totalCredit } });

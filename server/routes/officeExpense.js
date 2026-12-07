@@ -92,8 +92,14 @@ async function checkBudgetWarning(officeExpense) {
 
   const startDate = new Date(year, month - 1, 1);
   const endDate = new Date(year, month, 1);
+  // Approved expenses are what is spent; this expense is added on top while it
+  // is still pending so the warning shows what approving it would do.
   const spent = await OfficeExpense.sum('amount', {
-    where: { budgetCategoryId: { [Op.in]: categoryIds }, date: { [Op.gte]: startDate, [Op.lt]: endDate } },
+    where: {
+      budgetCategoryId: { [Op.in]: categoryIds },
+      date: { [Op.gte]: startDate, [Op.lt]: endDate },
+      [Op.or]: [{ status: 'approved' }, ...(officeExpense.id ? [{ id: officeExpense.id }] : [])],
+    },
   });
   const spentAmount = Number(spent) || 0;
   const allocated = Number(budget.allocatedAmount) || 0;
@@ -138,6 +144,7 @@ async function getBudgetStatus(budgetCategoryId, dateValue, excludeId) {
 
   const where = {
     budgetCategoryId: { [Op.in]: categoryIds },
+    status: 'approved', // only approved expenses count as spent
     date: { [Op.gte]: new Date(year, month - 1, 1), [Op.lt]: new Date(year, month, 1) },
   };
   if (excludeId) where.id = { [Op.ne]: excludeId };
@@ -296,7 +303,8 @@ router.get('/report', auth, async (req, res) => {
     allExpenses.forEach((exp) => {
       const amt = Number(exp.amount) || 0;
       const m = new Date(exp.date).getMonth();
-      if (spentByCategory[exp.budgetCategoryId]) {
+      const approved = String(exp.status || '').toLowerCase() === 'approved';
+      if (approved && spentByCategory[exp.budgetCategoryId]) {
         spentByCategory[exp.budgetCategoryId].yearly += amt;
         spentByCategory[exp.budgetCategoryId].monthly[m] += amt;
       }
