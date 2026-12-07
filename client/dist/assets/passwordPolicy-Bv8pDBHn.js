@@ -1,0 +1,1 @@
+var e=`At least 8 characters, with a letter and a number.`;function t(e){let t=String(e??``);return t.length<8?`Password must be at least 8 characters.`:t.length>128?`Password must be 128 characters or fewer.`:/[A-Za-z]/.test(t)?/[0-9]/.test(t)?``:`Password must contain at least one number.`:`Password must contain at least one letter.`}export{t as n,e as t};
