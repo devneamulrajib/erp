@@ -91,6 +91,7 @@ assert.strictEqual(resolvePayAmount(18000, 0).error.includes('greater than 0'), 
 assert.strictEqual(cashPaid({ status: 'Paid', netSalary: 18000, amountPaid: null, settledByPaySlipId: null }), 18000);
 assert.strictEqual(cashPaid({ status: 'Paid', netSalary: 18000, amountPaid: 10000 }), 10000);
 assert.strictEqual(cashPaid({ status: 'Paid', netSalary: 20000, amountPaid: 0, settledByPaySlipId: 9 }), 0);
+assert.strictEqual(cashPaid({ status: 'Paid', netSalary: 30000, amountPaid: 0, markedPaid: true }), 0);
 assert.strictEqual(cashPaid({ status: 'Draft', netSalary: 20000 }), 0);
 
 // Own salary ignores dues. Standing deductions come off; bonuses stay in.

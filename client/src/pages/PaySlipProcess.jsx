@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   Wallet, Plus, Banknote, CheckCircle2, X, Undo2, RotateCcw, Settings2, Trash2, Ban, RefreshCcw, Mail,
-  ChevronDown, Minus, CircleMinus, Clock3, Loader2, Users,
+  ChevronDown, Minus, CircleMinus, Clock3, Loader2, Users, Download, Check,
 } from 'lucide-react';
 import { PageHeader, PageShell } from '../components/inventory/AdjustmentKit';
 import api from '../api/axios';
 import {
   previewPaySlips, generatePaySlips, getPaySlips, payPaySlip, unpayPaySlip, deletePaySlip, addSalaryDeduction, getPaySlipDues, emailPaySlip,
+  downloadPaySlipPdf, downloadPayrollReportPdf, markSalariesPaid, unmarkSalaryPaid,
   getStandingDeductions, createStandingDeduction, toggleStandingDeduction, deleteStandingDeduction,
   getSalaryDeductions, deleteSalaryDeduction,
 } from '../api/paySlip';
@@ -92,20 +93,28 @@ function Alert({ children }) {
   return <div role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">{children}</div>;
 }
 
-function ModalFrame({ title, subtitle, onClose, children, width = 'max-w-md' }) {
+function ModalFrame({ title, subtitle, onClose, children, footer, width = 'max-w-md' }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 py-6">
-      <div role="dialog" aria-modal="true" aria-label={title} className={cx('max-h-[92vh] w-full overflow-y-auto rounded-2xl border border-graphite-200 bg-white p-5 shadow-2xl sm:p-6', width)}>
-        <div className="mb-5 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-base font-semibold tracking-tight text-graphite-950">{title}</h3>
-            {subtitle ? <p className="mt-1 text-sm text-graphite-500">{subtitle}</p> : null}
+    <div className="fixed inset-0 z-[10050] overflow-y-auto overscroll-contain bg-slate-900/40">
+      <div className="flex min-h-full items-end justify-center p-3 sm:items-center sm:p-6">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          className={cx('flex max-h-[min(100dvh-1.5rem,920px)] w-full flex-col overflow-hidden rounded-2xl border border-graphite-200 bg-white shadow-2xl', width)}
+        >
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-graphite-100 px-5 py-4">
+            <div className="min-w-0">
+              <h3 className="text-base font-semibold tracking-tight text-graphite-950">{title}</h3>
+              {subtitle ? <p className="mt-1 text-sm text-graphite-500">{subtitle}</p> : null}
+            </div>
+            <button type="button" onClick={onClose} aria-label="Close" className="flex size-8 shrink-0 items-center justify-center rounded-lg text-graphite-400 transition hover:bg-graphite-100 hover:text-graphite-700">
+              <X className="size-4" />
+            </button>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="flex size-8 shrink-0 items-center justify-center rounded-lg text-graphite-400 transition hover:bg-graphite-100 hover:text-graphite-700">
-            <X className="size-4" />
-          </button>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          {footer ? <div className="shrink-0 border-t border-graphite-100 px-5 py-4">{footer}</div> : null}
         </div>
-        {children}
       </div>
     </div>
   );
@@ -383,7 +392,16 @@ function PayModal({ title, slip, onClose, onConfirm }) {
   }
 
   return (
-    <ModalFrame title={title} onClose={onClose} width={slip ? 'max-w-lg' : 'max-w-md'}>
+    <ModalFrame
+      title={title}
+      onClose={onClose}
+      width={slip ? 'max-w-lg' : 'max-w-md'}
+      footer={(
+        <button type="button" onClick={confirm} disabled={busy || !drAccount || !crAccount} className={cx(btnPrimary, 'w-full')}>
+          {busy ? 'Processing…' : 'Confirm Payment'}
+        </button>
+      )}
+    >
       <div className="space-y-3.5">
         <Alert>{error}</Alert>
         <div>
@@ -406,14 +424,12 @@ function PayModal({ title, slip, onClose, onConfirm }) {
             <option value="">No budget tracking</option>
             {budgetCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <p className="mt-1.5 text-xs text-graphite-400">Auto-selected to "Salary" if a category by that name exists.</p>
         </div>
         <div>
           <FieldLabel>Payment Date</FieldLabel>
           <input type="date" value={paidDate} max={new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })}
             onChange={(e) => setPaidDate(e.target.value)}
             className={fieldCls} />
-          <p className="mt-1.5 text-xs text-graphite-400">The day the money actually went out. It can be in a later month than the salary month; employees see both.</p>
         </div>
         {slip ? (
           <>
@@ -423,9 +439,7 @@ function PayModal({ title, slip, onClose, onConfirm }) {
               <input type="number" min="0" step="0.01" value={payAmount}
                 onChange={(e) => { setAmountEdited(true); setPayAmount(e.target.value); }}
                 className={cx(fieldCls, 'tabular-nums')} />
-              <p className="mt-1.5 text-xs text-graphite-400">
-                Full net is the default. A smaller amount pays part of this salary; the rest is added to the next salary with the date and what was already paid.
-              </p>
+              <p className="mt-1.5 text-xs text-graphite-400">Leave this to pay the full net. A smaller amount carries the rest to the next salary.</p>
               {net != null && Number(payAmount) >= 0 && Number(payAmount) < net - 0.001 && (
                 <p className="mt-1 text-xs text-amber-700">{fmt(net - Number(payAmount))} will carry forward to the next salary.</p>
               )}
@@ -433,13 +447,9 @@ function PayModal({ title, slip, onClose, onConfirm }) {
           </>
         ) : (
           <p className="rounded-xl bg-graphite-50 px-3.5 py-3 text-xs leading-5 text-graphite-500">
-            Each salary is paid in full. Dues up to that month are taken, and any older unpaid month included in it is cleared once. The month that is still running is not paid. To change one person, use their own Pay button.
+            Each person is paid in full. Older unpaid months included in that salary are cleared once.
           </p>
         )}
-        <button type="button" onClick={confirm} disabled={busy || !drAccount || !crAccount}
-          className={cx(btnPrimary, 'w-full')}>
-          {busy ? 'Processing…' : 'Confirm Payment'}
-        </button>
       </div>
     </ModalFrame>
   );
@@ -610,56 +620,151 @@ function latestPending(row) {
   return pending.length ? pending[pending.length - 1] : null;
 }
 
-function MonthStatus({ employeeId, ledger, busyKey, onPayMonth }) {
+function monthShort(label) {
+  return String(label || '').split(' ')[0];
+}
+
+function MonthStatus({ employeeId, ledger, busyKey, onPayMonth, onMark, onUnmark }) {
   if (!ledger) return null;
   const paid = ledger.paid || [];
   const pending = ledger.pending || [];
-  if (!paid.length && !pending.length && !ledger.running) return null;
+  if (!paid.length && !pending.length) return null;
   const latest = pending.length ? pending[pending.length - 1] : null;
   return (
-    <div className="mt-1.5 space-y-1">
+    <div className="mt-2 flex flex-col gap-1.5">
       {paid.length > 0 && (
-        <p className="text-[11px] leading-4 text-emerald-800">
-          <span className="font-semibold">Paid</span>
-          {' · '}
-          {paid.map((m) => (m.included && m.settledByLabel ? `${m.label} (in ${m.settledByLabel})` : m.label)).join(', ')}
-        </p>
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="mr-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Paid</span>
+          {paid.map((m) => (
+            <span key={`${m.year}-${m.month}`} className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800 ring-1 ring-inset ring-emerald-100" title={m.included && m.settledByLabel ? `Included in ${m.settledByLabel}` : m.marked ? 'Recorded as already paid' : 'Paid'}>
+              {monthShort(m.label)}
+              {m.included ? ' · in' : ''}
+              {m.marked && m.slipId ? (
+                <button type="button" onClick={() => onUnmark(m)} className="text-emerald-700 hover:text-rose-600" aria-label={`Undo paid record for ${m.label}`} title="Undo this record">
+                  <X className="size-3" />
+                </button>
+              ) : null}
+            </span>
+          ))}
+        </div>
       )}
       {pending.length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="text-[11px] font-semibold text-amber-800">Pending</span>
+          <span className="mr-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">Due</span>
           {pending.map((m) => {
             const key = `${employeeId}:${m.year}-${m.month}`;
             const older = pending.filter((p) => p.year * 12 + p.month < m.year * 12 + m.month);
             const isLatest = latest && latest.year === m.year && latest.month === m.month;
-            const title = older.length
-              ? `Pay ${m.label}. Also clears ${older.map((o) => o.label).join(', ')}, once.`
-              : `Pay ${m.label}`;
             return (
               <button
                 key={key}
                 type="button"
-                title={title}
+                title={older.length ? `Also clears ${older.map((o) => o.label).join(', ')}` : `Pay ${m.label}`}
                 disabled={!!busyKey}
                 onClick={() => onPayMonth(m)}
                 className={cx(
-                  'inline-flex h-7 items-center rounded-lg px-2 text-[11px] font-semibold disabled:opacity-60',
-                  isLatest
-                    ? 'bg-petrol-600 text-white hover:bg-petrol-700'
-                    : 'border border-petrol-200 bg-white text-petrol-800 hover:bg-petrol-50',
+                  'inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold disabled:opacity-60',
+                  isLatest ? 'bg-petrol-600 text-white hover:bg-petrol-700' : 'bg-white text-petrol-800 ring-1 ring-inset ring-petrol-200 hover:bg-petrol-50',
                 )}
               >
-                {busyKey === key ? 'Opening…' : `Pay ${m.label.split(' ')[0]}`}
-                <span className={cx('ml-1 tabular-nums', isLatest ? 'text-white/80' : 'text-petrol-600')}>{fmt(m.amount)}</span>
+                {busyKey === key ? '…' : `Pay ${monthShort(m.label)}`}
+                <span className={cx('tabular-nums font-medium', isLatest ? 'text-white/80' : 'text-petrol-600')}>{fmt(m.amount)}</span>
               </button>
             );
           })}
+          <button type="button" onClick={onMark} className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-graphite-600 ring-1 ring-inset ring-graphite-200 hover:bg-graphite-50">
+            <Check className="size-3" /> Record paid
+          </button>
         </div>
       )}
-      {ledger.running && (
-        <p className="text-[11px] font-medium text-graphite-500">This month is still running, so it is not payable yet.</p>
-      )}
     </div>
+  );
+}
+
+function MarkPaidModal({ people, onClose, onSaved }) {
+  const months = [];
+  const seen = new Set();
+  for (const person of people) {
+    for (const m of person.months || []) {
+      const key = `${m.year}-${m.month}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      months.push(m);
+    }
+  }
+  months.sort((a, b) => a.year * 12 + a.month - (b.year * 12 + b.month));
+  const [picked, setPicked] = useState(() => new Set(months.map((m) => `${m.year}-${m.month}`)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  function toggle(key) {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  async function save() {
+    const chosen = months.filter((m) => picked.has(`${m.year}-${m.month}`));
+    const items = [];
+    for (const person of people) {
+      const due = new Set((person.months || []).map((m) => `${m.year}-${m.month}`));
+      for (const m of chosen) {
+        if (due.has(`${m.year}-${m.month}`)) items.push({ employeeId: person.employeeId, year: m.year, month: m.month });
+      }
+    }
+    if (!items.length) {
+      setError('Choose a month that is still unpaid.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const result = await markSalariesPaid(items);
+      onSaved(result);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not record these months');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ModalFrame
+      title="Record months as paid"
+      subtitle="No cash voucher and no budget expense. These months will not be paid again."
+      onClose={onClose}
+      footer={(
+        <button type="button" onClick={save} disabled={busy || !months.length} className={cx(btnPrimary, 'w-full')}>
+          {busy ? 'Saving…' : 'Record as paid'}
+        </button>
+      )}
+    >
+      <div className="space-y-3">
+        <Alert>{error}</Alert>
+        <p className="text-sm text-graphite-600">
+          {people.length === 1 ? people[0].name : `${people.length} employees`}
+        </p>
+        {months.length === 0 ? (
+          <p className="text-sm text-graphite-500">No unpaid months to record.</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {months.map((m) => {
+              const key = `${m.year}-${m.month}`;
+              return (
+                <li key={key}>
+                  <label className="flex items-center gap-2.5 rounded-lg border border-graphite-200 px-3 py-2 text-sm">
+                    <input type="checkbox" checked={picked.has(key)} onChange={() => toggle(key)} className="size-4 accent-petrol-700" />
+                    <span className="font-medium text-graphite-900">{m.label}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </ModalFrame>
   );
 }
 
@@ -667,7 +772,7 @@ function StatusBadge({ status, included, running }) {
   if (running && status !== 'Paid') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-graphite-100 px-2.5 py-1 text-xs font-semibold text-graphite-600 ring-1 ring-inset ring-graphite-200">
-        <Clock3 className="size-3.5" /> Running
+        <Clock3 className="size-3.5" /> Open
       </span>
     );
   }
@@ -773,13 +878,17 @@ function AdjustmentLines({ items, paidLocked, removingId, onRemove, employeeName
   );
 }
 
-function RowActions({ row, mode, running, onAdd, onPay, onEmail, onUnpay, emailing, emailed, unpaying }) {
+function RowActions({ row, mode, running, onAdd, onPay, onEmail, onUnpay, onDownload, emailing, emailed, unpaying, downloading }) {
   const included = !!row.settledByPaySlipId;
   const canAdd = (mode === 'preview' || row.status !== 'Paid') && !included;
   const draft = mode === 'slips' && row.status === 'Draft' && !included && !running;
   const paid = mode === 'slips' && row.status === 'Paid' && !included;
   return (
     <div className="flex items-center justify-end gap-1.5">
+      <button type="button" onClick={onDownload} disabled={downloading} title="Download payslip PDF" aria-label="Download payslip PDF"
+        className="flex size-8 items-center justify-center rounded-lg border border-graphite-200 bg-white text-graphite-600 shadow-xs transition hover:border-petrol-200 hover:bg-petrol-50 hover:text-petrol-700 disabled:opacity-50">
+        {downloading ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+      </button>
       {canAdd && (
         <button type="button" onClick={onAdd} title="Add Deduction / Bonus" aria-label="Add deduction or bonus"
           className="flex size-8 items-center justify-center rounded-lg border border-graphite-200 bg-white text-graphite-600 shadow-xs transition hover:border-petrol-200 hover:bg-petrol-50 hover:text-petrol-700">
@@ -919,6 +1028,9 @@ export default function PaySlipProcess() {
   const [adjustTarget, setAdjustTarget] = useState(null);
   const [payTarget, setPayTarget] = useState(null); // 'all' | 'pending' | a single slip
   const [openingPay, setOpeningPay] = useState('');
+  const [markFor, setMarkFor] = useState(null);
+  const [downloadingId, setDownloadingId] = useState(null);
+  const [downloadingReport, setDownloadingReport] = useState(false);
   const [lastGeneratedIds, setLastGeneratedIds] = useState([]);
   const [undoing, setUndoing] = useState(false);
   const [unpayingId, setUnpayingId] = useState(null);
@@ -1084,6 +1196,64 @@ export default function PaySlipProcess() {
       setError(err.response?.data?.message || 'Could not undo draft generation');
     } finally {
       setUndoing(false);
+    }
+  }
+
+  function errText(err, fallback) {
+    return err?.response?.data?.message || fallback;
+  }
+
+  async function handleDownloadReport() {
+    setDownloadingReport(true);
+    setError('');
+    try {
+      await downloadPayrollReportPdf({ year, month });
+    } catch (err) {
+      let message = errText(err, 'Could not download the payroll PDF');
+      if (err?.response?.data instanceof Blob) {
+        try { message = JSON.parse(await err.response.data.text()).message || message; } catch { /* keep fallback */ }
+      }
+      setError(message);
+    } finally {
+      setDownloadingReport(false);
+    }
+  }
+
+  async function handleDownloadSlip(row, emp) {
+    const key = row.id || emp.employeeId;
+    setDownloadingId(key);
+    setError('');
+    try {
+      let slip = row.id ? row : null;
+      if (!slip) {
+        const results = await generatePaySlips(year, month, [emp.employeeId]);
+        slip = (results || []).find((r) => r && r.id && !r.skipped);
+      }
+      if (!slip?.id) {
+        setError('No payslip to download for this month yet.');
+        return;
+      }
+      await downloadPaySlipPdf({ ...slip, employee: slip.employee || emp, month: slip.month || month, year: slip.year || year });
+    } catch (err) {
+      let message = errText(err, 'Could not download this payslip');
+      if (err?.response?.data instanceof Blob) {
+        try { message = JSON.parse(await err.response.data.text()).message || message; } catch { /* keep fallback */ }
+      }
+      setError(message);
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  async function handleUnmark(entry) {
+    if (!entry?.slipId) return;
+    if (!window.confirm(`Clear the paid record for ${entry.label}? It becomes unpaid again. No cash or budget changes.`)) return;
+    setError('');
+    try {
+      await unmarkSalaryPaid(entry.slipId);
+      await load();
+    } catch (err) {
+      setError(errText(err, 'Could not clear that record'));
     }
   }
 
@@ -1303,6 +1473,8 @@ export default function PaySlipProcess() {
         onPay={() => setPayTarget(row)}
         onEmail={() => handleEmail(row)}
         onUnpay={() => handleUnpay(row)}
+        onDownload={() => handleDownloadSlip(row, emp)}
+        downloading={downloadingId === (row.id || emp.employeeId)}
         emailing={emailingId === row.id}
         emailed={emailedIds.includes(row.id)}
         unpaying={unpayingId === row.id}
@@ -1314,6 +1486,8 @@ export default function PaySlipProcess() {
         ledger={row.monthLedger}
         busyKey={openingPay}
         onPayMonth={(pendingMonth) => openPendingPay(emp, pendingMonth)}
+        onMark={() => setMarkFor({ employee: emp, months: row.monthLedger?.pending || [] })}
+        onUnmark={(m) => handleUnmark(m)}
       />
     );
     return {
@@ -1328,11 +1502,14 @@ export default function PaySlipProcess() {
       <PageHeader
         title="Payroll Processing"
         subtitle={runningMonth
-          ? `${MONTHS[month - 1]} is still running. Pay a pending month — this month waits until it has ended.`
-          : 'Generate and pay monthly salaries, with advances, deductions and bonuses applied.'}
+          ? `${MONTHS[month - 1]} is still open. Pay a due month, or record months already paid.`
+          : 'Pay this month, or record months that were already paid.'}
       >
+        <button type="button" onClick={handleDownloadReport} disabled={downloadingReport} className={btnSecondary}>
+          {downloadingReport ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />} PDF
+        </button>
         <button type="button" onClick={() => setStandingModalOpen(true)} className={btnSecondary}>
-          <Settings2 className="size-4" /> Standing Deductions
+          <Settings2 className="size-4" /> Standing
         </button>
         <div className="flex items-center gap-2">
           <select className={cx(selectCls, 'min-w-[8.75rem]')} value={month} aria-label="Month" onChange={(e) => setMonth(Number(e.target.value))}>
@@ -1350,21 +1527,16 @@ export default function PaySlipProcess() {
 
       <SummaryStrip items={summary} />
 
-      {runningMonth && !loading && (
-        <section className="rounded-2xl border border-saffron-200 bg-saffron-50 px-4 py-3 text-sm leading-6 text-graphite-800">
-          <p className="font-semibold text-graphite-950">{MONTHS[month - 1]} {year} is still running, so it is not the salary to pay.</p>
-          <p className="mt-0.5 text-graphite-700">
-            Each person shows months already paid and months still pending. Choose a pending month, such as November.
-            Paying the latest pending month also clears older unpaid months in that same payment, and does not pay them twice.
-          </p>
-        </section>
-      )}
-
       <section aria-label="Payroll actions" className="flex flex-col gap-3 rounded-2xl border border-graphite-200 bg-white p-3 shadow-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-4">
         <div className={cx('flex flex-wrap items-center gap-2', hasPrimary && 'order-2 sm:order-1')}>
           {rows.length > 0 && (
             <button type="button" onClick={handleRequestBudget} disabled={requestingBudget} className={btnSecondary}>
-              <Banknote className="size-4" /> {requestingBudget ? 'Requesting…' : 'Request Budget for This Month'}
+              <Banknote className="size-4" /> {requestingBudget ? 'Requesting…' : 'Budget'}
+            </button>
+          )}
+          {pendingPayRows.length > 0 && (
+            <button type="button" onClick={() => setMarkFor({ everyone: true })} className={btnSecondary}>
+              <Check className="size-4" /> Record paid
             </button>
           )}
           {budgetPending && (
@@ -1610,6 +1782,29 @@ export default function PaySlipProcess() {
         <StandingDeductionsModal
           onClose={() => setStandingModalOpen(false)}
           onChanged={load}
+        />
+      )}
+      {markFor && (
+        <MarkPaidModal
+          people={markFor.everyone
+            ? rows.map((r) => ({
+              employeeId: r.employeeId,
+              name: r.employee?.name || r.name,
+              months: r.monthLedger?.pending || [],
+            })).filter((p) => p.months.length)
+            : [{
+              employeeId: markFor.employee.employeeId,
+              name: markFor.employee.name,
+              months: markFor.months || [],
+            }]}
+          onClose={() => setMarkFor(null)}
+          onSaved={async (result) => {
+            setMarkFor(null);
+            if (result?.skipped?.length && !result.marked) {
+              setError(result.skipped[0].reason || 'Those months are already paid.');
+            }
+            await load();
+          }}
         />
       )}
     </PageShell>

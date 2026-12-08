@@ -31,6 +31,14 @@ export async function unpayPaySlip(id) {
   const res = await api.post(`/payslip/${id}/unpay`);
   return res.data;
 }
+export async function markSalariesPaid(items) {
+  const res = await api.post('/payslip/mark-paid', { items });
+  return res.data;
+}
+export async function unmarkSalaryPaid(id) {
+  const res = await api.post(`/payslip/${id}/unmark`);
+  return res.data;
+}
 export async function deletePaySlip(id) {
   const res = await api.delete(`/payslip/${id}`);
   return res.data;

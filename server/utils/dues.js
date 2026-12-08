@@ -638,7 +638,7 @@ async function listSalaryMonths(emp, endKey) {
   const [slips, additions] = await Promise.all([
     PaySlip.findAll({
       where: { employeeId: emp.id },
-      attributes: ['id', 'year', 'month', 'status', 'grossSalary', 'netSalary', 'amountPaid', 'settledByPaySlipId', 'settledByMonth', 'settledByYear'],
+      attributes: ['id', 'year', 'month', 'status', 'grossSalary', 'netSalary', 'amountPaid', 'markedPaid', 'settledByPaySlipId', 'settledByMonth', 'settledByYear'],
     }),
     SalaryDeduction.findAll({
       where: { employeeId: emp.id, status: 'Pending', type: 'Addition' },
@@ -659,6 +659,7 @@ async function listSalaryMonths(emp, endKey) {
         year, month, label: ymLabel(year, month),
         amount: round2(slip?.netSalary),
         slipId: slip ? slip.id : null,
+        marked: !!(slip && slip.markedPaid),
         included: !!(slip && slip.settledByPaySlipId),
         settledByLabel: slip?.settledByMonth && slip?.settledByYear ? ymLabel(slip.settledByYear, slip.settledByMonth) : null,
       });

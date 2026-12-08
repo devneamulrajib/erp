@@ -11,6 +11,7 @@ const logActivity = require('../utils/activityLog');
 const { isMailConfigured, sendMail, pdfToBuffer } = require('../utils/mailer');
 const {
   buildSlipData,
+  grossOf,
   syncDraftPaySlip,
   syncEmployeeDrafts,
 } = require('../utils/payroll');
@@ -434,9 +435,83 @@ router.get('/report/pdf', auth, async (req, res) => {
       employeeName = emp?.name || null;
     }
 
+    const filename = `Payroll-Report-${year || 'all'}-${month || 'all'}.pdf`;
+    const buf = await pdfToBuffer((stream) => buildPayrollReportPdf(rows.map((r) => r.toJSON()), { year, month, status, employeeName }, stream));
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="Payroll-Report-${year || 'all'}-${month || 'all'}.pdf"`);
-    buildPayrollReportPdf(rows.map((r) => r.toJSON()), { year, month, status, employeeName }, res);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buf.length);
+    res.end(buf);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Record months as already paid (salary handed over before this screen, or outside it).
+// No cash voucher and no budget expense. Those months then count as Paid.
+router.post('/mark-paid', auth, requireAdmin, async (req, res) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!items.length) return res.status(400).json({ message: 'Choose at least one employee and month' });
+    const paidOn = dues.todayStr();
+    const actor = req.user?.name || 'Admin';
+    let marked = 0;
+    const skipped = [];
+    const touched = new Set();
+    for (const item of items) {
+      const employeeId = Number(item.employeeId);
+      const year = Number(item.year);
+      const month = Number(item.month);
+      if (!employeeId || year < 2000 || month < 1 || month > 12) {
+        skipped.push({ employeeId, year, month, reason: 'Not a valid month' });
+        continue;
+      }
+      const emp = await Employee.findByPk(employeeId);
+      if (!emp) {
+        skipped.push({ employeeId, year, month, reason: 'Employee not found' });
+        continue;
+      }
+      const existing = await PaySlip.findOne({ where: { employeeId, year, month } });
+      if (existing && existing.status === 'Paid' && !existing.markedPaid) {
+        skipped.push({ employeeId, year, month, reason: 'Already paid from payroll' });
+        continue;
+      }
+      if (existing && existing.markedPaid) {
+        skipped.push({ employeeId, year, month, reason: 'Already recorded' });
+        continue;
+      }
+      if (existing) {
+        existing.status = 'Paid';
+        existing.markedPaid = true;
+        existing.amountPaid = 0;
+        existing.paidDate = paidOn;
+        existing.voucherId = null;
+        existing.officeExpenseId = null;
+        existing.budgetCategoryId = null;
+        await existing.save();
+      } else {
+        const gross = grossOf(emp);
+        await PaySlip.create({
+          employeeId, year, month,
+          basicSalary: emp.basicSalary || 0,
+          houseRent: emp.houseRent || 0,
+          medicalAllowance: emp.medicalAllowance || 0,
+          otherAllowance: emp.otherAllowance || 0,
+          grossSalary: gross,
+          netSalary: gross,
+          status: 'Paid',
+          markedPaid: true,
+          amountPaid: 0,
+          paidDate: paidOn,
+          generatedBy: actor,
+        });
+      }
+      marked += 1;
+      touched.add(employeeId);
+    }
+    for (const id of touched) {
+      try { await syncEmployeeDrafts(id, actor); } catch { /* the record itself is already saved */ }
+    }
+    res.json({ marked, skipped });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -463,10 +538,12 @@ router.get('/:id/pdf', auth, async (req, res) => {
     if (!slip) return res.status(404).json({ message: 'Not found' });
 
     const slipData = await dues.slipDetail(slip);
-
+    const filename = `Payslip-${slip.employee?.code || slip.employeeId}-${slip.month}-${slip.year}.pdf`;
+    const buf = await pdfToBuffer((stream) => buildPaySlipPdf(slipData, stream));
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="Payslip-${slip.employee?.code || slip.employeeId}-${slip.month}-${slip.year}.pdf"`);
-    buildPaySlipPdf(slipData, res);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buf.length);
+    res.end(buf);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -706,6 +783,45 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
   }
 });
 
+// Undo a "recorded as paid" mark. Removes the record when it has no adjustments,
+// otherwise puts the month back to Draft. Never touches cash or budget.
+router.post('/:id/unmark', auth, requireAdmin, async (req, res) => {
+  try {
+    const slip = await PaySlip.findByPk(req.params.id, { include: [{ model: Employee, as: 'employee' }] });
+    if (!slip) return res.status(404).json({ message: 'Not found' });
+    if (!slip.markedPaid) return res.status(400).json({ message: 'This month was paid from payroll. Use Undo payment.' });
+    if (slip.voucherId || slip.officeExpenseId) {
+      return res.status(400).json({ message: 'This month has a payment voucher. Use Undo payment.' });
+    }
+    const extras = await SalaryDeduction.count({ where: { employeeId: slip.employeeId, year: slip.year, month: slip.month } });
+    const who = slip.employee?.name || 'employee';
+    const label = dues.ymLabel(slip.year, slip.month);
+    if (!extras) {
+      await slip.destroy();
+    } else {
+      slip.status = 'Draft';
+      slip.markedPaid = false;
+      slip.paidDate = null;
+      slip.amountPaid = null;
+      await slip.save();
+      try { await syncDraftPaySlip(slip.employeeId, slip.year, slip.month, req.user?.name); } catch { /* non-critical */ }
+    }
+    try { await syncEmployeeDrafts(slip.employeeId, req.user?.name); } catch { /* non-critical */ }
+    await logActivity({
+      module: 'Salary',
+      action: 'Unmarked',
+      message: `Cleared the paid record for ${who} — ${label}. No cash or budget was changed.`,
+      amount: 0,
+      relatedType: 'PaySlip',
+      relatedId: slip.id,
+      performedBy: req.user?.name || 'Admin',
+    });
+    res.json({ cleared: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 // Undo Salary Payment (Admin / Superadmin only)
 router.post('/:id/unpay', auth, requireAdmin, async (req, res) => {
   const t = await sequelize.transaction();
@@ -718,6 +834,10 @@ router.post('/:id/unpay', auth, requireAdmin, async (req, res) => {
     if (slip.status !== 'Paid') {
       await t.rollback();
       return res.status(400).json({ message: 'This payslip has not been paid' });
+    }
+    if (slip.markedPaid) {
+      await t.rollback();
+      return res.status(400).json({ message: 'This month was only recorded as paid. Clear that record instead of undoing a payment.' });
     }
     if (slip.settledByPaySlipId) {
       await t.rollback();

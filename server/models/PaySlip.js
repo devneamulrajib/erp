@@ -37,7 +37,9 @@ const PaySlip = sequelize.define('PaySlip', {
   // True when the row was created only so a carried month could be marked paid.
   carryCreated: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   // Cash actually paid. Null on older paid slips means the full net was paid.
+  // 0 with markedPaid means the month was recorded as already paid, with no voucher.
   amountPaid: { type: DataTypes.FLOAT, allowNull: true },
+  markedPaid: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   balanceCarried: { type: DataTypes.FLOAT, allowNull: true },
 
   status: { type: DataTypes.ENUM('Draft', 'Paid'), defaultValue: 'Draft' },

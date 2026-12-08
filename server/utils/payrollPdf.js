@@ -331,9 +331,11 @@ function buildPaySlipPdf(slip, stream) {
     notes.push({ text: `Not deducted (paused): ${l.title || l.advanceType || 'Advance'}${detail ? ` — ${detail}` : ''}`, color: MUTED });
   });
   notes.push({
-    text: paid
-      ? `Salary paid on ${fmtDate(slip.paidDate)}${slip.voucherId ? ' through the salary payment voucher' : ''}.`
-      : 'Draft payslip: figures can still change until the salary is paid.',
+    text: slip.markedPaid
+      ? 'Recorded as already paid. No cash or budget entry was made for this month.'
+      : paid
+        ? `Salary paid on ${fmtDate(slip.paidDate)}${slip.voucherId ? ' through the salary payment voucher' : ''}.`
+        : 'Draft payslip: figures can still change until the salary is paid.',
     color: MUTED,
   });
   notes.forEach((note) => {
@@ -420,7 +422,7 @@ function buildPayrollReportPdf(slips, meta, stream) {
       allowances: n(allowances),
       deductions: n(s.totalDeduction),
       net: n(s.netSalary),
-      status: s.settledByPaySlipId ? 'Included' : s.status,
+      status: s.markedPaid ? 'Recorded' : s.settledByPaySlipId ? 'Included' : s.status,
       paidDate: s.status === 'Paid' ? fmtDate(s.paidDate) : '-',
     };
     cols.forEach((c) => {
