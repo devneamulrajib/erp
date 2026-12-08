@@ -1,0 +1,1 @@
+import{kt as e}from"./index-C5uDmC5s.js";async function t(){return(await e.get(`/users`)).data}export{t};
