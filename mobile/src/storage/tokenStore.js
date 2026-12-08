@@ -5,7 +5,7 @@
 // mirrored in memory so axios interceptors can read them synchronously.
 import * as SecureStore from 'expo-secure-store';
 
-const KEYS = ['token', 'user', 'portalToken', 'portalUser'];
+const KEYS = ['token', 'user', 'portalToken', 'portalUser', 'pushToken'];
 const cache = {};
 
 export async function loadTokens() {

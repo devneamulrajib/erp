@@ -4,7 +4,7 @@
 import { Pressable, StyleSheet, Text, View, Alert } from 'react-native';
 import {
   LayoutDashboard, FolderKanban, Package, ShoppingCart, ClipboardList, Calculator, Receipt,
-  Users, Contact, CheckSquare, LifeBuoy, PiggyBank, Settings, LogOut, Globe, BarChart3,
+  Users, Contact, CheckSquare, LifeBuoy, PiggyBank, Settings, LogOut, Globe, BarChart3, Activity, ShieldCheck,
 } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
 import { canAccessModule } from '../../utils/permissions';
@@ -94,6 +94,21 @@ export default function StaffHomeScreen({ navigation }) {
         </Pressable>
       </Card>
 
+      {['superadmin', 'admin'].includes(user?.role) && (
+        <Row gap={10} style={{ marginBottom: 18 }}>
+          <Card onPress={() => navigation.navigate('AdminLive')} style={st.adminCard}>
+            <Activity size={20} color={colors.lime} />
+            <Text style={st.adminCardText}>Live Control</Text>
+            <Text style={st.adminCardSub}>Attendance, expenses, money</Text>
+          </Card>
+          <Card onPress={() => navigation.navigate('AdminApprovals')} style={st.adminCard}>
+            <ShieldCheck size={20} color={colors.lime} />
+            <Text style={st.adminCardText}>Approvals</Text>
+            <Text style={st.adminCardSub}>Approve or reject fast</Text>
+          </Card>
+        </Row>
+      )}
+
       {SECTIONS.filter((sec) => canAccessModule(user, sec.module)).map((sec) => {
         const items = sec.items.filter(([, , , mod]) => !mod || canAccessModule(user, mod));
         if (!items.length) return null;
@@ -133,4 +148,7 @@ const st = StyleSheet.create({
   tile: { width: '31%', flexGrow: 1, maxWidth: '32%', backgroundColor: colors.white, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 12, minHeight: 86 },
   tileIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
   tileText: { fontSize: 12, fontWeight: '600', color: colors.text2 },
+  adminCard: { flex: 1, backgroundColor: colors.forest, borderColor: colors.forest, gap: 4 },
+  adminCardText: { color: colors.white, fontWeight: '800', fontSize: 15 },
+  adminCardSub: { color: '#cfe3da', fontSize: 11 },
 });

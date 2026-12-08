@@ -5,6 +5,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { loadTokens, getItem, getJSON, setUnauthorizedHandler } from '../storage/tokenStore';
 import { staffLogin, staffLogout } from '../api/auth';
 import { portalLogin, portalLogout } from '../portal/api/portalAuth';
+import { registerForAdminPush, unregisterPush } from '../utils/push';
+
+const isAdmin = (user) => ['superadmin', 'admin'].includes(user?.role);
 
 const AuthContext = createContext(null);
 
@@ -15,7 +18,11 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     (async () => {
       await loadTokens();
-      if (getItem('token') && getJSON('user')) setSession({ kind: 'staff', user: getJSON('user') });
+      if (getItem('token') && getJSON('user')) {
+        setSession({ kind: 'staff', user: getJSON('user') });
+        // Admin phones: (re)register for approval alerts on every start (tokens can change).
+        if (isAdmin(getJSON('user'))) registerForAdminPush();
+      }
       else if (getItem('portalToken') && getJSON('portalUser')) setSession({ kind: 'portal', user: getJSON('portalUser') });
       setReady(true);
     })();
@@ -28,6 +35,7 @@ export function AuthProvider({ children }) {
     await portalLogout();
     const user = await staffLogin(email, password);
     setSession({ kind: 'staff', user });
+    if (isAdmin(user)) registerForAdminPush();
     return user;
   }, []);
 
@@ -39,6 +47,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
+    await unregisterPush(); // while the staff token is still valid
     await staffLogout();
     await portalLogout();
     setSession(null);

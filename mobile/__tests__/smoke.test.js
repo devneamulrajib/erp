@@ -12,6 +12,13 @@ jest.mock('@react-native-community/datetimepicker', () => ({ __esModule: true, d
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(async () => {}), deleteItemAsync: jest.fn(async () => {}) }));
 jest.mock('expo-file-system', () => ({ File: function File() {}, Paths: { cache: '/tmp' } }));
 jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(async () => true), shareAsync: jest.fn() }));
+jest.mock('expo-notifications', () => ({
+  setNotificationHandler: jest.fn(), setNotificationChannelAsync: jest.fn(async () => {}),
+  getPermissionsAsync: jest.fn(async () => ({ status: 'denied' })), requestPermissionsAsync: jest.fn(async () => ({ status: 'denied' })),
+  getExpoPushTokenAsync: jest.fn(async () => ({ data: null })), addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  getLastNotificationResponseAsync: jest.fn(async () => null), clearLastNotificationResponseAsync: jest.fn(async () => {}),
+  AndroidImportance: { MAX: 5, DEFAULT: 3 }, AndroidNotificationVisibility: { PUBLIC: 1 },
+}));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn(async () => ({ canceled: true })) }));
 
 const inv = { id: 1, code: 'INV-1', date: '2026-11-01', due: 500, paid: 100, grandTotal: 600, status: 'Partial', purchaseOrderCode: 'PO-1', purchaseOrderId: 3 };
@@ -20,7 +27,18 @@ const mr = { id: 4, code: 'MR-1', date: '2026-11-01', demandDate: '2026-11-10', 
 const task = { id: 7, title: 'Fix roof', status: 'In Progress', priority: 'High', confirmedAt: '2026-11-01', running: true, runningSince: new Date().toISOString(), priorWorkedSeconds: 60, estimatedMinutes: 30, progress: 40, subtasks: [{ id: 1, title: 'a', isCompleted: true, createdByType: 'employee' }], progressUpdates: [{ id: 1, percent: 40, note: 'n', createdAt: '2026-11-01' }], logs: [{ id: 1, startedAt: '2026-11-01T03:00:00Z', endedAt: null, source: 'timer' }], subtasksTotal: 1, subtasksDone: 1 };
 const investment = { id: 5, projectName: 'Tower', amount: 100000, paidAmount: 50000, dueAmount: 50000, investmentDate: '2025-01-01', maturityDate: '2027-01-01', investmentType: 'fixed_return', status: 'active', agreementRef: 'AG-1' };
 
+const liveSnap = {
+  date: '2026-12-08', isToday: true,
+  attendance: { summary: { totalEmployees: 2, present: 1, working: 1, absent: 1, leave: 0, late: 0, totalWorkedMinutes: 120, avgWorkedMinutes: 120 },
+    rows: [{ employeeId: 1, name: 'Rahim Uddin', status: 'Working', checkInAt: '2026-12-08T03:00:00Z', workedMinutes: 120 }, { employeeId: 2, name: 'Salma', status: 'Absent', workedMinutes: 0 }], staffLogins: [] },
+  expenses: { rows: [{ key: 'EX-1', title: 'Transport expense', reference: 'EXP1', category: 'Transport', amount: 300, status: 'pending' }], total: 300, approved: 0, pending: 300, count: 1, byCategory: [] },
+  money: { today: { in: 1000, out: 300, net: 700, rows: [] }, month: { in: 1000, out: 300, net: 700, from: '2026-12-01', to: '2026-12-08' } },
+  approvals: { items: [{ requestType: 'FundRequisition', typeLabel: 'Fund Requisition', id: 1, reference: 'REQ-0001', title: 'Cement money', amount: 5000, requestedBy: 'Acc', date: '2026-12-08', urgent: true }], count: 1, countExcludingPayroll: 1, urgent: 1, totalAmount: 5000, byType: [{ label: 'Fund Requisition', requestType: 'FundRequisition', count: 1 }] },
+};
+
 const ROUTES = [
+  [/admin-live\/snapshot/, liveSnap],
+  [/admin-live\/daily-report\/preview/, { text: '*Daily report*' }],
   [/\/dashboard$/, { cards: { outstandingBalance: 1, paidAmount: 2, pendingQuotations: 1, pendingRequests: 1, totalOrders: 3 }, recentInvoices: [inv], recentRequests: [{ id: 1, code: 'R1', status: 'Open', subject: 'Hi' }] }],
   [/\/bills$|invoices\/list/, [inv]],
   [/\/quotes$/, [{ id: 1, code: 'Q1', date: '2026-11-01', grandTotal: 10, status: 'Submitted' }]],
@@ -85,12 +103,13 @@ const SCREENS = {
   'employee/EmployeeDashboardScreen': {}, 'employee/AttendanceScreen': {}, 'employee/TasksScreen': {}, 'employee/TaskDetailScreen': { id: 7 },
   'employee/WorkLogScreen': {}, 'employee/LeaveScreen': {}, 'employee/AdvanceScreen': {}, 'employee/MyRequestsScreen': {}, 'employee/EmployeeProfileScreen': {},
   'investor/InvestorDashboardScreen': {}, 'investor/InvestmentsScreen': {}, 'investor/InvestmentDetailScreen': { id: 5 }, 'investor/InvestorHistoryScreen': {},
+  'admin/AdminLiveScreen': {}, 'admin/AdminApprovalsScreen': {}, 'admin/AdminNotificationsScreen': {},
   'investor/InvestorCompareScreen': {}, 'investor/InvestorPaymentsScreen': {}, 'investor/InvestorInboxScreen': {}, 'investor/InvestorProfileScreen': {},
 };
 
 const EXPECT = {
   'portal/PortalDashboardScreen': /INV-1/, 'portal/InvoicesScreen': /INV-1/, 'portal/OrdersScreen': /PO-1/, 'portal/PurchaseOrderScreen': /PO-1/,
-  'portal/MaterialRequisitionScreen': /Rod/, 'employee/TasksScreen': /Fix roof/, 'employee/TaskDetailScreen': /Fix roof/,
+  'portal/MaterialRequisitionScreen': /Rod/, 'admin/AdminLiveScreen': /Rahim Uddin/, 'admin/AdminApprovalsScreen': /Cement money/, 'employee/TasksScreen': /Fix roof/, 'employee/TaskDetailScreen': /Fix roof/,
   'employee/EmployeeDashboardScreen': /Rahim/, 'investor/InvestmentsScreen': /Tower/, 'investor/InvestmentDetailScreen': /Tower/,
   'investor/InvestorDashboardScreen': /Karim|Tower/, 'investor/InvestorInboxScreen': /Welcome/, 'portal/NotificationsScreen': /Hello/,
 };

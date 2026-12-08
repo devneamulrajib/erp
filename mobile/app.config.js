@@ -4,7 +4,13 @@
 //   EXPO_PUBLIC_API_URL  (default https://api.erp.mwm247.com/api)
 //   EXPO_PUBLIC_WEB_URL  (default https://erp.mwm247.com)
 //   APP_VARIANT=development  -> allows plain-http (cleartext) traffic for local dev servers.
+const fs = require('fs');
+const path = require('path');
+
 const IS_DEV = process.env.APP_VARIANT === 'development';
+// Android push (FCM) needs google-services.json from Firebase. Put it in mobile/
+// (or point GOOGLE_SERVICES_JSON at it, e.g. an EAS file secret).
+const GOOGLE_SERVICES = process.env.GOOGLE_SERVICES_JSON || (fs.existsSync(path.join(__dirname, 'google-services.json')) ? './google-services.json' : undefined);
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://api.erp.mwm247.com/api';
 const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL || 'https://erp.mwm247.com';
@@ -14,7 +20,7 @@ module.exports = {
     name: IS_DEV ? 'Trikon ERP (Dev)' : 'Trikon ERP',
     slug: 'trikon-erp',
     scheme: 'trikonerp',
-    version: '1.0.4',
+    version: '1.0.5',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
@@ -25,7 +31,7 @@ module.exports = {
     },
     ios: {
       bundleIdentifier: IS_DEV ? 'com.trikon.erp.dev' : 'com.trikon.erp',
-      buildNumber: '2',
+      buildNumber: '3',
       supportsTablet: true,
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
@@ -35,7 +41,8 @@ module.exports = {
     },
     android: {
       package: IS_DEV ? 'com.trikon.erp.dev' : 'com.trikon.erp',
-      versionCode: 4,
+      versionCode: 5,
+      ...(GOOGLE_SERVICES ? { googleServicesFile: GOOGLE_SERVICES } : {}),
       adaptiveIcon: {
         backgroundColor: '#FFFFFF',
         foregroundImage: './assets/android-icon-foreground.png',
@@ -45,7 +52,8 @@ module.exports = {
       // Attachments are picked through the system document picker, which needs no
       // storage permission. CAMERA is for "Take photo" (profile photo / task photos).
       // Block permissions we never use.
-      permissions: ['android.permission.INTERNET', 'android.permission.CAMERA'],
+      // POST_NOTIFICATIONS / VIBRATE: admin approval alerts (expo-notifications).
+      permissions: ['android.permission.INTERNET', 'android.permission.CAMERA', 'android.permission.POST_NOTIFICATIONS', 'android.permission.VIBRATE'],
       blockedPermissions: [
         'android.permission.RECORD_AUDIO',
         'android.permission.SYSTEM_ALERT_WINDOW',
@@ -56,6 +64,14 @@ module.exports = {
     web: { favicon: './assets/favicon.png' },
     plugins: [
       'expo-secure-store',
+      [
+        'expo-notifications',
+        {
+          icon: './assets/android-icon-monochrome.png',
+          color: '#0f3d33',
+          defaultChannel: 'approvals',
+        },
+      ],
       'expo-sharing',
       '@react-native-community/datetimepicker',
       [

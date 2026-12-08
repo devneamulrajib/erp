@@ -167,3 +167,12 @@ npm test              # Jest smoke test: all 31 native screens render with sampl
 npx expo-doctor       # dependency / config health
 npx expo export --platform android --platform ios --output-dir dist-check   # proves both JS bundles build
 ```
+
+---
+
+## Admin mode (v1.0.5): Live Control, approvals and loud alerts
+
+- An **admin / superadmin** who logs in with "Team (ERP)" lands on **Live Control** (native): pending approvals, today's attendance (in / out / hours, late, absent), expenses, money in vs out, daily report and "Backup now". **Approvals** lets the admin approve or reject with one tap (same endpoints and rules as the web). The grid icon (top right) opens the old staff home with every web screen.
+- After login the app asks for notification permission and registers the phone (`POST /api/admin-live/push-token`). Every new request (fund requisition, expense, office expense, vouchers, budget, leave, advance, attendance correction, supplies…) rings the phone. Urgent fund requisitions use the **Urgent alerts** channel (alarm-style vibration, can bypass Do Not Disturb if allowed in Android settings).
+- **Android push needs Firebase (FCM)**, once: create a Firebase project, add an Android app with package `com.trikon.erp`, download `google-services.json` into this `mobile/` folder, and upload the FCM V1 service-account key with `eas credentials` (Android → Push Notifications: FCM V1). Without it the app still works; only the push alerts are missing.
+- Real phone *calls* are not used (that needs a paid service such as Twilio).
