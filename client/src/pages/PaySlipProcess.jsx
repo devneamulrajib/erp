@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Wallet, Plus, Banknote, CheckCircle2, X, Undo2, RotateCcw, Settings2, Trash2, Ban, RefreshCcw, Mail } from 'lucide-react';
-import Topbar from '../components/Topbar';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import {
+  Wallet, Plus, Banknote, CheckCircle2, X, Undo2, RotateCcw, Settings2, Trash2, Ban, RefreshCcw, Mail,
+  ChevronDown, Minus, CircleMinus, Clock3, Loader2, Users,
+} from 'lucide-react';
+import { PageHeader, PageShell } from '../components/inventory/AdjustmentKit';
 import api from '../api/axios';
 import {
   previewPaySlips, generatePaySlips, getPaySlips, payPaySlip, unpayPaySlip, deletePaySlip, addSalaryDeduction, getPaySlipDues, emailPaySlip,
@@ -14,8 +17,98 @@ const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Date(2000, i, 1).toLocaleString(undefined, { month: 'long' })
 );
 
+// Bangladeshi grouping (lakh / crore): ৳1,19,000.
 function fmt(n) {
-  return `৳${Number(n || 0).toLocaleString()}`;
+  const v = Number(n || 0);
+  const hasFraction = Math.round(Math.abs(v) * 100) % 100 !== 0;
+  return `৳${v.toLocaleString('en-IN', {
+    minimumFractionDigits: hasFraction ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function cx(...parts) {
+  return parts.filter(Boolean).join(' ');
+}
+
+function initials(name) {
+  return String(name || '?')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
+}
+
+const AVATAR_TONES = [
+  'bg-petrol-50 text-petrol-700 ring-petrol-100',
+  'bg-saffron-50 text-saffron-800 ring-saffron-100',
+  'bg-emerald-50 text-emerald-800 ring-emerald-100',
+  'bg-amber-50 text-amber-800 ring-amber-100',
+];
+
+function avatarClass(name) {
+  let n = 0;
+  const s = String(name || '');
+  for (let i = 0; i < s.length; i += 1) n = (n + s.charCodeAt(i) * (i + 1)) % 997;
+  return AVATAR_TONES[n % AVATAR_TONES.length];
+}
+
+function employeeOf(row, mode) {
+  if (mode === 'slips') {
+    const e = row.employee || {};
+    return {
+      employeeId: row.employeeId,
+      name: e.name,
+      code: e.code,
+      email: e.email,
+      designation: e.designation,
+      department: e.department,
+    };
+  }
+  return {
+    employeeId: row.employeeId,
+    name: row.name,
+    code: row.code,
+    email: row.email,
+    designation: row.designation,
+    department: row.department,
+  };
+}
+
+const btnPrimary = 'inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-petrol-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-petrol-700 disabled:opacity-60';
+const btnSecondary = 'inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-graphite-200 bg-white px-3.5 text-sm font-semibold text-graphite-800 shadow-xs transition hover:border-graphite-300 hover:bg-graphite-50 disabled:opacity-60';
+const btnDanger = 'inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-rose-200 bg-white px-3.5 text-sm font-semibold text-rose-600 shadow-xs transition hover:bg-rose-50 disabled:opacity-60';
+const selectCls = 'h-10 rounded-lg border border-graphite-200 bg-white px-3 text-sm font-medium text-graphite-800 shadow-xs outline-none transition focus:border-petrol-500 focus:ring-4 focus:ring-petrol-500/15';
+const fieldCls = 'w-full rounded-lg border border-graphite-200 bg-white px-3 py-2.5 text-sm text-graphite-900 outline-none transition placeholder:text-graphite-400 focus:border-petrol-500 focus:ring-4 focus:ring-petrol-500/15';
+
+function FieldLabel({ children }) {
+  return <label className="mb-1.5 block text-[13px] font-medium text-graphite-600">{children}</label>;
+}
+
+function Alert({ children }) {
+  if (!children) return null;
+  return <div role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">{children}</div>;
+}
+
+function ModalFrame({ title, subtitle, onClose, children, width = 'max-w-md' }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 py-6">
+      <div role="dialog" aria-modal="true" aria-label={title} className={cx('max-h-[92vh] w-full overflow-y-auto rounded-2xl border border-graphite-200 bg-white p-5 shadow-2xl sm:p-6', width)}>
+        <div className="mb-5 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold tracking-tight text-graphite-950">{title}</h3>
+            {subtitle ? <p className="mt-1 text-sm text-graphite-500">{subtitle}</p> : null}
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="flex size-8 shrink-0 items-center justify-center rounded-lg text-graphite-400 transition hover:bg-graphite-100 hover:text-graphite-700">
+            <X className="size-4" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 function AddAdjustmentModal({ employee, year, month, onClose, onSaved }) {
@@ -52,59 +145,55 @@ function AddAdjustmentModal({ employee, year, month, onClose, onSaved }) {
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">{employee.name} — {MONTHS[month - 1]} {year}</h3>
-          <button onClick={onClose}><X size={16} className="text-slate-400" /></button>
-        </div>
+  const deduction = type === 'Deduction';
 
-        <div className="mb-4 inline-flex w-full rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-          {['Deduction', 'Addition'].map((t) => (
+  return (
+    <ModalFrame title={`${employee.name}`} subtitle={`${MONTHS[month - 1]} ${year}`} onClose={onClose}>
+      <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-graphite-100 p-1">
+        {['Deduction', 'Addition'].map((t) => {
+          const on = type === t;
+          return (
             <button
               key={t}
               type="button"
               onClick={() => setType(t)}
-              className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-colors ${
-                type === t
-                  ? t === 'Deduction' ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white'
-                  : 'text-slate-500 hover:bg-slate-100'
-              }`}
+              className={cx(
+                'rounded-md py-2 text-sm font-semibold transition',
+                on && t === 'Deduction' && 'bg-white text-amber-700 shadow-xs',
+                on && t === 'Addition' && 'bg-white text-emerald-700 shadow-xs',
+                !on && 'text-graphite-500 hover:text-graphite-800',
+              )}
             >
               {t === 'Deduction' ? 'Deduction' : 'Bonus / Addition'}
             </button>
-          ))}
-        </div>
-
-        {error && <div className="mb-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>}
-
-        <form onSubmit={submit} className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">Title</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)}
-              placeholder={type === 'Deduction' ? 'e.g. Meal Bill' : 'e.g. Eid Bonus'}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400" />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">Amount</label>
-            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400" />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">Note (optional)</label>
-            <input value={note} onChange={(e) => setNote(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400" />
-          </div>
-          <button type="submit" disabled={saving}
-            className={`w-full rounded-lg py-2.5 text-sm font-semibold text-white disabled:opacity-60 ${
-              type === 'Deduction' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-600 hover:bg-emerald-700'
-            }`}>
-            {saving ? 'Saving…' : type === 'Deduction' ? 'Add Deduction' : 'Add Bonus'}
-          </button>
-        </form>
+          );
+        })}
       </div>
-    </div>
+
+      <form onSubmit={submit} className="space-y-3.5">
+        <Alert>{error}</Alert>
+        <div>
+          <FieldLabel>Title</FieldLabel>
+          <input value={title} onChange={(e) => setTitle(e.target.value)}
+            placeholder={deduction ? 'e.g. Meal Bill' : 'e.g. Eid Bonus'}
+            className={fieldCls} />
+        </div>
+        <div>
+          <FieldLabel>Amount</FieldLabel>
+          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)}
+            className={cx(fieldCls, 'tabular-nums')} />
+        </div>
+        <div>
+          <FieldLabel>Note (optional)</FieldLabel>
+          <input value={note} onChange={(e) => setNote(e.target.value)}
+            placeholder="Why this was added"
+            className={fieldCls} />
+        </div>
+        <button type="submit" disabled={saving} className={cx(btnPrimary, 'w-full')}>
+          {saving ? 'Saving…' : deduction ? 'Add Deduction' : 'Add Bonus'}
+        </button>
+      </form>
+    </ModalFrame>
   );
 }
 
@@ -132,8 +221,8 @@ function DuesChecklist({ slipId, onChange }) {
     onChange(lines.filter((l) => l.checked).map((l) => ({ key: l.key, amount: Math.min(Number(l.value) || 0, l.full) })));
   }, [lines, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (failed) return <p className="text-[11px] text-slate-400">Could not load dues — the usual deductions will be applied.</p>;
-  if (!data) return <p className="text-[11px] text-slate-400">Loading dues…</p>;
+  if (failed) return <p className="text-xs text-graphite-400">Could not load dues — the usual deductions will be applied.</p>;
+  if (!data) return <p className="text-xs text-graphite-400">Loading dues…</p>;
 
   const update = (key, patch) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const base = Number(data.grossSalary) + Number(data.additionTotal) - Number(data.standingDeduction);
@@ -142,35 +231,35 @@ function DuesChecklist({ slipId, onChange }) {
   const carried = wanted - taken;
 
   return (
-    <div className="rounded-xl border border-stone-200 bg-[#f6f7f9] p-3">
-      <p className="text-xs font-semibold text-slate-700">Dues to clear with this salary</p>
+    <div className="rounded-xl border border-graphite-200 bg-graphite-50 p-3.5">
+      <p className="text-sm font-semibold text-graphite-800">Dues to clear with this salary</p>
       {lines.length === 0 ? (
-        <p className="mt-1 text-[11px] text-slate-500">No pending dues.</p>
+        <p className="mt-1.5 text-xs text-graphite-500">No pending dues.</p>
       ) : (
-        <ul className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">
+        <ul className="mt-2.5 max-h-56 space-y-1.5 overflow-y-auto">
           {lines.map((l) => (
-            <li key={l.key} className="flex items-center gap-2 rounded-lg bg-white px-2 py-1.5">
-              <input type="checkbox" checked={l.checked} onChange={(e) => update(l.key, { checked: e.target.checked })} className="size-4 accent-[#0d5965]" />
+            <li key={l.key} className="flex items-center gap-2.5 rounded-lg border border-graphite-200 bg-white px-2.5 py-2">
+              <input type="checkbox" checked={l.checked} onChange={(e) => update(l.key, { checked: e.target.checked })} className="size-4 accent-petrol-700" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium text-slate-800" title={l.title}>{l.title}</p>
-                <p className="text-[10px] text-slate-400">
+                <p className="truncate text-sm font-medium text-graphite-800" title={l.title}>{l.title}</p>
+                <p className="text-xs text-graphite-400">
                   {DUE_KIND[l.kind] || 'Due'}
-                  {l.kind === 'advance' ? ` · ৳${Number(l.full).toLocaleString()} left` : ''}
+                  {l.kind === 'advance' ? ` · ৳${Number(l.full).toLocaleString('en-IN')} left` : ''}
                   {!l.includeDefault ? ' · later month' : ''}
                 </p>
               </div>
               <input type="number" min="0" max={l.full} step="0.01" value={l.value} disabled={!l.checked}
                 onChange={(e) => update(l.key, { value: e.target.value })}
-                className="h-8 w-24 rounded-md border border-stone-200 px-2 text-right text-xs outline-none focus:border-[#0d5965]/50 disabled:bg-stone-50 disabled:text-slate-300" />
+                className="h-8 w-24 rounded-lg border border-graphite-200 px-2 text-right text-xs tabular-nums outline-none focus:border-petrol-500 disabled:bg-graphite-50 disabled:text-graphite-300" />
             </li>
           ))}
         </ul>
       )}
-      <div className="mt-2 space-y-0.5 border-t border-stone-200 pt-2 text-xs">
-        <div className="flex justify-between text-slate-500"><span>Salary before dues</span><span>{fmt(base)}</span></div>
-        <div className="flex justify-between text-slate-500"><span>Dues taken</span><span>− {fmt(taken)}</span></div>
-        <div className="flex justify-between font-semibold text-slate-900"><span>Net to pay</span><span>{fmt(Math.max(0, base) - taken)}</span></div>
-        {carried > 0 && <p className="pt-1 text-[11px] text-amber-700">{fmt(carried)} does not fit in this salary and stays pending for the next one.</p>}
+      <div className="mt-2.5 space-y-1 border-t border-graphite-200 pt-2.5 text-sm">
+        <div className="flex justify-between text-graphite-500"><span>Salary before dues</span><span className="tabular-nums">{fmt(base)}</span></div>
+        <div className="flex justify-between text-graphite-500"><span>Dues taken</span><span className="tabular-nums">− {fmt(taken)}</span></div>
+        <div className="flex justify-between font-semibold text-graphite-950"><span>Net to pay</span><span className="tabular-nums">{fmt(Math.max(0, base) - taken)}</span></div>
+        {carried > 0 && <p className="pt-1 text-xs text-amber-700">{fmt(carried)} does not fit in this salary and stays pending for the next one.</p>}
       </div>
     </div>
   );
@@ -211,60 +300,51 @@ function PayModal({ title, slip, onClose, onConfirm }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
-      <div className={`max-h-[92vh] w-full overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl ${slip ? 'max-w-lg' : 'max-w-sm'}`}>
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">{title}</h3>
-          <button onClick={onClose}><X size={16} className="text-slate-400" /></button>
+    <ModalFrame title={title} onClose={onClose} width={slip ? 'max-w-lg' : 'max-w-md'}>
+      <div className="space-y-3.5">
+        <Alert>{error}</Alert>
+        <div>
+          <FieldLabel>Debit Account (Salary Expense)</FieldLabel>
+          <select value={drAccount} onChange={(e) => setDrAccount(e.target.value)} className={fieldCls}>
+            <option value="">Select account</option>
+            {accounts.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
+          </select>
         </div>
-        {error && <div className="mb-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>}
-        <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">Debit Account (Salary Expense)</label>
-            <select value={drAccount} onChange={(e) => setDrAccount(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400">
-              <option value="">Select account</option>
-              {accounts.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">Credit Account (Cash / Bank)</label>
-            <select value={crAccount} onChange={(e) => setCrAccount(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400">
-              <option value="">Select account</option>
-              {accounts.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">Deduct From Budget Category</label>
-            <select value={budgetCategory} onChange={(e) => setBudgetCategory(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400">
-              <option value="">No budget tracking</option>
-              {budgetCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-            <p className="mt-1 text-[11px] text-slate-400">Auto-selected to "Salary" if a category by that name exists.</p>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">Payment Date</label>
-            <input type="date" value={paidDate} max={new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })}
-              onChange={(e) => setPaidDate(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400" />
-            <p className="mt-1 text-[11px] text-slate-400">The day the money actually went out. It can be in a later month than the salary month; employees see both.</p>
-          </div>
-          {slip ? (
-            <DuesChecklist slipId={slip.id} onChange={setDueLines} />
-          ) : (
-            <p className="rounded-lg bg-[#f6f7f9] px-3 py-2 text-[11px] text-slate-500">
-              Each employee&apos;s pending dues up to this month (advance / loan installment, bills, lunch) are taken from their salary. To change one, pay that employee on their own.
-            </p>
-          )}
-          <button onClick={confirm} disabled={busy}
-            className="w-full rounded-lg bg-[#0d5965] py-2.5 text-sm font-semibold text-white hover:bg-[#0b3b43] disabled:opacity-60">
-            {busy ? 'Processing…' : 'Confirm Payment'}
-          </button>
+        <div>
+          <FieldLabel>Credit Account (Cash / Bank)</FieldLabel>
+          <select value={crAccount} onChange={(e) => setCrAccount(e.target.value)} className={fieldCls}>
+            <option value="">Select account</option>
+            {accounts.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
+          </select>
         </div>
+        <div>
+          <FieldLabel>Deduct From Budget Category</FieldLabel>
+          <select value={budgetCategory} onChange={(e) => setBudgetCategory(e.target.value)} className={fieldCls}>
+            <option value="">No budget tracking</option>
+            {budgetCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <p className="mt-1.5 text-xs text-graphite-400">Auto-selected to "Salary" if a category by that name exists.</p>
+        </div>
+        <div>
+          <FieldLabel>Payment Date</FieldLabel>
+          <input type="date" value={paidDate} max={new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })}
+            onChange={(e) => setPaidDate(e.target.value)}
+            className={fieldCls} />
+          <p className="mt-1.5 text-xs text-graphite-400">The day the money actually went out. It can be in a later month than the salary month; employees see both.</p>
+        </div>
+        {slip ? (
+          <DuesChecklist slipId={slip.id} onChange={setDueLines} />
+        ) : (
+          <p className="rounded-xl bg-graphite-50 px-3.5 py-3 text-xs leading-5 text-graphite-500">
+            Each employee&apos;s pending dues up to this month (advance / loan installment, bills, lunch) are taken from their salary. To change one, pay that employee on their own.
+          </p>
+        )}
+        <button type="button" onClick={confirm} disabled={busy || !drAccount || !crAccount}
+          className={cx(btnPrimary, 'w-full')}>
+          {busy ? 'Processing…' : 'Confirm Payment'}
+        </button>
       </div>
-    </div>
+    </ModalFrame>
   );
 }
 
@@ -330,98 +410,244 @@ function StandingDeductionsModal({ onClose, onChanged }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
-      <div className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-2xl max-h-[85vh] overflow-y-auto">
-        <div className="mb-4 flex items-center justify-between">
+    <ModalFrame
+      title="Standing Deductions / Additions"
+      subtitle="Recurring items applied automatically every payroll month until deactivated."
+      onClose={onClose}
+      width="max-w-xl"
+    >
+      <Alert>{error}</Alert>
+      <form onSubmit={submit} className="mt-4 space-y-3.5 border-b border-graphite-100 pb-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Standing Deductions / Additions</h3>
-            <p className="text-xs text-slate-500 mt-0.5">Recurring items applied automatically every payroll month until deactivated.</p>
+            <FieldLabel>Title</FieldLabel>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Food Allowance" className={fieldCls} />
           </div>
-          <button onClick={onClose}><X size={16} className="text-slate-400" /></button>
+          <div>
+            <FieldLabel>Amount (per month)</FieldLabel>
+            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="1000" className={cx(fieldCls, 'tabular-nums')} />
+          </div>
         </div>
-
-        {error && <div className="mb-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>}
-
-        <form onSubmit={submit} className="space-y-3 mb-5 pb-5 border-b border-slate-100">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-500">Title</label>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Food Allowance"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400" />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-500">Amount (per month)</label>
-              <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="1000"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400" />
-            </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <FieldLabel>Type</FieldLabel>
+            <select value={type} onChange={(e) => setType(e.target.value)} className={fieldCls}>
+              <option value="Deduction">Deduction</option>
+              <option value="Addition">Addition</option>
+            </select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-500">Type</label>
-              <select value={type} onChange={(e) => setType(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white outline-none focus:border-slate-400">
-                <option value="Deduction">Deduction</option>
-                <option value="Addition">Addition</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-500">Applies To</label>
-              <select value={appliesTo} onChange={(e) => setAppliesTo(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white outline-none focus:border-slate-400">
-                <option value="All">All Employees</option>
-                <option value="Employee">One Employee</option>
-              </select>
-            </div>
+          <div>
+            <FieldLabel>Applies To</FieldLabel>
+            <select value={appliesTo} onChange={(e) => setAppliesTo(e.target.value)} className={fieldCls}>
+              <option value="All">All Employees</option>
+              <option value="Employee">One Employee</option>
+            </select>
           </div>
-          {appliesTo === 'Employee' && (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-500">Employee</label>
-              <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white outline-none focus:border-slate-400">
-                <option value="">Select employee</option>
-                {employees.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.code})</option>)}
-              </select>
-            </div>
-          )}
-          <button type="submit" disabled={saving}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#0d5965] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0b3b43] disabled:opacity-60">
-            <Plus size={14} /> {saving ? 'Saving…' : 'Add Standing Item'}
-          </button>
-        </form>
+        </div>
+        {appliesTo === 'Employee' && (
+          <div>
+            <FieldLabel>Employee</FieldLabel>
+            <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} className={fieldCls}>
+              <option value="">Select employee</option>
+              {employees.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.code})</option>)}
+            </select>
+          </div>
+        )}
+        <button type="submit" disabled={saving} className={btnPrimary}>
+          <Plus className="size-4" /> {saving ? 'Saving…' : 'Add Standing Item'}
+        </button>
+      </form>
 
+      <div className="mt-4">
         {loading ? (
-          <p className="text-center text-sm text-slate-400 py-6">Loading…</p>
+          <p className="py-6 text-center text-sm text-graphite-400">Loading…</p>
         ) : rows.length === 0 ? (
-          <p className="text-center text-sm text-slate-400 py-6">No standing deductions set up yet.</p>
+          <p className="py-6 text-center text-sm text-graphite-400">No standing deductions set up yet.</p>
         ) : (
-          <div className="space-y-2">
+          <ul className="space-y-2">
             {rows.map((r) => (
-              <div key={r.id} className={`flex items-center justify-between rounded-lg border px-3 py-2.5 ${r.active ? 'border-slate-200' : 'border-slate-100 bg-slate-50 opacity-60'}`}>
-                <div>
-                  <p className="text-sm font-semibold text-slate-800">
-                    {r.title} <span className={r.type === 'Addition' ? 'text-emerald-600' : 'text-amber-600'}>({fmt(r.amount)})</span>
+              <li key={r.id} className={cx('flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3', r.active ? 'border-graphite-200 bg-white' : 'border-graphite-100 bg-graphite-50 opacity-60')}>
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-graphite-900">
+                    <span className="truncate">{r.title}</span>
+                    <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-semibold', r.type === 'Addition' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
+                      {r.type === 'Addition' ? '+' : '−'}{fmt(r.amount)}
+                    </span>
                   </p>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="mt-0.5 text-xs text-graphite-500">
                     {r.appliesTo === 'All' ? 'All employees' : r.employee ? `${r.employee.name} (${r.employee.code})` : 'One employee'}
                     {!r.active && ' · Inactive'}
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button onClick={() => handleToggle(r.id)} title={r.active ? 'Deactivate' : 'Reactivate'}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100">
-                    {r.active ? <Ban size={13} /> : <RefreshCcw size={13} />}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button type="button" onClick={() => handleToggle(r.id)} title={r.active ? 'Deactivate' : 'Reactivate'}
+                    className="flex size-8 items-center justify-center rounded-lg border border-graphite-200 text-graphite-500 transition hover:bg-graphite-50">
+                    {r.active ? <Ban className="size-3.5" /> : <RefreshCcw className="size-3.5" />}
                   </button>
-                  <button onClick={() => handleDelete(r.id)} title="Delete"
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-red-500 hover:bg-red-50">
-                    <Trash2 size={13} />
+                  <button type="button" onClick={() => handleDelete(r.id)} title="Delete"
+                    className="flex size-8 items-center justify-center rounded-lg border border-graphite-200 text-rose-600 transition hover:bg-rose-50">
+                    <Trash2 className="size-3.5" />
                   </button>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </div>
+    </ModalFrame>
+  );
+}
+
+function StatusBadge({ status }) {
+  const paid = status === 'Paid';
+  return (
+    <span className={cx(
+      'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset',
+      paid ? 'bg-emerald-50 text-emerald-700 ring-emerald-100' : 'bg-amber-50 text-amber-700 ring-amber-100',
+    )}>
+      {paid ? <CheckCircle2 className="size-3.5" /> : <Clock3 className="size-3.5" />}
+      {paid ? 'Paid' : 'Draft'}
+    </span>
+  );
+}
+
+function MoneyCell({ value, kind, strong }) {
+  const n = Number(value || 0);
+  const tone = !n
+    ? 'text-graphite-400'
+    : kind === 'ded' ? 'text-amber-700'
+      : kind === 'add' ? 'text-emerald-700'
+        : 'text-graphite-800';
+  return (
+    <span className={cx('tabular-nums', strong ? 'font-semibold text-graphite-950' : cx('font-medium', tone))}>
+      {fmt(n)}
+    </span>
+  );
+}
+
+function AdjustmentLines({ items, paidLocked, removingId, onRemove, employeeName }) {
+  return (
+    <ul className="divide-y divide-graphite-100 overflow-hidden rounded-xl border border-graphite-200 bg-white">
+      {items.map((item) => {
+        const addition = item.type === 'Addition';
+        const removable = !paidLocked && item.status !== 'Applied';
+        return (
+          <li key={item.id} className="flex items-center gap-3 px-3 py-2.5 sm:px-3.5">
+            <span className={cx(
+              'flex size-8 shrink-0 items-center justify-center rounded-lg',
+              addition ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
+            )} aria-hidden="true">
+              {addition ? <Plus className="size-4" /> : <Minus className="size-4" />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-graphite-900">{item.title}</p>
+              <p className="mt-0.5 text-xs leading-5 text-graphite-500">
+                <span className={cx('font-medium', addition ? 'text-emerald-700' : 'text-amber-700')}>
+                  {addition ? 'Addition' : 'Deduction'}
+                </span>
+                {item.note ? ` · ${item.note}` : ''}
+              </p>
+            </div>
+            <p className={cx('shrink-0 text-sm font-semibold tabular-nums', addition ? 'text-emerald-700' : 'text-amber-700')}>
+              {addition ? '+' : '−'}{fmt(item.amount)}
+            </p>
+            {removable ? (
+              <button
+                type="button"
+                onClick={() => onRemove(item, employeeName)}
+                disabled={removingId === item.id}
+                title="Remove this and recalculate net salary"
+                aria-label={`Undo ${item.title}`}
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-graphite-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+              >
+                {removingId === item.id ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />}
+              </button>
+            ) : (
+              <span className="shrink-0 rounded-full bg-graphite-100 px-2 py-0.5 text-[11px] font-medium text-graphite-500" title="Undo the salary payment before changing this">Paid</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function RowActions({ row, mode, onAdd, onPay, onEmail, onUnpay, emailing, emailed, unpaying }) {
+  const canAdd = mode === 'preview' || row.status !== 'Paid';
+  const draft = mode === 'slips' && row.status === 'Draft';
+  const paid = mode === 'slips' && row.status === 'Paid';
+  return (
+    <div className="flex items-center justify-end gap-1.5">
+      {canAdd && (
+        <button type="button" onClick={onAdd} title="Add Deduction / Bonus" aria-label="Add deduction or bonus"
+          className="flex size-8 items-center justify-center rounded-lg border border-graphite-200 bg-white text-graphite-600 shadow-xs transition hover:border-petrol-200 hover:bg-petrol-50 hover:text-petrol-700">
+          <Plus className="size-4" />
+        </button>
+      )}
+      {draft && (
+        <button type="button" onClick={onPay}
+          className="inline-flex h-8 items-center rounded-lg bg-petrol-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-petrol-700">
+          Pay
+        </button>
+      )}
+      {paid && (
+        <button type="button" onClick={onEmail} disabled={emailing || !row.employee?.email}
+          title={row.employee?.email ? `Email the payslip PDF to ${row.employee.email}` : 'No email address on file for this employee'}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-graphite-200 bg-white px-2.5 text-xs font-semibold text-graphite-700 shadow-xs transition hover:bg-graphite-50 disabled:opacity-50">
+          {emailing ? <Loader2 className="size-3.5 animate-spin" /> : <Mail className="size-3.5" />}
+          {emailing ? 'Sending…' : emailed ? 'Sent' : 'Email'}
+        </button>
+      )}
+      {paid && (
+        <button type="button" onClick={onUnpay} disabled={unpaying} title="Undo Payment"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-graphite-200 bg-white px-2.5 text-xs font-semibold text-graphite-700 shadow-xs transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50">
+          {unpaying ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}
+          {unpaying ? 'Undoing…' : 'Undo'}
+        </button>
+      )}
     </div>
+  );
+}
+
+function PaidFooter({ paidCount, totalCount, total, className }) {
+  if (!paidCount) return null;
+  return (
+    <div className={cx('flex flex-wrap items-center justify-between gap-2 bg-emerald-50/80 px-4 py-3.5 sm:px-5', className)}>
+      <span className="text-sm font-semibold text-graphite-800">
+        Total amount paid
+        <span className="ml-1.5 font-normal text-graphite-500">({paidCount} of {totalCount} employees)</span>
+      </span>
+      <span className="text-lg font-semibold tabular-nums text-emerald-700">{fmt(total)}</span>
+    </div>
+  );
+}
+
+function SummaryStrip({ items }) {
+  return (
+    <section aria-label="Payroll summary" className="grid grid-cols-2 overflow-hidden rounded-2xl border border-graphite-200 bg-white shadow-xs lg:grid-cols-4 lg:divide-x lg:divide-graphite-100">
+      {items.map((item, i) => {
+        const Icon = item.icon;
+        return (
+          <div
+            key={item.label}
+            className={cx(
+              'flex items-start gap-3 px-4 py-4 sm:px-5',
+              i < 2 && 'border-b border-graphite-100 lg:border-b-0',
+              i % 2 === 0 && 'border-r border-graphite-100 lg:border-r-0',
+            )}
+          >
+            <span className={cx('flex size-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset', item.chip)}>
+              <Icon className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-graphite-500">{item.label}</p>
+              <p className="mt-0.5 text-lg font-semibold leading-tight tabular-nums tracking-tight text-graphite-950 sm:text-[22px]">{item.value}</p>
+              <p className="mt-0.5 text-xs leading-4 text-graphite-400">{item.hint}</p>
+            </div>
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -447,6 +673,7 @@ export default function PaySlipProcess() {
   const [removingAdjId, setRemovingAdjId] = useState(null);
   const [salaryBudget, setSalaryBudget] = useState(null);
   const [cancellingBudget, setCancellingBudget] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => new Set());
 
   async function loadBudget() {
     try {
@@ -483,7 +710,7 @@ export default function PaySlipProcess() {
     loadBudget();
   }
 
-  useEffect(() => { load(); setLastGeneratedIds([]); }, [year, month]);
+  useEffect(() => { load(); setLastGeneratedIds([]); setCollapsed(new Set()); }, [year, month]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleGenerate() {
     setGenerating(true);
@@ -626,201 +853,348 @@ export default function PaySlipProcess() {
     }
   }
 
+  function toggleCollapsed(employeeId) {
+    const key = String(employeeId);
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
   const years = Array.from({ length: 5 }, (_, i) => now.getFullYear() - i);
-  const selectCls = 'h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-slate-400';
   const draftCount = mode === 'slips' ? rows.filter((r) => r.status === 'Draft').length : 0;
   const totalPaid = mode === 'slips'
     ? rows.filter((r) => r.status === 'Paid').reduce((sum, r) => sum + Number(r.netSalary || 0), 0)
     : 0;
   const paidCount = mode === 'slips' ? rows.filter((r) => r.status === 'Paid').length : 0;
+  const showSlips = mode === 'slips';
+  const colSpan = showSlips ? 8 : 7;
+  const hasPrimary = mode === 'preview' || draftCount > 0;
+  const budgetPending = Boolean(salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Pending');
+  const budgetApproved = Boolean(salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Approved' && Number(salaryBudget.allocatedAmount) > 0);
+
+  const adjustmentsByEmployee = useMemo(() => {
+    const map = new Map();
+    for (const item of adjustments) {
+      const key = String(item.employeeId);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(item);
+    }
+    return map;
+  }, [adjustments]);
+
+  const totals = useMemo(() => {
+    const sum = (pick) => rows.reduce((acc, row) => acc + Number(pick(row) || 0), 0);
+    const advance = sum((r) => r.advanceDeduation || r.advanceDeduction);
+    const other = sum((r) => r.otherDeduction);
+    const addition = sum((r) => r.otherAddition);
+    return {
+      gross: sum((r) => r.grossSalary),
+      advance,
+      other,
+      addition,
+      deductions: advance + other,
+      net: sum((r) => r.netSalary),
+    };
+  }, [rows]);
+
+  const peopleLabel = `${rows.length} employee${rows.length === 1 ? '' : 's'}`;
+  const summary = [
+    {
+      label: 'Total gross',
+      icon: Wallet,
+      chip: 'bg-petrol-50 text-petrol-700 ring-petrol-100',
+      value: loading ? '…' : fmt(totals.gross),
+      hint: loading ? 'This month' : peopleLabel,
+    },
+    {
+      label: 'Total deductions',
+      icon: CircleMinus,
+      chip: 'bg-amber-50 text-amber-700 ring-amber-100',
+      value: loading ? '…' : fmt(totals.deductions),
+      hint: loading ? 'Advance and other' : `Advance ${fmt(totals.advance)} · other ${fmt(totals.other)}`,
+    },
+    {
+      label: 'Total net',
+      icon: Banknote,
+      chip: 'bg-saffron-50 text-saffron-800 ring-saffron-100',
+      value: loading ? '…' : fmt(totals.net),
+      hint: loading ? 'After adjustments' : (Number(totals.addition) ? `Includes ${fmt(totals.addition)} added` : 'Nothing added this month'),
+    },
+    {
+      label: 'Paid',
+      icon: CheckCircle2,
+      chip: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
+      value: loading ? '…' : (showSlips ? fmt(totalPaid) : '—'),
+      hint: loading ? 'This month' : (showSlips ? `${paidCount} paid · ${draftCount} draft` : 'Generate drafts to pay'),
+    },
+  ];
+
+  function renderPerson(row) {
+    const emp = employeeOf(row, mode);
+    const items = adjustmentsByEmployee.get(String(emp.employeeId)) || [];
+    const open = items.length > 0 && !collapsed.has(String(emp.employeeId));
+    const paidLocked = showSlips && row.status === 'Paid';
+    const meta = [emp.code, emp.designation || emp.department].filter(Boolean).join(' · ');
+    const countLabel = items.length ? `${items.length} adjustment${items.length === 1 ? '' : 's'}` : '';
+    const actions = (
+      <RowActions
+        row={row}
+        mode={mode}
+        onAdd={() => setAdjustTarget(emp)}
+        onPay={() => setPayTarget(row)}
+        onEmail={() => handleEmail(row)}
+        onUnpay={() => handleUnpay(row)}
+        emailing={emailingId === row.id}
+        emailed={emailedIds.includes(row.id)}
+        unpaying={unpayingId === row.id}
+      />
+    );
+    return { emp, items, open, paidLocked, meta, countLabel, actions };
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <Topbar />
-      <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-5">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Payroll Processing</h1>
-            <p className="text-sm text-slate-500">Generate and pay monthly salaries, with advances, deductions and bonuses applied.</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => setStandingModalOpen(true)}
-              className="inline-flex items-center gap-1.5 h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-              <Settings2 size={14} /> Standing Deductions
-            </button>
-            <select className={selectCls} value={month} onChange={(e) => setMonth(Number(e.target.value))}>
-              {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-            </select>
-            <select className={selectCls} value={year} onChange={(e) => setYear(Number(e.target.value))}>
-              {years.map((y) => <option key={y} value={y}>{y}</option>)}
-            </select>
-          </div>
+    <PageShell>
+      <PageHeader
+        title="Payroll Processing"
+        subtitle="Generate and pay monthly salaries, with advances, deductions and bonuses applied."
+      >
+        <button type="button" onClick={() => setStandingModalOpen(true)} className={btnSecondary}>
+          <Settings2 className="size-4" /> Standing Deductions
+        </button>
+        <div className="flex items-center gap-2">
+          <select className={cx(selectCls, 'min-w-[8.75rem]')} value={month} aria-label="Month" onChange={(e) => setMonth(Number(e.target.value))}>
+            {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+          </select>
+          <select className={cx(selectCls, 'w-[5.75rem]')} value={year} aria-label="Year" onChange={(e) => setYear(Number(e.target.value))}>
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
         </div>
+      </PageHeader>
 
-        {error && <div className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+      {error && (
+        <div role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>
+      )}
 
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          {mode === 'preview' && (
-            <button onClick={handleGenerate} disabled={generating}
-              className="inline-flex items-center gap-2 rounded-lg bg-petrol-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-petrol-700 disabled:opacity-60">
-              <Wallet size={15} /> {generating ? 'Generating…' : 'Generate Draft Payslips'}
-            </button>
-          )}
+      <SummaryStrip items={summary} />
+
+      <section aria-label="Payroll actions" className="flex flex-col gap-3 rounded-2xl border border-graphite-200 bg-white p-3 shadow-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-4">
+        <div className={cx('flex flex-wrap items-center gap-2', hasPrimary && 'order-2 sm:order-1')}>
           {rows.length > 0 && (
-            <button onClick={handleRequestBudget} disabled={requestingBudget}
-              className="inline-flex items-center gap-2 rounded-lg border border-lime-200 bg-lime-50 px-4 py-2.5 text-sm font-semibold text-[#0d5965] hover:bg-lime-100 disabled:opacity-60">
-              <Banknote size={15} /> {requestingBudget ? 'Requesting…' : 'Request Budget for This Month'}
+            <button type="button" onClick={handleRequestBudget} disabled={requestingBudget} className={btnSecondary}>
+              <Banknote className="size-4" /> {requestingBudget ? 'Requesting…' : 'Request Budget for This Month'}
             </button>
           )}
-          {salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Pending' && (
-            <button onClick={handleCancelBudget} disabled={cancellingBudget}
-              className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-60">
-              <Undo2 size={15} /> {cancellingBudget ? 'Cancelling…' : 'Undo Budget Request'}
+          {budgetPending && (
+            <button type="button" onClick={handleCancelBudget} disabled={cancellingBudget} className={btnDanger}>
+              <Undo2 className="size-4" /> {cancellingBudget ? 'Cancelling…' : 'Undo Budget Request'}
             </button>
           )}
-          {salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Approved' && Number(salaryBudget.allocatedAmount) > 0 && (
-            <span className="text-xs text-slate-500">
-              Salary budget approved ({fmt(salaryBudget.allocatedAmount)}). An approved amount is changed on Office Budget. Only a pending request can be undone here.
-            </span>
-          )}
-          {mode === 'slips' && lastGeneratedIds.length > 0 && (
-            <button onClick={handleUndoGenerate} disabled={undoing}
-              className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-60">
-              <Undo2 size={15} /> {undoing ? 'Undoing…' : `Undo (${lastGeneratedIds.length} drafts)`}
-            </button>
-          )}
-          {mode === 'slips' && draftCount > 0 && (
-            <button onClick={() => setPayTarget('all')}
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
-              <Banknote size={15} /> Pay All Draft ({draftCount})
+          {showSlips && lastGeneratedIds.length > 0 && (
+            <button type="button" onClick={handleUndoGenerate} disabled={undoing} className={btnDanger}>
+              <Undo2 className="size-4" /> {undoing ? 'Undoing…' : `Undo (${lastGeneratedIds.length} drafts)`}
             </button>
           )}
         </div>
+        {hasPrimary && (
+          <div className="order-1 sm:order-2">
+            {mode === 'preview' ? (
+              <button type="button" onClick={handleGenerate} disabled={generating} className={cx(btnPrimary, 'w-full sm:w-auto')}>
+                {generating ? <Loader2 className="size-4 animate-spin" /> : <Wallet className="size-4" />}
+                {generating ? 'Generating…' : 'Generate Draft Payslips'}
+              </button>
+            ) : (
+              <button type="button" onClick={() => setPayTarget('all')} className={cx(btnPrimary, 'w-full sm:w-auto')}>
+                <Banknote className="size-4" /> Pay All Draft ({draftCount})
+              </button>
+            )}
+          </div>
+        )}
+        {budgetApproved && (
+          <p className="order-3 w-full border-t border-graphite-100 pt-3 text-xs leading-5 text-graphite-500">
+            Salary budget approved ({fmt(salaryBudget.allocatedAmount)}). An approved amount is changed on Office Budget. Only a pending request can be undone here.
+          </p>
+        )}
+      </section>
 
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-100 text-left text-[11px] uppercase tracking-wide text-slate-400">
-                <th className="px-4 py-3">Employee</th>
-                <th className="px-3 py-3 text-right">Gross</th>
-                <th className="px-3 py-3 text-right">Advance Ded.</th>
-                <th className="px-3 py-3 text-right">Other Ded.</th>
-                <th className="px-3 py-3 text-right">Addition</th>
-                <th className="px-3 py-3 text-right">Net Salary</th>
-                {mode === 'slips' && <th className="px-3 py-3 text-center">Status</th>}
-                <th className="px-3 py-3 text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading && (
-                <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">Loading…</td></tr>
-              )}
-              {!loading && rows.length === 0 && (
-                <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">No active employees found.</td></tr>
-              )}
-              {rows.map((r) => {
-                const emp = mode === 'slips'
-                  ? { employeeId: r.employeeId, name: r.employee?.name, code: r.employee?.code }
-                  : r;
-                const paidLocked = mode === 'slips' && r.status === 'Paid';
-                const empAdjustments = adjustments.filter((a) => String(a.employeeId) === String(emp.employeeId));
-                return (
-                  <tr key={r.employeeId || r.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
-                    <td className="px-4 py-2.5">
-                      <p className="font-semibold text-slate-800">{emp.name}</p>
-                      <p className="text-[10px] text-slate-400">{emp.code}</p>
-                      {empAdjustments.length > 0 && (
-                        <ul className="mt-1.5 space-y-1">
-                          {empAdjustments.map((item) => {
-                            const removable = !paidLocked && item.status !== 'Applied';
-                            return (
-                              <li key={item.id} className="flex items-start justify-between gap-2 rounded-md bg-slate-50 px-2 py-1">
-                                <div className="min-w-0">
-                                  <p className={`text-[11px] font-medium ${item.type === 'Addition' ? 'text-emerald-700' : 'text-amber-700'}`}>
-                                    {item.type === 'Addition' ? 'Addition' : 'Deduction'}: {item.title} ({fmt(item.amount)})
-                                  </p>
-                                  {item.note ? <p className="text-[11px] text-slate-500">Note: {item.note}</p> : null}
-                                </div>
-                                {removable ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveAdjustment(item, emp.name)}
-                                    disabled={removingAdjId === item.id}
-                                    title="Remove this and recalculate net salary"
-                                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                                  >
-                                    <Undo2 size={11} /> {removingAdjId === item.id ? '…' : 'Undo'}
-                                  </button>
-                                ) : (
-                                  <span className="shrink-0 text-[10px] text-slate-400" title="Undo the salary payment before changing this">Paid</span>
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-right">{fmt(r.grossSalary)}</td>
-                    <td className="px-3 py-2.5 text-right text-amber-600">{fmt(r.advanceDeduation || r.advanceDeduction)}</td>
-                    <td className="px-3 py-2.5 text-right text-amber-600">{fmt(r.otherDeduction)}</td>
-                    <td className="px-3 py-2.5 text-right text-emerald-600">{fmt(r.otherAddition)}</td>
-                    <td className="px-3 py-2.5 text-right font-bold text-slate-900">{fmt(r.netSalary)}</td>
-                    {mode === 'slips' && (
-                      <td className="px-3 py-2.5 text-center">
-                        {r.status === 'Paid' ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-600">
-                            <CheckCircle2 size={12} /> Paid
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-600">Draft</span>
-                        )}
-                      </td>
-                    )}
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-center justify-center gap-2">
-                        {(mode === 'preview' || r.status !== 'Paid') && (
-                          <button onClick={() => setAdjustTarget(emp)} title="Add Deduction / Bonus"
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100">
-                            <Plus size={13} />
-                          </button>
-                        )}
-                        {mode === 'slips' && r.status === 'Draft' && (
-                          <button onClick={() => setPayTarget(r)}
-                            className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
-                            Pay
-                          </button>
-                        )}
-                        {mode === 'slips' && r.status === 'Paid' && (
-                          <button onClick={() => handleEmail(r)} disabled={emailingId === r.id || !r.employee?.email}
-                            title={r.employee?.email ? `Email the payslip PDF to ${r.employee.email}` : 'No email address on file for this employee'}
-                            className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 disabled:opacity-50">
-                            <Mail size={12} /> {emailingId === r.id ? '…' : emailedIds.includes(r.id) ? 'Sent' : 'Email'}
-                          </button>
-                        )}
-                        {mode === 'slips' && r.status === 'Paid' && (
-                          <button onClick={() => handleUnpay(r)} disabled={unpayingId === r.id} title="Undo Payment"
-                            className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 disabled:opacity-50">
-                            <RotateCcw size={12} /> {unpayingId === r.id ? '…' : 'Undo'}
-                          </button>
-                        )}
-                      </div>
-                    </td>
+      {loading ? (
+        <section className="rounded-2xl border border-graphite-200 bg-white p-4 shadow-xs">
+          <div className="space-y-3">
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <div className="size-9 animate-pulse rounded-full bg-graphite-100" />
+                <div className="h-4 flex-1 animate-pulse rounded-md bg-graphite-100" />
+                <div className="hidden h-4 w-24 animate-pulse rounded-md bg-graphite-100 sm:block" />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : rows.length === 0 ? (
+        <section className="rounded-2xl border border-graphite-200 bg-white px-6 py-16 text-center shadow-xs">
+          <span className="mx-auto flex size-12 items-center justify-center rounded-xl bg-petrol-50 text-petrol-700 ring-1 ring-inset ring-petrol-100">
+            <Users className="size-5" />
+          </span>
+          <p className="mt-4 text-sm font-semibold text-graphite-900">No active employees found.</p>
+          <p className="mt-1 text-sm text-graphite-500">Active employees appear here for {MONTHS[month - 1]} {year}.</p>
+        </section>
+      ) : (
+        <>
+          <section className="hidden overflow-hidden rounded-2xl border border-graphite-200 bg-white shadow-xs lg:block">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[980px] text-sm">
+                <thead>
+                  <tr className="text-left uppercase">
+                    <th className="px-5 py-3">Employee</th>
+                    <th className="px-3 py-3 text-right">Gross</th>
+                    <th className="px-3 py-3 text-right">Advance ded.</th>
+                    <th className="px-3 py-3 text-right">Other ded.</th>
+                    <th className="px-3 py-3 text-right">Addition</th>
+                    <th className="px-3 py-3 text-right">Net salary</th>
+                    {showSlips && <th className="px-3 py-3 text-center">Status</th>}
+                    <th className="px-5 py-3 text-right">Actions</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          {mode === 'slips' && paidCount > 0 && (
-            <div className="flex items-center justify-between border-t border-slate-200 bg-emerald-50/60 px-4 py-3.5">
-              <span className="text-sm font-semibold text-slate-700">
-                Total Amount Paid <span className="font-normal text-slate-400">({paidCount} of {rows.length} employees)</span>
-              </span>
-              <span className="text-lg font-bold text-emerald-700">{fmt(totalPaid)}</span>
+                </thead>
+                <tbody>
+                  {rows.map((row) => {
+                    const person = renderPerson(row);
+                    return (
+                      <Fragment key={row.employeeId || row.id}>
+                        <tr className="border-b border-graphite-100 last:border-0">
+                          <td className="px-5 py-3.5">
+                            <div className="flex items-center gap-2.5">
+                              {person.items.length > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleCollapsed(person.emp.employeeId)}
+                                  aria-expanded={person.open}
+                                  aria-label={`${person.open ? 'Hide' : 'Show'} adjustments for ${person.emp.name}`}
+                                  className="flex size-7 shrink-0 items-center justify-center rounded-lg text-graphite-500 transition hover:bg-graphite-100 hover:text-graphite-800"
+                                >
+                                  <ChevronDown className={cx('size-4 transition-transform', person.open ? '' : '-rotate-90')} />
+                                </button>
+                              ) : (
+                                <span className="size-7 shrink-0" aria-hidden="true" />
+                              )}
+                              <span className={cx('flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-1 ring-inset', avatarClass(person.emp.name))}>
+                                {initials(person.emp.name)}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-graphite-900">{person.emp.name}</p>
+                                <p className="truncate text-xs text-graphite-500">
+                                  {person.meta}
+                                  {person.countLabel ? `${person.meta ? ' · ' : ''}${person.countLabel}` : ''}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-3.5 text-right"><MoneyCell value={row.grossSalary} /></td>
+                          <td className="px-3 py-3.5 text-right"><MoneyCell value={row.advanceDeduation || row.advanceDeduction} kind="ded" /></td>
+                          <td className="px-3 py-3.5 text-right"><MoneyCell value={row.otherDeduction} kind="ded" /></td>
+                          <td className="px-3 py-3.5 text-right"><MoneyCell value={row.otherAddition} kind="add" /></td>
+                          <td className="px-3 py-3.5 text-right"><MoneyCell value={row.netSalary} strong /></td>
+                          {showSlips && (
+                            <td className="px-3 py-3.5 text-center"><StatusBadge status={row.status} /></td>
+                          )}
+                          <td className="px-5 py-3.5">{person.actions}</td>
+                        </tr>
+                        {person.open && (
+                          <tr className="border-b border-graphite-100 bg-graphite-50 hover:bg-graphite-50">
+                            <td colSpan={colSpan} className="px-5 py-3">
+                              <div className="ml-9 border-l-2 border-petrol-200 pl-4">
+                                <AdjustmentLines
+                                  items={person.items}
+                                  paidLocked={person.paidLocked}
+                                  removingId={removingAdjId}
+                                  onRemove={handleRemoveAdjustment}
+                                  employeeName={person.emp.name}
+                                />
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          )}
-        </div>
-      </main>
+            <PaidFooter paidCount={paidCount} totalCount={rows.length} total={totalPaid} className="border-t border-emerald-100" />
+          </section>
+
+          <div className="space-y-3 lg:hidden">
+            {rows.map((row) => {
+              const person = renderPerson(row);
+              return (
+                <article key={row.employeeId || row.id} className="overflow-hidden rounded-2xl border border-graphite-200 bg-white shadow-xs">
+                  <div className="flex items-start gap-3 px-4 pt-4">
+                    {person.items.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleCollapsed(person.emp.employeeId)}
+                        aria-expanded={person.open}
+                        aria-label={`${person.open ? 'Hide' : 'Show'} adjustments for ${person.emp.name}`}
+                        className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-lg text-graphite-500 hover:bg-graphite-100"
+                      >
+                        <ChevronDown className={cx('size-4 transition-transform', person.open ? '' : '-rotate-90')} />
+                      </button>
+                    ) : null}
+                    <span className={cx('flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-1 ring-inset', avatarClass(person.emp.name))}>
+                      {initials(person.emp.name)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="truncate font-semibold text-graphite-900">{person.emp.name}</p>
+                        {showSlips ? <StatusBadge status={row.status} /> : null}
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-graphite-500">
+                        {person.meta}
+                        {person.countLabel ? `${person.meta ? ' · ' : ''}${person.countLabel}` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 px-4">
+                    {[
+                      ['Gross', row.grossSalary],
+                      ['Advance ded.', row.advanceDeduation || row.advanceDeduction],
+                      ['Other ded.', row.otherDeduction],
+                      ['Addition', row.otherAddition],
+                    ].map(([label, value]) => (
+                      <div key={label}>
+                        <dt className="text-xs text-graphite-500">{label}</dt>
+                        <dd className="mt-0.5 text-sm font-semibold tabular-nums text-graphite-900">{fmt(value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="mx-4 mt-3 flex items-center justify-between border-t border-graphite-100 py-3">
+                    <span className="text-sm font-medium text-graphite-600">Net salary</span>
+                    <span className="text-lg font-semibold tabular-nums text-graphite-950">{fmt(row.netSalary)}</span>
+                  </div>
+
+                  {person.open && (
+                    <div className="px-4 pb-1">
+                      <AdjustmentLines
+                        items={person.items}
+                        paidLocked={person.paidLocked}
+                        removingId={removingAdjId}
+                        onRemove={handleRemoveAdjustment}
+                        employeeName={person.emp.name}
+                      />
+                    </div>
+                  )}
+
+                  <div className="border-t border-graphite-100 px-4 py-3">
+                    {person.actions}
+                  </div>
+                </article>
+              );
+            })}
+            <PaidFooter paidCount={paidCount} totalCount={rows.length} total={totalPaid} className="rounded-2xl border border-emerald-100" />
+          </div>
+        </>
+      )}
 
       {adjustTarget && (
         <AddAdjustmentModal
@@ -845,6 +1219,6 @@ export default function PaySlipProcess() {
           onChanged={load}
         />
       )}
-    </div>
+    </PageShell>
   );
 }
