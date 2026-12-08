@@ -132,7 +132,7 @@ const SCREENS = {
 
 const EXPECT = {
   'portal/PortalDashboardScreen': /INV-1/, 'portal/InvoicesScreen': /INV-1/, 'portal/OrdersScreen': /PO-1/, 'portal/PurchaseOrderScreen': /PO-1/,
-  'portal/MaterialRequisitionScreen': /Rod/, 'admin/AdminLiveScreen': /Rahim Uddin/, 'admin/AdminApprovalsScreen': /Cement money/, 'admin/AdminReportsScreen': /Download PDF/, 'employee/TasksScreen': /Fix roof/, 'employee/LunchScreen': /Missed lunch money/, 'employee/TaskDetailScreen': /Fix roof/,
+  'portal/MaterialRequisitionScreen': /Rod/, 'admin/AdminLiveScreen': /Rahim Uddin/, 'admin/AdminApprovalsScreen': /Cement money/, 'admin/AdminReportsScreen': /^PDF$/, 'employee/TasksScreen': /Fix roof/, 'employee/LunchScreen': /Missed lunch money/, 'employee/TaskDetailScreen': /Fix roof/,
   'employee/EmployeeDashboardScreen': /Rahim/, 'investor/InvestmentsScreen': /Tower/, 'investor/InvestmentDetailScreen': /Tower/,
   'investor/InvestorDashboardScreen': /Karim|Tower/, 'investor/InvestorInboxScreen': /Welcome/, 'portal/NotificationsScreen': /Hello/,
 };
@@ -159,7 +159,7 @@ describe('admin app', () => {
     const { fireEvent } = require('@testing-library/react-native');
     const Comp = require('../src/screens/admin/AdminReportsScreen').default;
     const view = await render(<Harness component={Comp} params={{}} />);
-    await fireEvent.press(screen.getByText('Office report'));
+    await fireEvent.press(screen.getByText('Office'));
     await waitFor(() => expect(screen.getAllByText(/Rahim Uddin/).length).toBeGreaterThan(0));
     await fireEvent.press(screen.getByText('Cash book'));
     await waitFor(() => expect(screen.getAllByText(/Flat booking money/).length).toBeGreaterThan(0));

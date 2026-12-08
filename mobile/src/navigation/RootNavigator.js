@@ -46,7 +46,7 @@ export default function RootNavigator() {
           // Admin app: native Live / Approvals / Reports only (no web view).
           <>
             <Stack.Screen name="AdminTabs" component={AdminNavigator} options={{ headerShown: false }} />
-            <Stack.Screen name="AdminNotifications" component={AdminNotificationsScreen} options={{ title: 'Notifications' }} />
+            <Stack.Screen name="AdminNotifications" component={AdminNotificationsScreen} options={{ title: 'Notifications', headerStyle: { backgroundColor: '#f6f5f0' }, headerShadowVisible: false }} />
           </>
         ) : session.kind === 'staff' ? (
           <>

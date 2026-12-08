@@ -1,30 +1,34 @@
-// Admin notifications (the same list as the bell on the web topbar).
+// Admin · Notifications (same list as the bell on the web). Tap a request to open Approvals.
 import { useEffect } from 'react';
 import { View } from 'react-native';
+import { Bell, BellOff, FileText } from 'lucide-react-native';
 import { getStaffNotifications, markStaffNotificationsRead } from '../../api/adminLive';
-import { Card, Empty, ErrorBox, List, Loading, Sub, T, useAsync } from '../../components/ui';
-import { colors } from '../../theme';
-import { fmtDateTime } from '../../utils/format';
+import { useAsync } from '../../components/ui';
+import { K, TINT, Page, Group, ListRow, IconTile, EmptyState, ErrorLine, Skeleton, typeLook, when } from './kit';
+
+const isRequest = (t) => /Request$|Requisition|Expense|Voucher|Leave|Advance|Correction|Lunch|Budget/.test(t || '');
 
 export default function AdminNotificationsScreen({ navigation }) {
-  const { data, loading, error, refreshing, refresh, reload } = useAsync(getStaffNotifications);
+  const { data, error, refreshing, refresh, reload } = useAsync(getStaffNotifications);
   useEffect(() => { markStaffNotificationsRead().catch(() => {}); }, []);
-  if (loading) return <Loading />;
-  const list = Array.isArray(data) ? data : [];
+  const list = Array.isArray(data) ? data : null;
   return (
-    <List
-      data={list}
-      refreshing={refreshing}
-      onRefresh={refresh}
-      header={<ErrorBox message={error} onRetry={reload} />}
-      empty={<Empty text="No notifications" />}
-      renderItem={({ item: n }) => (
-        <Card style={n.read === false ? { borderColor: colors.forest } : null} onPress={/Request$|Requisition/.test(n.type || '') ? () => navigation.navigate('AdminTabs', { screen: 'AdminApprovals' }) : undefined}>
-          <T>{n.message}</T>
-          <View style={{ height: 4 }} />
-          <Sub>{fmtDateTime(n.createdAt)}</Sub>
-        </Card>
+    <Page refreshing={refreshing} onRefresh={refresh}>
+      <ErrorLine message={error} onRetry={reload} />
+      {!list ? <Skeleton rows={6} /> : list.length === 0 ? <EmptyState icon={BellOff} title="No notifications" tint={TINT.slate} /> : (
+        <Group>
+          {list.map((n) => {
+            const l = typeLook(n.type);
+            const icon = l.Icon === FileText ? Bell : l.Icon;
+            const go = isRequest(n.type) ? () => navigation.navigate('AdminTabs', { screen: 'AdminApprovals' }) : undefined;
+            return (
+              <ListRow key={n.id} leading={<IconTile icon={icon} tint={l.Icon === FileText ? TINT.sky : l.tint} />}
+                title={n.message} titleLines={2} subtitle={when(n.createdAt)} onPress={go}
+                right={n.read === false ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: K.forest }} /> : null} />
+            );
+          })}
+        </Group>
       )}
-    />
+    </Page>
   );
 }
