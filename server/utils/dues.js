@@ -82,7 +82,7 @@ async function getLunchBilling() {
     return {
       rate: Number(row.lunchRate) || 0,
       chargeFrom: dayStr(row.lunchChargeFrom),
-      defaultAttending: !!row.defaultAttending,
+      defaultAttending: true, // no answer = eating; only an explicit No is not billed
       // Flat monthly charge (migrate-lunch-weekly.js) from this month on, instead of per meal
       monthlyFee,
       monthlyFrom: monthlyFee > 0 ? (dayStr(row.get('monthlyFeeFrom')) || `${todayStr().slice(0, 7)}-01`) : null,

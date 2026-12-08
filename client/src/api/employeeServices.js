@@ -81,3 +81,36 @@ export async function cancelLunchCredit(id) {
   const res = await api.delete(`/lunch/credits/${id}`);
   return res.data;
 }
+
+/* ---------- Lunch: admin Yes / No for one employee on one day ---------- */
+export async function setLunchAttendanceAdmin(date, employeeId, attending) {
+  const res = await api.put('/lunch/attendance', { date, employeeId, attending });
+  return res.data;
+}
+
+/* ---------- Lunch bill (monthly lunch charge allocation) ---------- */
+export async function getLunchBill(year, month) {
+  const res = await api.get('/lunch/bill', { params: { year, month } });
+  return res.data;
+}
+
+// items: [{ employeeId, amount }]
+export async function allocateLunchBill(year, month, items) {
+  const res = await api.post('/lunch/bill/allocate', { year, month, items });
+  return res.data;
+}
+
+export async function excludeLunchBill(year, month, employeeIds) {
+  const res = await api.post('/lunch/bill/exclude', { year, month, employeeIds });
+  return res.data;
+}
+
+export async function resetLunchBill(year, month, employeeIds) {
+  const res = await api.post('/lunch/bill/reset', { year, month, employeeIds });
+  return res.data;
+}
+
+export async function addMissedLunchToSalary(year, month, employeeIds) {
+  const res = await api.post('/lunch/bill/missed', { year, month, employeeIds });
+  return res.data;
+}

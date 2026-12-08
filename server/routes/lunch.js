@@ -43,7 +43,7 @@ router.get('/settings', auth, async (req, res) => {
 router.put('/settings', auth, async (req, res) => {
   try {
     const { LunchSetting } = getEmployeeServiceModels();
-    const { enabled, cutoffTime, defaultAttending, lunchRate, lunchChargeFrom, monthlyFeeFrom } = req.body || {};
+    const { enabled, cutoffTime, lunchRate, lunchChargeFrom, monthlyFeeFrom } = req.body || {};
     const monthlyFee = money(req.body?.monthlyFee);
     const missedLunchAmount = money(req.body?.missedLunchAmount);
     if (monthlyFee !== undefined && (!Number.isFinite(monthlyFee) || monthlyFee < 0 || monthlyFee > 1000000)) return res.status(400).json({ message: 'Monthly lunch charge must be 0 or more.' });
@@ -58,7 +58,7 @@ router.put('/settings', auth, async (req, res) => {
     if (!row) row = LunchSetting.build({});
     if (typeof enabled === 'boolean') row.enabled = enabled;
     if (cutoffTime !== undefined) row.cutoffTime = cutoffTime;
-    if (typeof defaultAttending === 'boolean') row.defaultAttending = defaultAttending;
+    row.defaultAttending = true; // lunch is Yes for everyone unless they say No
     if (rate !== undefined) {
       // Turning billing on: start from the chosen day (default today), never from old months.
       if (rate > 0 && !(Number(row.lunchRate) > 0) && !lunchChargeFrom) row.lunchChargeFrom = todayStr();
@@ -118,7 +118,9 @@ router.get('/week', auth, async (req, res) => {
           no,
           unanswered,
           // Expected plates = yes answers + (unanswered if default is "eats")
-          expected: noLunch ? 0 : yes + (settings.defaultAttending ? unanswered : 0),
+          expected: noLunch ? 0 : yes + unanswered,
+          // everyone not marked No is eating
+          eating: noLunch ? 0 : yes + unanswered,
           total: activeCount,
         },
       });
@@ -367,6 +369,221 @@ router.delete('/credits/:id', auth, async (req, res) => {
     row.settledAt = new Date();
     await row.save();
     res.json(creditJson(row));
+  } catch (err) {
+    sendServiceError(res, err);
+  }
+});
+
+/* ---------- Admin marks Yes / No for one employee on one day ---------- */
+router.put('/attendance', auth, async (req, res) => {
+  try {
+    const { LunchAttendance } = getEmployeeServiceModels();
+    const { date, employeeId, attending } = req.body || {};
+    if (!isValidDateStr(date)) return res.status(400).json({ message: 'Invalid date' });
+    if (typeof attending !== 'boolean') return res.status(400).json({ message: 'Say yes or no.' });
+    if (isWeeklyOff(date)) return res.status(400).json({ message: 'No office lunch on the weekly off day.' });
+    const emp = await Employee.findByPk(Number(employeeId), { attributes: ['id'] });
+    if (!emp) return res.status(404).json({ message: 'Employee not found' });
+    const [row] = await LunchAttendance.findOrCreate({ where: { employeeId: emp.id, date }, defaults: { attending } });
+    if (row.attending !== attending) { row.attending = attending; await row.save(); }
+    res.json({ date, employeeId: emp.id, attending });
+  } catch (err) {
+    sendServiceError(res, err);
+  }
+});
+
+/* ---------- Lunch bill: allocate the monthly lunch charge ---------- */
+// One SalaryDeduction row (source 'Lunch', one per employee and month) is the allocation:
+//   Pending  = allocated, cut from the next salary paid for that month or later
+//   Applied + paySlipId = already cut on a paid payslip
+//   Applied, amount 0, no payslip = excluded (no lunch charge that month)
+// Months without a row are still billed automatically when the monthly charge is on.
+const { SalaryDeduction, PaySlip } = require('../models/associations');
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const ymOf = (q) => {
+  const year = Number(q.year); const month = Number(q.month);
+  if (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) return null;
+  return { year, month };
+};
+const EXCLUDED_NOTE = 'Excluded from lunch charge';
+const lunchTitle = (year, month, amount) => `Lunch – ${MONTH_SHORT[month - 1]} ${year} (monthly ৳${Number(amount).toLocaleString('en-IN')})`;
+const dueDateOf = (year, month) => `${year}-${String(month).padStart(2, '0')}-01`;
+
+async function syncDrafts(employeeIds, actor) {
+  const { syncEmployeeDrafts } = require('../utils/payroll');
+  for (const id of employeeIds) {
+    try { await syncEmployeeDrafts(id, actor); } catch (e) { console.error('Lunch bill: draft sync failed:', e.message); }
+  }
+}
+
+router.get('/bill', auth, async (req, res) => {
+  try {
+    const { LunchCredit } = getEmployeeServiceModels();
+    const ym = ymOf(req.query);
+    if (!ym) return res.status(400).json({ message: 'Pick a month.' });
+    const settings = await getLunchSettings();
+    const fee = Number(settings.monthlyFee) || 0;
+
+    const [emps, rows, slips, credits] = await Promise.all([
+      Employee.findAll({ where: { status: 'Active' }, attributes: ['id', 'name', 'code', 'department', 'designation', 'joiningDate'], order: [['name', 'ASC']] }),
+      SalaryDeduction.findAll({ where: { source: 'Lunch', year: ym.year, month: ym.month, type: 'Deduction', carriedFromId: null } }),
+      PaySlip.findAll({ where: { year: ym.year, month: ym.month }, attributes: ['employeeId', 'status'] }),
+      LunchCredit.findAll({ where: { status: ['Open', 'Requested'] }, attributes: ['employeeId', 'amount'] }),
+    ]);
+    const rowBy = new Map(rows.map((r) => [r.employeeId, r]));
+    const slipBy = new Map(slips.map((s) => [s.employeeId, s.status]));
+    const miss = new Map();
+    credits.forEach((c) => {
+      const m = miss.get(c.employeeId) || { count: 0, amount: 0 };
+      m.count += 1; m.amount = round2(m.amount + Number(c.amount || 0));
+      miss.set(c.employeeId, m);
+    });
+
+    const out = emps.map((e) => {
+      const r = rowBy.get(e.id);
+      let status = 'auto'; // not allocated yet: still billed automatically when the monthly charge is on
+      let amount = fee;
+      if (r) {
+        if (r.status === 'Applied' && r.paySlipId) { status = 'charged'; amount = round2(r.amount); }
+        else if (r.status === 'Applied') { status = 'excluded'; amount = 0; }
+        else { status = 'allocated'; amount = round2(r.amount); }
+      }
+      return {
+        ...e.toJSON(), status, amount, rowId: r?.id || null,
+        slipStatus: slipBy.get(e.id) || null,
+        missed: miss.get(e.id) || { count: 0, amount: 0 },
+      };
+    });
+    const sum = (list) => round2(list.reduce((s, r) => s + r.amount, 0));
+    const by = (st) => out.filter((r) => r.status === st);
+    res.json({
+      year: ym.year, month: ym.month, monthlyFee: fee, missedLunchAmount: Number(settings.missedLunchAmount ?? 120),
+      summary: {
+        employees: out.length,
+        allocated: { count: by('allocated').length, amount: sum(by('allocated')) },
+        charged: { count: by('charged').length, amount: sum(by('charged')) },
+        auto: { count: by('auto').length, amount: fee > 0 ? round2(by('auto').length * fee) : 0 },
+        excluded: { count: by('excluded').length },
+        missed: { count: out.reduce((s, r) => s + r.missed.count, 0), amount: round2(out.reduce((s, r) => s + r.missed.amount, 0)) },
+      },
+      rows: out,
+    });
+  } catch (err) {
+    sendServiceError(res, err);
+  }
+});
+
+// POST /bill/allocate { year, month, items: [{ employeeId, amount }] }
+router.post('/bill/allocate', auth, async (req, res) => {
+  try {
+    const ym = ymOf(req.body || {});
+    if (!ym) return res.status(400).json({ message: 'Pick a month.' });
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!items.length) return res.status(400).json({ message: 'Pick at least one employee.' });
+    const actor = req.user?.name || 'Admin';
+    const sequelize = require('../config/db');
+    const clean = [];
+    for (const it of items) {
+      const employeeId = Number(it?.employeeId); const amount = round2(it?.amount);
+      if (!Number.isInteger(employeeId) || employeeId < 1) continue;
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) return res.status(400).json({ message: 'Every amount must be more than 0.' });
+      clean.push({ employeeId, amount });
+    }
+    if (!clean.length) return res.status(400).json({ message: 'Pick at least one employee.' });
+
+    const result = { created: 0, updated: 0, skipped: 0 };
+    await sequelize.transaction(async (t) => {
+      for (const it of clean) {
+        const ex = await SalaryDeduction.findOne({
+          where: { employeeId: it.employeeId, source: 'Lunch', year: ym.year, month: ym.month, type: 'Deduction', carriedFromId: null },
+          transaction: t, lock: t.LOCK.UPDATE,
+        });
+        if (ex && ex.status === 'Applied' && ex.paySlipId) { result.skipped += 1; continue; } // already cut from a paid salary
+        if (ex) {
+          ex.amount = it.amount; ex.title = lunchTitle(ym.year, ym.month, it.amount); ex.note = 'Monthly lunch charge';
+          ex.status = 'Pending'; ex.addedBy = actor;
+          await ex.save({ transaction: t });
+          result.updated += 1;
+        } else {
+          await SalaryDeduction.create({
+            employeeId: it.employeeId, title: lunchTitle(ym.year, ym.month, it.amount), amount: it.amount,
+            month: ym.month, year: ym.year, note: 'Monthly lunch charge', type: 'Deduction', status: 'Pending',
+            source: 'Lunch', dueDate: dueDateOf(ym.year, ym.month), addedBy: actor,
+          }, { transaction: t });
+          result.created += 1;
+        }
+      }
+    });
+    await syncDrafts(clean.map((c) => c.employeeId), actor);
+    res.json(result);
+  } catch (err) {
+    sendServiceError(res, err);
+  }
+});
+
+// POST /bill/exclude { year, month, employeeIds } — no lunch charge for them this month
+router.post('/bill/exclude', auth, async (req, res) => {
+  try {
+    const ym = ymOf(req.body || {});
+    if (!ym) return res.status(400).json({ message: 'Pick a month.' });
+    const ids = [...new Set((req.body?.employeeIds || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+    if (!ids.length) return res.status(400).json({ message: 'Pick at least one employee.' });
+    const actor = req.user?.name || 'Admin';
+    let done = 0; let skipped = 0;
+    for (const employeeId of ids) {
+      const ex = await SalaryDeduction.findOne({ where: { employeeId, source: 'Lunch', year: ym.year, month: ym.month, type: 'Deduction', carriedFromId: null } });
+      if (ex && ex.status === 'Applied' && ex.paySlipId) { skipped += 1; continue; }
+      if (ex) {
+        Object.assign(ex, { amount: 0, status: 'Applied', paySlipId: null, settledMonth: null, settledYear: null, note: EXCLUDED_NOTE, addedBy: actor });
+        await ex.save();
+      } else {
+        await SalaryDeduction.create({
+          employeeId, title: `Lunch – ${MONTH_SHORT[ym.month - 1]} ${ym.year} (excluded)`, amount: 0, month: ym.month, year: ym.year,
+          note: EXCLUDED_NOTE, type: 'Deduction', status: 'Applied', source: 'Lunch', dueDate: dueDateOf(ym.year, ym.month), addedBy: actor,
+        });
+      }
+      done += 1;
+    }
+    await syncDrafts(ids, actor);
+    res.json({ excluded: done, skipped });
+  } catch (err) {
+    sendServiceError(res, err);
+  }
+});
+
+// POST /bill/reset { year, month, employeeIds } — back to automatic (removes an allocation or exclusion)
+router.post('/bill/reset', auth, async (req, res) => {
+  try {
+    const ym = ymOf(req.body || {});
+    if (!ym) return res.status(400).json({ message: 'Pick a month.' });
+    const ids = [...new Set((req.body?.employeeIds || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+    if (!ids.length) return res.status(400).json({ message: 'Pick at least one employee.' });
+    let done = 0;
+    for (const employeeId of ids) {
+      const ex = await SalaryDeduction.findOne({ where: { employeeId, source: 'Lunch', year: ym.year, month: ym.month, type: 'Deduction', carriedFromId: null } });
+      if (!ex || (ex.status === 'Applied' && ex.paySlipId)) continue;
+      await ex.destroy();
+      done += 1;
+    }
+    await syncDrafts(ids, req.user?.name || 'Admin');
+    res.json({ reset: done });
+  } catch (err) {
+    sendServiceError(res, err);
+  }
+});
+
+// POST /bill/missed { year, month, employeeIds } — add every unpaid missed-lunch credit of these
+// employees to that month's salary (same as Missed lunch > Add to salary)
+router.post('/bill/missed', auth, async (req, res) => {
+  try {
+    const { LunchCredit } = getEmployeeServiceModels();
+    const ym = ymOf(req.body || {});
+    if (!ym) return res.status(400).json({ message: 'Pick a month.' });
+    const ids = [...new Set((req.body?.employeeIds || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+    if (!ids.length) return res.status(400).json({ message: 'Pick at least one employee.' });
+    const credits = await LunchCredit.findAll({ where: { employeeId: ids, status: OPEN_STATES }, attributes: ['id'] });
+    if (!credits.length) return res.status(400).json({ message: 'These employees have no unpaid missed lunch.' });
+    res.json(await settleCredits(credits.map((c) => c.id), { method: 'Salary', year: ym.year, month: ym.month, actor: req.user?.name || 'Admin' }));
   } catch (err) {
     sendServiceError(res, err);
   }

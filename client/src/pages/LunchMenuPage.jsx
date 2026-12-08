@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  ChevronLeft, ChevronRight, Loader2, Save, Settings2, Users, UtensilsCrossed, UserCheck, HandCoins, CalendarDays, AlertTriangle,
+  ChevronLeft, ChevronRight, Loader2, Save, Settings2, Users, UtensilsCrossed, HandCoins, Wallet, CalendarDays, AlertTriangle, UserX,
 } from 'lucide-react';
 import {
   KpiCard, PageHeader, PageShell, ViewDrawer, ErrorBanner, Toast, useToast, btnOutline, btnPrimary, cardClass, inputClass,
 } from '../components/inventory/AdjustmentKit';
 import {
   getLunchWeek, saveLunchMenu, clearLunchMenu, saveLunchSettings, getLunchHeadcount,
-  getLunchCredits,
+  getLunchCredits, setLunchAttendanceAdmin,
 } from '../api/employeeServices';
 import WeeklyMenuPanel from './lunch/WeeklyMenuPanel';
 import MissedLunchPanel from './lunch/MissedLunchPanel';
+import LunchBillPanel from './lunch/LunchBillPanel';
 
 const TZ = 'Asia/Dhaka';
 const todayISO = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
@@ -31,6 +32,7 @@ const bdt = (n) => `৳${(Number(n) || 0).toLocaleString('en-IN', { maximumFract
 const TABS = [
   ['weekly', 'Weekly menu'],
   ['week', 'This week'],
+  ['bill', 'Lunch bill'],
   ['missed', 'Missed lunch'],
   ['settings', 'Charges & settings'],
 ];
@@ -95,7 +97,7 @@ function DayCard({ day, isToday, onSaved, onHeadcount, setToast }) {
           {isToday && <span className="ml-2 rounded-full bg-lime-200 px-2 py-0.5 text-[10px] font-bold uppercase text-forest">Today</span>}
         </p>
         <button type="button" onClick={() => onHeadcount(day.date)} className="inline-flex items-center gap-1 text-xs font-semibold text-forest hover:underline">
-          <Users className="size-3.5" /> {day.counts.expected} plates
+          <Users className="size-3.5" /> {day.counts.eating ?? day.counts.expected} eating
         </button>
       </div>
 
@@ -120,7 +122,7 @@ function DayCard({ day, isToday, onSaved, onHeadcount, setToast }) {
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-100 pt-3">
         <p className="text-[11px] text-slate-500">
-          Eating {day.counts.yes} · Not {day.counts.no} · No answer {day.counts.unanswered}
+          Yes {day.counts.yes + day.counts.unanswered} · No {day.counts.no}
         </p>
         <div className="flex gap-1.5">
           {day.source === 'date' && (
@@ -138,7 +140,6 @@ function DayCard({ day, isToday, onSaved, onHeadcount, setToast }) {
 function SettingsCard({ settings, onSaved, setToast }) {
   const [enabled, setEnabled] = useState(!!settings.enabled);
   const [cutoffTime, setCutoff] = useState(settings.cutoffTime || '10:30');
-  const [defaultAttending, setDefault] = useState(!!settings.defaultAttending);
   const [lunchRate, setLunchRate] = useState(settings.lunchRate ? String(settings.lunchRate) : '');
   const [chargeFrom, setChargeFrom] = useState(settings.lunchChargeFrom ? String(settings.lunchChargeFrom).slice(0, 10) : '');
   const [monthlyFee, setMonthlyFee] = useState(settings.monthlyFee ? String(settings.monthlyFee) : '');
@@ -168,7 +169,7 @@ function SettingsCard({ settings, onSaved, setToast }) {
     setError('');
     try {
       await saveLunchSettings({
-        enabled, cutoffTime, defaultAttending,
+        enabled, cutoffTime,
         lunchRate: lunchRate === '' ? 0 : Number(lunchRate),
         ...(chargeFrom ? { lunchChargeFrom: chargeFrom } : {}),
         monthlyFee: monthlyFee === '' ? 0 : Number(monthlyFee),
@@ -196,13 +197,7 @@ function SettingsCard({ settings, onSaved, setToast }) {
           <label className="mb-1 block text-xs font-medium text-slate-500">Cut-off time for today</label>
           <input type="time" value={cutoffTime} onChange={(e) => setCutoff(e.target.value)} className={inputClass} />
         </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-500">If an employee doesn't answer</label>
-          <select value={defaultAttending ? 'yes' : 'no'} onChange={(e) => setDefault(e.target.value === 'yes')} className={inputClass}>
-            <option value="yes">Count them as eating</option>
-            <option value="no">Count them as not eating</option>
-          </select>
-        </div>
+        <p className="self-end text-[11px] leading-relaxed text-slate-500">Lunch is Yes for everyone every day. It counts as No only when the employee or admin marks No.</p>
       </div>
       <div className="mt-4 grid gap-4 border-t border-stone-100 pt-4 sm:grid-cols-3">
         <div>
@@ -298,6 +293,21 @@ export default function LunchMenuPage() {
     }
   }
 
+  async function markAttendance(row, attending) {
+    if (row.attending === attending) return;
+    const date = headcount.date;
+    try {
+      await setLunchAttendanceAdmin(date, row.id, attending);
+      setHeadcount((h) => {
+        const rows = h.data.rows.map((x) => (x.id === row.id ? { ...x, attending, answered: true } : x));
+        return { ...h, data: { ...h.data, rows, yes: rows.filter((x) => x.attending).length, no: rows.filter((x) => !x.attending).length } };
+      });
+      load();
+    } catch (err) {
+      setToast({ type: 'err', message: errMsg(err, 'Could not save.') });
+    }
+  }
+
   const todayDay = data?.days.find((d) => d.date === today);
   const menuDays = (data?.days || []).filter((d) => !d.weeklyOff && (d.items.length || d.noLunch)).length;
   const workDays = (data?.days || []).filter((d) => !d.weeklyOff).length;
@@ -309,6 +319,7 @@ export default function LunchMenuPage() {
         title="Lunch Menu"
         subtitle="Set the menu once per weekday, it repeats every week. Employees see it in their portal and app."
       >
+        <button type="button" onClick={() => setTab('bill')} className={btnPrimary}><Wallet className="size-4" /> Allocate lunch bill</button>
         {tab === 'week' && <div className="flex items-center gap-1">
           <button type="button" onClick={() => setFrom((f) => addDays(f, -7))} className={btnOutline} aria-label="Previous week"><ChevronLeft className="size-4" /></button>
           <button type="button" onClick={() => setFrom(weekStart(today))} className={btnOutline}>This week</button>
@@ -319,8 +330,8 @@ export default function LunchMenuPage() {
       <ErrorBanner message={error} onRetry={load} />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <KpiCard label="Plates today" value={todayDay ? todayDay.counts.expected : '—'} hint="Eating + not answered (by setting)" icon={UtensilsCrossed} tone="forest" loading={loading && !data} />
-        <KpiCard label="Said yes today" value={todayDay ? todayDay.counts.yes : '—'} icon={UserCheck} tone="lime" loading={loading && !data} />
+        <KpiCard label="Lunch today: Yes" value={todayDay ? (todayDay.noLunch ? 0 : todayDay.counts.yes + todayDay.counts.unanswered) : '—'} hint="Everyone is Yes unless they say No" icon={UtensilsCrossed} tone="forest" loading={loading && !data} />
+        <KpiCard label="Lunch today: No" value={todayDay ? (todayDay.noLunch ? todayDay.counts.total : todayDay.counts.no) : '—'} hint={todayDay ? `of ${todayDay.counts.total} employees` : ''} icon={UserX} tone="amber" loading={loading && !data} />
         <KpiCard label="Missed lunch claims" value={credits ? bdt(credits.requested.amount) : '—'} hint={credits ? `${credits.requested.count} waiting · ${bdt(credits.unpaid)} unpaid in total` : ''} icon={HandCoins} tone="amber" loading={!credits && loading} />
         <KpiCard label="Monthly charge" value={data?.settings ? (Number(data.settings.monthlyFee) > 0 ? bdt(data.settings.monthlyFee) : 'Off') : '—'} hint={`Menu set ${menuDays} / ${workDays} days this week`} icon={CalendarDays} tone="slate" loading={loading && !data} />
       </div>
@@ -338,6 +349,8 @@ export default function LunchMenuPage() {
       {tab === 'weekly' && (
         <WeeklyMenuPanel todayDow={new Date(`${today}T00:00:00Z`).getUTCDay()} setToast={setToast} onChanged={load} />
       )}
+
+      {tab === 'bill' && <LunchBillPanel setToast={setToast} onChanged={load} />}
 
       {tab === 'missed' && (
         <MissedLunchPanel defaultAmount={data?.settings?.missedLunchAmount ?? 120} setToast={setToast} onChanged={load} />
@@ -359,19 +372,20 @@ export default function LunchMenuPage() {
         {headcount?.data && (
           <>
             <div className="mb-4 grid grid-cols-2 gap-3">
-              <div className={`${cardClass} p-4`}><p className="text-xs text-slate-500">Eating</p><p className="text-2xl font-bold text-forest">{headcount.data.yes}</p></div>
-              <div className={`${cardClass} p-4`}><p className="text-xs text-slate-500">Not eating</p><p className="text-2xl font-bold text-slate-700">{headcount.data.no}</p></div>
+              <div className={`${cardClass} p-4`}><p className="text-xs text-slate-500">Yes</p><p className="text-2xl font-bold text-forest">{headcount.data.yes}</p></div>
+              <div className={`${cardClass} p-4`}><p className="text-xs text-slate-500">No</p><p className="text-2xl font-bold text-slate-700">{headcount.data.no}</p></div>
             </div>
             <div className={`${cardClass} divide-y divide-stone-100`}>
               {headcount.data.rows.map((r) => (
                 <div key={r.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-slate-800">{r.name}</p>
-                    <p className="text-[11px] text-slate-400">{[r.code, r.department].filter(Boolean).join(' · ')}{r.answered ? '' : ' · no answer'}</p>
+                    <p className="text-[11px] text-slate-400">{[r.code, r.department].filter(Boolean).join(' · ')}{r.answered ? '' : ' · Yes by default'}</p>
                   </div>
-                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${r.attending ? 'bg-lime-200 text-forest' : 'bg-stone-100 text-slate-500'}`}>
-                    {r.attending ? 'Eating' : 'Not eating'}
-                  </span>
+                  <div className="inline-flex overflow-hidden rounded-lg border border-stone-200 text-[11px] font-semibold">
+                    <button type="button" disabled={headcount.data.noLunch} onClick={() => markAttendance(r, true)} className={`px-2.5 py-1 ${r.attending ? 'bg-forest text-white' : 'bg-white text-slate-500 hover:bg-stone-50'}`}>Yes</button>
+                    <button type="button" disabled={headcount.data.noLunch} onClick={() => markAttendance(r, false)} className={`px-2.5 py-1 ${!r.attending ? 'bg-rose-600 text-white' : 'bg-white text-slate-500 hover:bg-stone-50'}`}>No</button>
+                  </div>
                 </div>
               ))}
             </div>

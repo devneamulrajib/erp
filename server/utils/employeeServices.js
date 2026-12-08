@@ -81,7 +81,8 @@ const DEFAULT_LUNCH_SETTINGS = {
 
 async function getLunchSettings() {
   const row = await findLunchSettingRow();
-  return row ? { ...DEFAULT_LUNCH_SETTINGS, ...row.toJSON() } : { ...DEFAULT_LUNCH_SETTINGS };
+  // Everyone is counted as eating every day unless they (or admin) say No.
+  return { ...DEFAULT_LUNCH_SETTINGS, ...(row ? row.toJSON() : {}), defaultAttending: true };
 }
 
 // Office week order for the weekly menu: Saturday first, Friday (weekly off) last.
