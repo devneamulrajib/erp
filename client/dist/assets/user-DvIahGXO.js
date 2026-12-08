@@ -1,1 +1,0 @@
-import{kt as e}from"./index-DH1-bak2.js";async function t(){return(await e.get(`/users`)).data}export{t};
