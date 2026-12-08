@@ -14,6 +14,8 @@
 //   POST /push-test                         test push to admin devices (admin)
 //   GET|POST /cron/daily-report?token=      cPanel cron fallback (CRON_TOKEN)
 //   GET|POST /cron/backup?token=            cPanel cron fallback (CRON_TOKEN)
+//   GET|POST /cron/tick?token=              cPanel cron every 15 min: runs whatever is due
+//                                           (same rules as the in-app scheduler, safe to call often)
 const router = require('express').Router();
 const crypto = require('crypto');
 const fs = require('fs');
@@ -22,7 +24,7 @@ const { requireAdmin } = require('../middleware/permissions');
 const { buildSnapshot } = require('../utils/adminLive');
 const { buildDailyReport, deliverDailyReport, runDailyReport, buildPdf } = require('../utils/dailyReport');
 const backup = require('../utils/dbBackup');
-const { runBackupJob } = require('../utils/dailyJobs');
+const { runBackupJob, tick } = require('../utils/dailyJobs');
 const { lastRuns } = require('../utils/jobLock');
 const { pushToAdmins, isExpoToken, adminTokens } = require('../utils/push');
 const { isMailConfigured } = require('../utils/mailer');
@@ -64,6 +66,17 @@ const cronBackup = async (req, res) => {
     fail(res, err);
   }
 };
+const cronTick = async (req, res) => {
+  if (!cronAllowed(req)) return res.status(403).json({ message: 'Forbidden' });
+  try {
+    await tick();
+    res.json({ ok: true, at: new Date() });
+  } catch (err) {
+    fail(res, err);
+  }
+};
+router.get('/cron/tick', cronTick);
+router.post('/cron/tick', cronTick);
 router.get('/cron/daily-report', cronReport);
 router.post('/cron/daily-report', cronReport);
 router.get('/cron/backup', cronBackup);
