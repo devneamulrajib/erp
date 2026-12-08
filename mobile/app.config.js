@@ -20,7 +20,7 @@ module.exports = {
     name: IS_DEV ? 'Trikon ERP (Dev)' : 'Trikon ERP',
     slug: 'trikon-erp',
     scheme: 'trikonerp',
-    version: '1.0.5',
+    version: '1.0.6',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
@@ -41,7 +41,7 @@ module.exports = {
     },
     android: {
       package: IS_DEV ? 'com.trikon.erp.dev' : 'com.trikon.erp',
-      versionCode: 5,
+      versionCode: 6,
       ...(GOOGLE_SERVICES ? { googleServicesFile: GOOGLE_SERVICES } : {}),
       adaptiveIcon: {
         backgroundColor: '#FFFFFF',

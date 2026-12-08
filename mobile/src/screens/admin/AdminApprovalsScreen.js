@@ -2,21 +2,23 @@
 // Uses the same endpoints as the web (Approval Center, fund requisitions,
 // leave, attendance corrections, advances), so all rules and logs stay the same.
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Check, X, ExternalLink, AlertTriangle } from 'lucide-react-native';
+import { Check, X, Info, AlertTriangle } from 'lucide-react-native';
 import { getLiveSnapshot, quickActions, approveItem, rejectItem } from '../../api/adminLive';
-import { Button, Card, Empty, ErrorBox, Input, List, Loading, Row, Segmented, Sheet, Sub, T, useAsync } from '../../components/ui';
+import { Button, Card, Empty, ErrorBox, Input, KV, List, Loading, Row, Segmented, Sheet, Sub, T, useAsync } from '../../components/ui';
+import { WEB_URL } from '../../config';
 import { colors } from '../../theme';
 import { money, fmtDateTime, errMsg } from '../../utils/format';
 
-export default function AdminApprovalsScreen({ navigation }) {
+export default function AdminApprovalsScreen() {
   const { data, loading, error, refreshing, refresh, reload } = useAsync(() => getLiveSnapshot());
   const [type, setType] = useState('');
   const [decision, setDecision] = useState(null);
   const [note, setNote] = useState('');
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState(null);
 
   useFocusEffect(useCallback(() => {
     const id = setInterval(reload, 30000);
@@ -74,8 +76,8 @@ export default function AdminApprovalsScreen({ navigation }) {
                 <Row gap={6}>
                   {acts.approve ? <Button small title="Approve" icon={<Check size={14} color={colors.white} />} style={{ backgroundColor: colors.forest, borderColor: colors.forest }} onPress={() => open(i, 'approve')} /> : null}
                   {acts.reject ? <Button small variant="danger" title="Reject" icon={<X size={14} color={colors.red} />} onPress={() => open(i, 'reject')} /> : null}
-                  <Pressable hitSlop={8} onPress={() => navigation.navigate('ErpWeb', { title: i.typeLabel, path: i.openPath || '/accounts-module/approval-center' })} style={{ padding: 6 }}>
-                    <ExternalLink size={18} color={colors.muted} />
+                  <Pressable hitSlop={8} onPress={() => setInfo(i)} style={{ padding: 6 }}>
+                    <Info size={18} color={colors.muted} />
                   </Pressable>
                 </Row>
               </Row>
@@ -83,6 +85,37 @@ export default function AdminApprovalsScreen({ navigation }) {
           );
         }}
       />
+      <Sheet visible={!!info} onClose={() => setInfo(null)} title={info?.typeLabel || 'Request'}>
+        {info ? (
+          <View>
+            <T bold style={{ marginBottom: 6 }}>{info.title}</T>
+            <KV label="Reference" value={info.reference} />
+            <KV label="Requested by" value={info.requestedBy} />
+            <KV label="Date" value={fmtDateTime(info.date)} />
+            {info.amount ? <KV label="Amount" value={money(info.amount)} strong /> : null}
+            {Object.entries(info.details || {}).filter(([, v]) => v !== null && v !== undefined && v !== '' && typeof v !== 'object').map(([k, v]) => (
+              <KV key={k} label={k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())} value={String(v)} />
+            ))}
+            {(() => {
+              const acts = quickActions(info);
+              if (acts.approve || acts.reject) {
+                return (
+                  <Row gap={8} style={{ marginTop: 14 }}>
+                    {acts.approve ? <Button title="Approve" style={{ flex: 1, backgroundColor: colors.forest, borderColor: colors.forest }} onPress={() => { const it = info; setInfo(null); open(it, 'approve'); }} /> : null}
+                    {acts.reject ? <Button title="Reject" variant="danger" style={{ flex: 1 }} onPress={() => { const it = info; setInfo(null); open(it, 'reject'); }} /> : null}
+                  </Row>
+                );
+              }
+              return (
+                <View style={{ marginTop: 14 }}>
+                  <Sub style={{ marginBottom: 8 }}>This request needs the full form (items, accounts). Open it in the browser to approve.</Sub>
+                  <Button variant="outline" title="Open in browser" onPress={() => Linking.openURL(`${WEB_URL}${info.openPath || '/accounts-module/approval-center'}`).catch(() => {})} />
+                </View>
+              );
+            })()}
+          </View>
+        ) : null}
+      </Sheet>
       <Sheet visible={!!decision} onClose={() => setDecision(null)} title={decision?.mode === 'approve' ? 'Approve request' : 'Reject request'}>
         {decision ? (
           <View>

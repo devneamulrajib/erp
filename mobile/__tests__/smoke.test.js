@@ -36,7 +36,19 @@ const liveSnap = {
   approvals: { items: [{ requestType: 'FundRequisition', typeLabel: 'Fund Requisition', id: 1, reference: 'REQ-0001', title: 'Cement money', amount: 5000, requestedBy: 'Acc', date: '2026-12-08', urgent: true }], count: 1, countExcludingPayroll: 1, urgent: 1, totalAmount: 5000, byType: [{ label: 'Fund Requisition', requestType: 'FundRequisition', count: 1 }] },
 };
 
+const officeRep = { from: '2026-12-01', to: '2026-12-08', days: 8, workDays: 7,
+  attendance: { rows: [{ employeeId: 1, name: 'Rahim Uddin', designation: 'Engineer', present: 6, absent: 1, leave: 0, late: 2, workedMinutes: 2880, attendanceRate: 86 }],
+    summary: { employees: 1, presentDays: 6, absentDays: 1, leaveDays: 0, lateDays: 2, totalWorkedMinutes: 2880, avgPerPresentDay: 480, attendanceRate: 86 } },
+  expenses: { total: 300, approved: 0, pending: 300, count: 1, byCategory: [{ category: 'Transport', amount: 300 }] },
+  money: { in: 1000, out: 300, net: 700, byType: [{ label: 'Receipt voucher', direction: 'in', amount: 1000, count: 1 }] } };
+const cashBook = { from: '2026-12-01', to: '2026-12-08', opening: 5000, totalIn: 1000, totalOut: 300, closing: 5700, byHead: [],
+  entries: [{ key: 'V-1', date: '2026-12-02T05:00:00Z', particulars: 'Flat booking money', head: 'Receipt voucher', reference: 'RV-1', cashIn: 1000, cashOut: 0, balance: 6000 },
+    { key: 'V-2', date: '2026-12-03T05:00:00Z', particulars: 'Office tea', head: 'Office Expense voucher', reference: 'OE-1', cashIn: 0, cashOut: 300, balance: 5700 }] };
+
 const ROUTES = [
+  [/admin-live\/office-report/, officeRep],
+  [/admin-live\/cash-book/, cashBook],
+  [/admin-live\/daily-report\/preview/, { date: '2026-12-08', text: 'Daily report text', summaryLine: 'ok' }],
   [/admin-live\/snapshot/, liveSnap],
   [/admin-live\/daily-report\/preview/, { text: '*Daily report*' }],
   [/\/dashboard$/, { cards: { outstandingBalance: 1, paidAmount: 2, pendingQuotations: 1, pendingRequests: 1, totalOrders: 3 }, recentInvoices: [inv], recentRequests: [{ id: 1, code: 'R1', status: 'Open', subject: 'Hi' }] }],
@@ -103,13 +115,13 @@ const SCREENS = {
   'employee/EmployeeDashboardScreen': {}, 'employee/AttendanceScreen': {}, 'employee/TasksScreen': {}, 'employee/TaskDetailScreen': { id: 7 },
   'employee/WorkLogScreen': {}, 'employee/LeaveScreen': {}, 'employee/AdvanceScreen': {}, 'employee/MyRequestsScreen': {}, 'employee/EmployeeProfileScreen': {},
   'investor/InvestorDashboardScreen': {}, 'investor/InvestmentsScreen': {}, 'investor/InvestmentDetailScreen': { id: 5 }, 'investor/InvestorHistoryScreen': {},
-  'admin/AdminLiveScreen': {}, 'admin/AdminApprovalsScreen': {}, 'admin/AdminNotificationsScreen': {},
+  'admin/AdminLiveScreen': {}, 'admin/AdminApprovalsScreen': {}, 'admin/AdminNotificationsScreen': {}, 'admin/AdminReportsScreen': {},
   'investor/InvestorCompareScreen': {}, 'investor/InvestorPaymentsScreen': {}, 'investor/InvestorInboxScreen': {}, 'investor/InvestorProfileScreen': {},
 };
 
 const EXPECT = {
   'portal/PortalDashboardScreen': /INV-1/, 'portal/InvoicesScreen': /INV-1/, 'portal/OrdersScreen': /PO-1/, 'portal/PurchaseOrderScreen': /PO-1/,
-  'portal/MaterialRequisitionScreen': /Rod/, 'admin/AdminLiveScreen': /Rahim Uddin/, 'admin/AdminApprovalsScreen': /Cement money/, 'employee/TasksScreen': /Fix roof/, 'employee/TaskDetailScreen': /Fix roof/,
+  'portal/MaterialRequisitionScreen': /Rod/, 'admin/AdminLiveScreen': /Rahim Uddin/, 'admin/AdminApprovalsScreen': /Cement money/, 'admin/AdminReportsScreen': /Download PDF/, 'employee/TasksScreen': /Fix roof/, 'employee/TaskDetailScreen': /Fix roof/,
   'employee/EmployeeDashboardScreen': /Rahim/, 'investor/InvestmentsScreen': /Tower/, 'investor/InvestmentDetailScreen': /Tower/,
   'investor/InvestorDashboardScreen': /Karim|Tower/, 'investor/InvestorInboxScreen': /Welcome/, 'portal/NotificationsScreen': /Hello/,
 };
@@ -127,6 +139,29 @@ describe('screens render with API data', () => {
     expect(real.map((c) => String(c[0]).slice(0, 300))).toEqual([]);
     expect(screen.root).toBeTruthy();
     if (EXPECT[name]) expect(screen.getAllByText(EXPECT[name]).length).toBeGreaterThan(0);
+    await view.unmount();
+  }, 30000);
+});
+
+describe('admin app', () => {
+  test('reports tabs: office report and cash book render natively', async () => {
+    const { fireEvent } = require('@testing-library/react-native');
+    const Comp = require('../src/screens/admin/AdminReportsScreen').default;
+    const view = await render(<Harness component={Comp} params={{}} />);
+    await fireEvent.press(screen.getByText('Office report'));
+    await waitFor(() => expect(screen.getAllByText(/Rahim Uddin/).length).toBeGreaterThan(0));
+    await fireEvent.press(screen.getByText('Cash book'));
+    await waitFor(() => expect(screen.getAllByText(/Flat booking money/).length).toBeGreaterThan(0));
+    expect(screen.getAllByText(/Closing balance/).length).toBeGreaterThan(0);
+    await view.unmount();
+  }, 30000);
+
+  test('admin tabs: Live, Approvals, Reports only (no web view)', async () => {
+    const Nav = require('../src/navigation/AdminNavigator').default;
+    const view = await render(<Harness component={Nav} params={{}} />);
+    await waitFor(() => expect(screen.getAllByText('Reports').length).toBeGreaterThan(0));
+    expect(screen.getAllByText('Approvals').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Open full ERP/)).toBeNull();
     await view.unmount();
   }, 30000);
 });

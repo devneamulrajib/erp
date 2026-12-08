@@ -1,16 +1,16 @@
 // Admin Live Control Center (native). Same data as the web page /admin/live:
 // pending approvals, today's attendance (in / out / hours), expenses, money in
-// vs out, daily report and database backup. Refreshes every 30 s while open.
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+// vs out. Refreshes every 30 s while open. Reports & downloads live in the Reports tab.
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import {
-  ShieldCheck, UserCheck, Timer, Wallet, Activity, ChevronLeft, ChevronRight, Bell, Database, Send, LayoutGrid,
+  ShieldCheck, UserCheck, Timer, Wallet, Activity, ChevronLeft, ChevronRight, LogIn,
 } from 'lucide-react-native';
-import { getLiveSnapshot, getReportPreview, sendDailyReport, startBackup, sendTestPush } from '../../api/adminLive';
-import { Badge, Button, Card, ErrorBox, Loading, Row, Screen, Segmented, Sub, T, Empty, useAsync } from '../../components/ui';
+import { getLiveSnapshot } from '../../api/adminLive';
+import { Badge, Card, ErrorBox, Loading, Row, Screen, Segmented, Sub, T, Empty, useAsync } from '../../components/ui';
 import { colors, radius } from '../../theme';
-import { money, errMsg } from '../../utils/format';
+import { money } from '../../utils/format';
 
 const TZ = 'Asia/Dhaka';
 const todayDhaka = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
@@ -39,8 +39,6 @@ export default function AdminLiveScreen({ navigation }) {
   const [tab, setTab] = useState('attendance');
   const { data, error, refreshing, refresh, reload } = useAsync(() => getLiveSnapshot(date), [date]);
   const snap = data && data.attendance ? data : null;
-  const [report, setReport] = useState(null);
-  const [busy, setBusy] = useState('');
   const isToday = date === todayDhaka();
 
   useFocusEffect(useCallback(() => {
@@ -48,28 +46,6 @@ export default function AdminLiveScreen({ navigation }) {
     const id = setInterval(reload, 30000);
     return () => clearInterval(id);
   }, [isToday, reload]));
-  useEffect(() => {
-    navigation.setOptions({
-      headerRight: () => (
-        <Row gap={18}>
-          <Pressable hitSlop={10} onPress={() => navigation.navigate('AdminNotifications')}><Bell size={20} color={colors.text2} /></Pressable>
-          <Pressable hitSlop={10} onPress={() => navigation.navigate('StaffHome')}><LayoutGrid size={20} color={colors.text2} /></Pressable>
-        </Row>
-      ),
-    });
-  }, [navigation]);
-  useEffect(() => {
-    if (tab !== 'report') return;
-    getReportPreview(date)
-      .then((r) => setReport({ ...r, key: date }))
-      .catch((e) => setReport({ text: errMsg(e), key: date }));
-  }, [tab, date]);
-
-  const run = async (key, fn) => {
-    setBusy(key);
-    try { await fn(); } catch (e) { Alert.alert('Could not finish', errMsg(e)); } finally { setBusy(''); }
-  };
-
   if (!snap && !error) return <Loading text="Loading live view…" />;
   const a = snap?.attendance?.summary || {};
   const p = snap?.approvals || {};
@@ -104,7 +80,7 @@ export default function AdminLiveScreen({ navigation }) {
             <Kpi icon={Activity} label="Net today" value={money(m.today.net)} sub={`In ${money(m.today.in)} · Out ${money(m.today.out)}`} onPress={() => setTab('money')} tone={colors.lime} />
           </View>
 
-          <Segmented accent={colors.forest} value={tab} onChange={setTab} options={[['attendance', 'Attendance'], ['expenses', 'Expenses'], ['money', 'Money'], ['report', 'Report & backup']]} />
+          <Segmented accent={colors.forest} value={tab} onChange={setTab} options={[['attendance', 'Attendance'], ['expenses', 'Expenses'], ['money', 'Money'], ['logins', 'Logins']]} />
 
           {tab === 'attendance' && (
             snap.attendance.rows.length === 0 ? <Empty text="No employees" /> : snap.attendance.rows.map((r) => (
@@ -161,32 +137,28 @@ export default function AdminLiveScreen({ navigation }) {
             </>
           )}
 
-          {tab === 'report' && (
+          {tab === 'logins' && (
             <>
-              <Card style={{ marginBottom: 10 }}>
-                <T bold>Daily report</T>
-                <Sub>Sent automatically every evening to the admin (email, WhatsApp, this app).</Sub>
-                <Row style={{ marginTop: 10, flexWrap: 'wrap' }}>
-                  <Button small title="Send now" icon={<Send size={14} color={colors.white} />} style={{ backgroundColor: colors.forest, borderColor: colors.forest }} loading={busy === 'send'}
-                    onPress={() => run('send', async () => {
-                      const r = await sendDailyReport(date);
-                      Alert.alert('Daily report', `Email: ${r.email}\nWhatsApp: ${Array.isArray(r.whatsapp) ? r.whatsapp.map((x) => (x.ok ? 'sent' : x.skipped || x.error)).join(', ') : r.whatsapp}\nApp: ${typeof r.push === 'object' ? (r.push.skipped || `${r.push.sent} phone(s)`) : r.push}`);
-                    })} />
-                  <Button small variant="outline" title="Test alarm" icon={<Bell size={14} color={colors.text2} />} loading={busy === 'push'}
-                    onPress={() => run('push', async () => {
-                      const r = await sendTestPush(true);
-                      Alert.alert('Test alert', r.skipped ? r.skipped : `Sent to ${r.sent} phone(s)`);
-                    })} />
-                  <Button small variant="outline" title="Backup now" icon={<Database size={14} color={colors.text2} />} loading={busy === 'backup'}
-                    onPress={() => run('backup', async () => {
-                      await startBackup();
-                      Alert.alert('Backup started', 'The database backup is running on the server. See the list on the web page (Live Control Center > Backups).');
-                    })} />
-                </Row>
-              </Card>
-              <Card>
-                {report?.key !== date ? <Sub>Loading preview…</Sub> : <Text selectable style={st.report}>{String(report.text || '').replace(/\*/g, '')}</Text>}
-              </Card>
+              <Sub style={{ marginBottom: 8 }}>Who signed in today: ERP users and employees on the app.</Sub>
+              {(snap.attendance.staffLogins || []).length === 0 && snap.attendance.rows.every((r) => !r.appLoginAt) ? <Empty text="No logins yet" /> : null}
+              {(snap.attendance.staffLogins || []).map((u) => (
+                <Card key={`u-${u.id}`} style={{ marginBottom: 8 }}>
+                  <Row between>
+                    <Row gap={8} style={{ flex: 1 }}><LogIn size={15} color={colors.forest} /><T bold numberOfLines={1} style={{ flex: 1 }}>{u.name}</T></Row>
+                    <T bold>{time(u.lastLogin)}</T>
+                  </Row>
+                  <Sub>ERP · {String(u.role || '').toUpperCase()}</Sub>
+                </Card>
+              ))}
+              {snap.attendance.rows.filter((r) => r.appLoginAt).map((r) => (
+                <Card key={`e-${r.employeeId}`} style={{ marginBottom: 8 }}>
+                  <Row between>
+                    <Row gap={8} style={{ flex: 1 }}><LogIn size={15} color={colors.emerald} /><T bold numberOfLines={1} style={{ flex: 1 }}>{r.name}</T></Row>
+                    <T bold>{time(r.appLoginAt)}</T>
+                  </Row>
+                  <Sub>Employee app · In {time(r.checkInAt)} · Out {time(r.checkOutAt)}</Sub>
+                </Card>
+              ))}
             </>
           )}
         </>

@@ -19,7 +19,7 @@ export default function AdminNotificationsScreen({ navigation }) {
       header={<ErrorBox message={error} onRetry={reload} />}
       empty={<Empty text="No notifications" />}
       renderItem={({ item: n }) => (
-        <Card style={n.read === false ? { borderColor: colors.forest } : null} onPress={/Request$|Requisition/.test(n.type || '') ? () => navigation.navigate('AdminApprovals') : undefined}>
+        <Card style={n.read === false ? { borderColor: colors.forest } : null} onPress={/Request$|Requisition/.test(n.type || '') ? () => navigation.navigate('AdminTabs', { screen: 'AdminApprovals' }) : undefined}>
           <T>{n.message}</T>
           <View style={{ height: 4 }} />
           <Sub>{fmtDateTime(n.createdAt)}</Sub>

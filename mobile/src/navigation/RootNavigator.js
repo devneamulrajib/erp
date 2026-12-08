@@ -8,8 +8,7 @@ import LoginScreen from '../screens/auth/LoginScreen';
 import StaffHomeScreen from '../screens/staff/StaffHomeScreen';
 import ErpWebViewScreen from '../screens/staff/ErpWebViewScreen';
 import PortalNavigator from './PortalNavigator';
-import AdminLiveScreen from '../screens/admin/AdminLiveScreen';
-import AdminApprovalsScreen from '../screens/admin/AdminApprovalsScreen';
+import AdminNavigator from './AdminNavigator';
 import AdminNotificationsScreen from '../screens/admin/AdminNotificationsScreen';
 import { onNotificationTap } from '../utils/push';
 
@@ -23,12 +22,12 @@ export default function RootNavigator() {
   const { ready, session } = useAuth();
   const admin = session?.kind === 'staff' && isAdmin(session.user);
 
-  // Tapping an approval push opens the approvals list (admin app).
+  // Tapping a push opens the matching admin tab (approvals by default).
   useEffect(() => {
     if (!admin) return undefined;
     return onNotificationTap((data) => {
-      const target = data?.screen === 'AdminLive' ? 'AdminLive' : 'AdminApprovals';
-      const go = () => (navRef.isReady() ? navRef.navigate(target) : setTimeout(go, 300));
+      const target = data?.screen === 'AdminLive' ? 'AdminLive' : data?.type === 'DailyReport' ? 'AdminReports' : 'AdminApprovals';
+      const go = () => (navRef.isReady() ? navRef.navigate('AdminTabs', { screen: target }) : setTimeout(go, 300));
       go();
     });
   }, [admin]);
@@ -38,22 +37,21 @@ export default function RootNavigator() {
   return (
     <NavigationContainer ref={navRef} theme={theme}>
       <Stack.Navigator
-        initialRouteName={admin ? 'AdminLive' : undefined}
+        initialRouteName={admin ? 'AdminTabs' : undefined}
         screenOptions={{ headerShadowVisible: false, headerTitleStyle: { fontWeight: '700' } }}
       >
         {!session ? (
           <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
+        ) : admin ? (
+          // Admin app: native Live / Approvals / Reports only (no web view).
+          <>
+            <Stack.Screen name="AdminTabs" component={AdminNavigator} options={{ headerShown: false }} />
+            <Stack.Screen name="AdminNotifications" component={AdminNotificationsScreen} options={{ title: 'Notifications' }} />
+          </>
         ) : session.kind === 'staff' ? (
           <>
             <Stack.Screen name="StaffHome" component={StaffHomeScreen} options={{ title: 'Trikon ERP' }} />
             <Stack.Screen name="ErpWeb" component={ErpWebViewScreen} options={({ route }) => ({ title: route.params?.title || 'ERP' })} />
-            {admin && (
-              <>
-                <Stack.Screen name="AdminLive" component={AdminLiveScreen} options={{ title: 'Live Control' }} />
-                <Stack.Screen name="AdminApprovals" component={AdminApprovalsScreen} options={{ title: 'Approvals' }} />
-                <Stack.Screen name="AdminNotifications" component={AdminNotificationsScreen} options={{ title: 'Notifications' }} />
-              </>
-            )}
           </>
         ) : (
           <Stack.Screen name="Portal" component={PortalNavigator} options={{ headerShown: false }} />
