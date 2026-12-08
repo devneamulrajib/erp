@@ -1,0 +1,1 @@
+import{kt as e}from"./index-YeC308zW.js";var t=()=>e.get(`/projects`),n=t=>e.get(`/projects/tracking/summary`,{params:t}),r=(t,n)=>e.get(`/projects/${t}/overview`,{params:n});export{t as n,n as r,r as t};
