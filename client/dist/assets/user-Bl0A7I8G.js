@@ -1,0 +1,1 @@
+import{kt as e}from"./index-B2j1s-pu.js";async function t(){return(await e.get(`/users`)).data}export{t};
