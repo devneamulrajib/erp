@@ -2,8 +2,20 @@ require('dotenv').config();
 require('./models/associations');
 const express = require('express');
 const cors = require('cors');
-const helmet = require('helmet');
-const { rateLimit } = require('express-rate-limit');
+// helmet / express-rate-limit are optional at boot: if `npm install` failed on
+// the host and a package is missing, the API still starts (without that extra
+// layer) instead of crashing with 503. A warning is logged so it gets fixed.
+const noopMiddleware = () => (req, res, next) => next();
+function optionalRequire(name) {
+  try {
+    return require(name);
+  } catch (err) {
+    console.warn(`WARNING: optional package "${name}" could not be loaded (${err.code || err.message}). Run "npm install" in the server folder. Continuing without it.`);
+    return null;
+  }
+}
+const helmet = optionalRequire('helmet') || noopMiddleware;
+const { rateLimit } = optionalRequire('express-rate-limit') || { rateLimit: noopMiddleware };
 const http = require('http');
 const path = require('path');
 const sequelize = require('./config/db');
@@ -94,6 +106,8 @@ app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/activity-log', require('./routes/activityLog'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/approvals', require('./routes/approvals'));
+// Admin Live Control Center: live day view, daily report, DB backups, push tokens.
+app.use('/api/admin-live', require('./routes/adminLive'));
 
 // Project, real estate & CRM
 app.use('/api/projects', require('./routes/project'));
@@ -198,4 +212,10 @@ const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
   console.log(`Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
   require('./utils/timerSweeper').startTimerSweeper();
+  // Daily report + daily database backup (Asia/Dhaka). Never blocks boot.
+  try {
+    require('./utils/dailyJobs').startDailyJobs();
+  } catch (err) {
+    console.error('Daily jobs could not start:', err.message);
+  }
 });
