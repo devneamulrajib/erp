@@ -433,7 +433,7 @@ function PayModal({ title, slip, onClose, onConfirm }) {
           </>
         ) : (
           <p className="rounded-xl bg-graphite-50 px-3.5 py-3 text-xs leading-5 text-graphite-500">
-            Each employee&apos;s pending dues up to this month (advance / loan installment, bills, lunch) are taken from their salary. To change one, pay that employee on their own.
+            Each salary is paid in full. Dues up to that month are taken, and any older unpaid month included in it is cleared once. The month that is still running is not paid. To change one person, use their own Pay button.
           </p>
         )}
         <button type="button" onClick={confirm} disabled={busy || !drAccount || !crAccount}
@@ -595,7 +595,82 @@ function StandingDeductionsModal({ onClose, onChanged }) {
   );
 }
 
-function StatusBadge({ status, included }) {
+function dhakaParts() {
+  const [y, m] = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).split('-');
+  return { year: Number(y), month: Number(m) };
+}
+
+function isRunningMonth(year, month) {
+  const today = dhakaParts();
+  return Number(year) === today.year && Number(month) === today.month;
+}
+
+function latestPending(row) {
+  const pending = row.monthLedger?.pending || [];
+  return pending.length ? pending[pending.length - 1] : null;
+}
+
+function MonthStatus({ employeeId, ledger, busyKey, onPayMonth }) {
+  if (!ledger) return null;
+  const paid = ledger.paid || [];
+  const pending = ledger.pending || [];
+  if (!paid.length && !pending.length && !ledger.running) return null;
+  const latest = pending.length ? pending[pending.length - 1] : null;
+  return (
+    <div className="mt-1.5 space-y-1">
+      {paid.length > 0 && (
+        <p className="text-[11px] leading-4 text-emerald-800">
+          <span className="font-semibold">Paid</span>
+          {' · '}
+          {paid.map((m) => (m.included && m.settledByLabel ? `${m.label} (in ${m.settledByLabel})` : m.label)).join(', ')}
+        </p>
+      )}
+      {pending.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="text-[11px] font-semibold text-amber-800">Pending</span>
+          {pending.map((m) => {
+            const key = `${employeeId}:${m.year}-${m.month}`;
+            const older = pending.filter((p) => p.year * 12 + p.month < m.year * 12 + m.month);
+            const isLatest = latest && latest.year === m.year && latest.month === m.month;
+            const title = older.length
+              ? `Pay ${m.label}. Also clears ${older.map((o) => o.label).join(', ')}, once.`
+              : `Pay ${m.label}`;
+            return (
+              <button
+                key={key}
+                type="button"
+                title={title}
+                disabled={!!busyKey}
+                onClick={() => onPayMonth(m)}
+                className={cx(
+                  'inline-flex h-7 items-center rounded-lg px-2 text-[11px] font-semibold disabled:opacity-60',
+                  isLatest
+                    ? 'bg-petrol-600 text-white hover:bg-petrol-700'
+                    : 'border border-petrol-200 bg-white text-petrol-800 hover:bg-petrol-50',
+                )}
+              >
+                {busyKey === key ? 'Opening…' : `Pay ${m.label.split(' ')[0]}`}
+                <span className={cx('ml-1 tabular-nums', isLatest ? 'text-white/80' : 'text-petrol-600')}>{fmt(m.amount)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {ledger.running && (
+        <p className="text-[11px] font-medium text-graphite-500">This month is still running, so it is not payable yet.</p>
+      )}
+    </div>
+  );
+}
+
+function StatusBadge({ status, included, running }) {
+  if (running && status !== 'Paid') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-graphite-100 px-2.5 py-1 text-xs font-semibold text-graphite-600 ring-1 ring-inset ring-graphite-200">
+        <Clock3 className="size-3.5" /> Running
+      </span>
+    );
+  }
   if (included) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 ring-1 ring-inset ring-sky-100">
@@ -698,10 +773,10 @@ function AdjustmentLines({ items, paidLocked, removingId, onRemove, employeeName
   );
 }
 
-function RowActions({ row, mode, onAdd, onPay, onEmail, onUnpay, emailing, emailed, unpaying }) {
+function RowActions({ row, mode, running, onAdd, onPay, onEmail, onUnpay, emailing, emailed, unpaying }) {
   const included = !!row.settledByPaySlipId;
   const canAdd = (mode === 'preview' || row.status !== 'Paid') && !included;
-  const draft = mode === 'slips' && row.status === 'Draft' && !included;
+  const draft = mode === 'slips' && row.status === 'Draft' && !included && !running;
   const paid = mode === 'slips' && row.status === 'Paid' && !included;
   return (
     <div className="flex items-center justify-end gap-1.5">
@@ -842,7 +917,8 @@ export default function PaySlipProcess() {
   const [requestingBudget, setRequestingBudget] = useState(false);
   const [error, setError] = useState('');
   const [adjustTarget, setAdjustTarget] = useState(null);
-  const [payTarget, setPayTarget] = useState(null); // 'all' or a single slip
+  const [payTarget, setPayTarget] = useState(null); // 'all' | 'pending' | a single slip
+  const [openingPay, setOpeningPay] = useState('');
   const [lastGeneratedIds, setLastGeneratedIds] = useState([]);
   const [undoing, setUndoing] = useState(false);
   const [unpayingId, setUnpayingId] = useState(null);
@@ -880,9 +956,9 @@ export default function PaySlipProcess() {
         const live = new Map((preview || []).map((p) => [p.employeeId, p]));
         setMode('slips');
         setRows(slips.map((s) => {
-          if (s.status === 'Paid') return s;
           const p = live.get(s.employeeId);
           if (!p) return s;
+          if (s.status === 'Paid') return { ...s, monthLedger: p.monthLedger };
           return {
             ...s,
             grossSalary: p.grossSalary,
@@ -893,12 +969,12 @@ export default function PaySlipProcess() {
             netSalary: p.netSalary,
             salaryCarry: p.salaryCarry || [],
             advanceDetails: p.advanceDetails || [],
+            monthLedger: p.monthLedger,
           };
         }));
       } else {
-        const preview = await previewPaySlips(year, month);
         setMode('preview');
-        setRows(preview);
+        setRows(preview || []);
       }
     } catch {
       setError('Could not load payroll data.');
@@ -1011,16 +1087,46 @@ export default function PaySlipProcess() {
     }
   }
 
+  async function openPendingPay(emp, pendingMonth) {
+    const key = `${emp.employeeId}:${pendingMonth.year}-${pendingMonth.month}`;
+    setOpeningPay(key);
+    setError('');
+    try {
+      const results = await generatePaySlips(pendingMonth.year, pendingMonth.month, [emp.employeeId]);
+      const slip = (results || []).find((r) => r && r.id && !r.skipped);
+      if (!slip) {
+        setError((results || []).find((r) => r.skipped)?.reason || `Could not open ${pendingMonth.label}`);
+        return;
+      }
+      setPayTarget({ ...slip, employee: { name: emp.name, email: emp.email, code: emp.code } });
+    } catch (err) {
+      setError(err.response?.data?.message || `Could not open ${pendingMonth.label}`);
+    } finally {
+      setOpeningPay('');
+    }
+  }
+
   async function handlePay({ drAccount, crAccount, budgetCategory, paidDate, dueLines, payAmount }) {
-    const targets = payTarget === 'all'
-      ? rows.filter((r) => r.status === 'Draft' && !r.settledByPaySlipId)
-      : [payTarget];
-    for (const slip of targets) {
-      // dueLines and a partial amount only for a single slip; Pay All uses each slip's full net
-      await payPaySlip(slip.id, {
-        drAccount, crAccount, budgetCategory, paidDate,
-        ...(payTarget === 'all' ? {} : { dueLines, ...(payAmount != null ? { payAmount } : {}) }),
-      });
+    const payOne = async (slip, extras) => {
+      await payPaySlip(slip.id, { drAccount, crAccount, budgetCategory, paidDate, ...extras });
+    };
+    if (payTarget === 'pending') {
+      for (const row of rows) {
+        const latest = latestPending(row);
+        if (!latest) continue;
+        const results = await generatePaySlips(latest.year, latest.month, [row.employeeId]);
+        const slip = (results || []).find((r) => r && r.id && !r.skipped);
+        if (!slip) continue;
+        await payOne(slip, {});
+      }
+    } else {
+      const targets = payTarget === 'all'
+        ? rows.filter((r) => r.status === 'Draft' && !r.settledByPaySlipId)
+        : [payTarget];
+      for (const slip of targets) {
+        // dueLines and a partial amount only for a single slip; Pay All uses each slip's full net
+        await payOne(slip, payTarget === 'all' ? {} : { dueLines, ...(payAmount != null ? { payAmount } : {}) });
+      }
     }
     setPayTarget(null);
     setLastGeneratedIds([]);
@@ -1083,6 +1189,12 @@ export default function PaySlipProcess() {
   }
 
   const years = Array.from({ length: 5 }, (_, i) => now.getFullYear() - i);
+  const runningMonth = isRunningMonth(year, month);
+  const pendingPayRows = rows.map((r) => ({ row: r, month: latestPending(r) })).filter((x) => x.month);
+  const pendingPayLabel = (() => {
+    const labels = [...new Set(pendingPayRows.map((x) => x.month.label))];
+    return labels.length === 1 ? labels[0] : 'latest pending';
+  })();
   const draftCount = mode === 'slips' ? rows.filter((r) => r.status === 'Draft' && !r.settledByPaySlipId).length : 0;
   const totalPaid = mode === 'slips'
     ? rows.filter((r) => r.status === 'Paid' && !r.settledByPaySlipId).reduce((sum, r) => sum + cashOf(r), 0)
@@ -1090,7 +1202,9 @@ export default function PaySlipProcess() {
   const paidCount = mode === 'slips' ? rows.filter((r) => r.status === 'Paid' && !r.settledByPaySlipId).length : 0;
   const showSlips = mode === 'slips';
   const colSpan = showSlips ? 8 : 7;
-  const hasPrimary = mode === 'preview' || draftCount > 0;
+  const hasPrimary = runningMonth
+    ? pendingPayRows.length > 0
+    : (mode === 'preview' || draftCount > 0);
   const budgetPending = Boolean(salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Pending');
   const budgetApproved = Boolean(salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Approved' && Number(salaryBudget.allocatedAmount) > 0);
 
@@ -1176,14 +1290,15 @@ export default function PaySlipProcess() {
     const paidLocked = showSlips && row.status === 'Paid';
     const meta = [emp.code, emp.designation || emp.department].filter(Boolean).join(' · ');
     const countBits = [];
-    if (carry.length) countBits.push(`${carry.length} unpaid salary`);
     if (advances.length) countBits.push(`${advances.length} advance/loan`);
     if (items.length) countBits.push(`${items.length} adjustment${items.length === 1 ? '' : 's'}`);
     const countLabel = countBits.join(' · ');
+    const rowRunning = !!(row.monthLedger?.running) || (runningMonth && row.status !== 'Paid' && !row.settledByPaySlipId);
     const actions = (
       <RowActions
         row={row}
         mode={mode}
+        running={rowRunning}
         onAdd={() => setAdjustTarget(emp)}
         onPay={() => setPayTarget(row)}
         onEmail={() => handleEmail(row)}
@@ -1193,14 +1308,28 @@ export default function PaySlipProcess() {
         unpaying={unpayingId === row.id}
       />
     );
-    return { emp, items, carry, advances, detailCount, open, paidLocked, meta, countLabel, actions, included: !!row.settledByPaySlipId, includedLabel: row.settledByMonth ? `${MONTHS[row.settledByMonth - 1]} ${row.settledByYear}` : '' };
+    const months = (
+      <MonthStatus
+        employeeId={emp.employeeId}
+        ledger={row.monthLedger}
+        busyKey={openingPay}
+        onPayMonth={(pendingMonth) => openPendingPay(emp, pendingMonth)}
+      />
+    );
+    return {
+      emp, items, carry, advances, detailCount, open, paidLocked, meta, countLabel, actions, months, rowRunning,
+      included: !!row.settledByPaySlipId,
+      includedLabel: row.settledByMonth ? `${MONTHS[row.settledByMonth - 1]} ${row.settledByYear}` : '',
+    };
   }
 
   return (
     <PageShell>
       <PageHeader
         title="Payroll Processing"
-        subtitle="Generate and pay monthly salaries, with advances, deductions and bonuses applied."
+        subtitle={runningMonth
+          ? `${MONTHS[month - 1]} is still running. Pay a pending month — this month waits until it has ended.`
+          : 'Generate and pay monthly salaries, with advances, deductions and bonuses applied.'}
       >
         <button type="button" onClick={() => setStandingModalOpen(true)} className={btnSecondary}>
           <Settings2 className="size-4" /> Standing Deductions
@@ -1220,6 +1349,16 @@ export default function PaySlipProcess() {
       )}
 
       <SummaryStrip items={summary} />
+
+      {runningMonth && !loading && (
+        <section className="rounded-2xl border border-saffron-200 bg-saffron-50 px-4 py-3 text-sm leading-6 text-graphite-800">
+          <p className="font-semibold text-graphite-950">{MONTHS[month - 1]} {year} is still running, so it is not the salary to pay.</p>
+          <p className="mt-0.5 text-graphite-700">
+            Each person shows months already paid and months still pending. Choose a pending month, such as November.
+            Paying the latest pending month also clears older unpaid months in that same payment, and does not pay them twice.
+          </p>
+        </section>
+      )}
 
       <section aria-label="Payroll actions" className="flex flex-col gap-3 rounded-2xl border border-graphite-200 bg-white p-3 shadow-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-4">
         <div className={cx('flex flex-wrap items-center gap-2', hasPrimary && 'order-2 sm:order-1')}>
@@ -1241,7 +1380,11 @@ export default function PaySlipProcess() {
         </div>
         {hasPrimary && (
           <div className="order-1 sm:order-2">
-            {mode === 'preview' ? (
+            {runningMonth ? (
+              <button type="button" onClick={() => setPayTarget('pending')} className={cx(btnPrimary, 'w-full sm:w-auto')}>
+                <Banknote className="size-4" /> Pay {pendingPayLabel} ({pendingPayRows.length})
+              </button>
+            ) : mode === 'preview' ? (
               <button type="button" onClick={handleGenerate} disabled={generating} className={cx(btnPrimary, 'w-full sm:w-auto')}>
                 {generating ? <Loader2 className="size-4 animate-spin" /> : <Wallet className="size-4" />}
                 {generating ? 'Generating…' : 'Generate Draft Payslips'}
@@ -1327,6 +1470,7 @@ export default function PaySlipProcess() {
                                   {person.meta}
                                   {person.countLabel ? `${person.meta ? ' · ' : ''}${person.countLabel}` : ''}
                                 </p>
+                                {person.months}
                               </div>
                             </div>
                           </td>
@@ -1337,7 +1481,7 @@ export default function PaySlipProcess() {
                           <td className="px-3 py-3.5 text-right"><MoneyCell value={row.netSalary} strong /></td>
                           {showSlips && (
                             <td className="px-3 py-3.5 text-center">
-                              <StatusBadge status={row.status} included={person.included} />
+                              <StatusBadge status={row.status} included={person.included} running={person.rowRunning} />
                               {Number(row.balanceCarried) > 0 && <p className="mt-1 text-[10px] text-amber-700">{fmt(row.balanceCarried)} carried</p>}
                             </td>
                           )}
@@ -1390,12 +1534,13 @@ export default function PaySlipProcess() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="truncate font-semibold text-graphite-900">{person.emp.name}</p>
-                        {showSlips ? <StatusBadge status={row.status} included={person.included} /> : null}
+                        {showSlips ? <StatusBadge status={row.status} included={person.included} running={person.rowRunning} /> : null}
                       </div>
                       <p className="mt-0.5 truncate text-xs text-graphite-500">
                         {person.meta}
                         {person.countLabel ? `${person.meta ? ' · ' : ''}${person.countLabel}` : ''}
                       </p>
+                      {person.months}
                     </div>
                   </div>
 
@@ -1451,8 +1596,12 @@ export default function PaySlipProcess() {
       )}
       {payTarget && (
         <PayModal
-          title={payTarget === 'all' ? `Pay ${draftCount} Draft Payslips` : `Pay ${payTarget.employee?.name}`}
-          slip={payTarget === 'all' ? null : payTarget}
+          title={payTarget === 'all'
+            ? `Pay ${draftCount} Draft Payslips`
+            : payTarget === 'pending'
+              ? `Pay ${pendingPayLabel} for ${pendingPayRows.length} employee${pendingPayRows.length === 1 ? '' : 's'}`
+              : `Pay ${payTarget.employee?.name}`}
+          slip={payTarget === 'all' || payTarget === 'pending' ? null : payTarget}
           onClose={() => setPayTarget(null)}
           onConfirm={handlePay}
         />

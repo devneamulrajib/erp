@@ -6,6 +6,7 @@ const {
   periodKey, pickLines, settleLines, loanSchedule, resolvePayAmount, cashPaid,
   ownSalaryAmount, salaryWindow, selectUnpaidKeys,
   pauseAdvancePeriods, resumeAdvancePeriods, monthIsPaused,
+  isRunningPeriod, carryMonths,
 } = dues;
 
 function loan(over) {
@@ -102,5 +103,12 @@ assert.deepStrictEqual(win, { startKey: periodKey(2026, 10), endKey: periodKey(2
 const unpaid = selectUnpaidKeys(win.startKey, win.endKey, new Set([periodKey(2026, 11)]));
 assert.deepStrictEqual(unpaid, [periodKey(2026, 10), periodKey(2026, 12)]);
 assert.strictEqual(salaryWindow({ firstKey: periodKey(2026, 6), endKey: periodKey(2026, 12), maxBack: 2 }).startKey, periodKey(2026, 11));
+
+// December is still running on 8 Dec, so earlier unpaid months are not folded into it.
+assert.strictEqual(isRunningPeriod(2026, 12, '2026-12-08'), true);
+assert.strictEqual(isRunningPeriod(2026, 11, '2026-12-08'), false);
+const pending = [{ amount: 12000, label: 'Oct 2026' }, { amount: 12000, label: 'Nov 2026' }, { amount: 0, label: 'Empty' }];
+assert.deepStrictEqual(carryMonths(pending, true), []);
+assert.deepStrictEqual(carryMonths(pending, false).map((m) => m.label), ['Oct 2026', 'Nov 2026']);
 
 console.log('dues logic ok');

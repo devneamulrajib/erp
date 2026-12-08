@@ -4,8 +4,10 @@ export async function previewPaySlips(year, month) {
   const res = await api.get('/payslip/preview', { params: { year, month } });
   return res.data;
 }
-export async function generatePaySlips(year, month) {
-  const res = await api.post('/payslip/generate', { year, month });
+export async function generatePaySlips(year, month, employeeIds) {
+  const res = await api.post('/payslip/generate', {
+    year, month, ...(employeeIds && employeeIds.length ? { employeeIds } : {}),
+  });
   return res.data;
 }
 export async function getPaySlips(params) {

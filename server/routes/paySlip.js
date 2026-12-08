@@ -180,6 +180,7 @@ router.get('/preview', auth, async (req, res) => {
         duesLines: dues.snapshotLines(f.settled),
         salaryCarry: f.salaryCarry,
         advanceDetails: f.allLines.filter((l) => l.kind === 'advance'),
+        monthLedger: f.monthLedger,
       });
     }
 
@@ -537,6 +538,12 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
     if (slip.status === 'Paid') {
       await t.rollback();
       return res.status(400).json({ message: 'This payslip is already paid' });
+    }
+    if (dues.isRunningPeriod(slip.year, slip.month)) {
+      await t.rollback();
+      return res.status(400).json({
+        message: `${dues.ymLabel(slip.year, slip.month)} is still running. Pay a pending month instead. This month can be paid once it has ended.`,
+      });
     }
 
     // Pending dues up to this month are cleared by this payment. `dueLines` (from the

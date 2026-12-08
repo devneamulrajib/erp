@@ -240,6 +240,19 @@ function nextPeriod(year, month) {
   return keyToYM(periodKey(year, month) + 1);
 }
 
+// The calendar month still in progress (Dhaka). Its salary is not what HR pays yet.
+function isRunningPeriod(year, month, today = todayStr()) {
+  const day = String(today || '');
+  return Number(year) === Number(day.slice(0, 4)) && Number(month) === Number(day.slice(5, 7));
+}
+
+// Earlier unpaid months fold into a closed month's payslip. They stay separate
+// while that month is still running, so HR pays November on its own.
+function carryMonths(pending, running) {
+  if (running) return [];
+  return (pending || []).filter((m) => m.amount > 0);
+}
+
 /* ---------------- Lunch billing ---------------- */
 
 async function getLunchBilling() {
@@ -451,10 +464,12 @@ async function computeSlipFigures(emp, year, month, { overrides, gross } = {}) {
     where: { employeeId: emp.id, year, month, status: 'Pending', type: 'Addition' },
     order: [['createdAt', 'ASC']],
   });
-  // Earlier unpaid months are added here. Their own additions are inside those
-  // lines, so they are not also read from this month's addition rows.
-  const unpaidSalaries = await unpaidSalaryMonths(emp, periodKey(year, month) - 1);
-  const salaryCarry = unpaidSalaries.filter((m) => m.amount > 0);
+  // Earlier unpaid months are added onto a closed month. While this month is still
+  // running they stay pending, so HR can pay November without paying December.
+  const listed = await listSalaryMonths(emp, periodKey(year, month) - 1);
+  const running = isRunningPeriod(year, month);
+  const unpaidSalaries = running ? [] : listed.pending;
+  const salaryCarry = carryMonths(listed.pending, running);
   const additionTotal = round2(
     sum(additionRows, (r) => r.amount) + standing.additionTotal + sum(salaryCarry, (m) => m.amount),
   );
@@ -487,6 +502,7 @@ async function computeSlipFigures(emp, year, month, { overrides, gross } = {}) {
   return {
     grossSalary, standingRows: standing.rows, standingDeduction: standing.deductionTotal,
     additionRows, additionTotal, allLines, settled, salaryCarry, unpaidSalaries,
+    monthLedger: { paid: listed.paid, pending: listed.pending, running },
     advanceDeduction, otherDeduction, totalDeduction, netSalary, breakdown,
   };
 }
@@ -607,22 +623,22 @@ async function advanceRecoveryAccounts(breakdown, t) {
 // The amount is that month's own salary (gross, its bonuses, its standing items),
 // not a draft net that already subtracted dues — those dues are taken on the
 // payslip that actually pays, so a later month cannot count them twice.
-async function unpaidSalaryMonths(emp, endKey) {
+async function listSalaryMonths(emp, endKey) {
   const first = await PaySlip.findOne({ order: [['year', 'ASC'], ['month', 'ASC']], attributes: ['year', 'month'] });
-  if (!first) return [];
+  if (!first) return { pending: [], paid: [] };
   const joined = dayStr(emp.joiningDate);
   const window = salaryWindow({
     firstKey: periodKey(first.year, first.month),
     joinedKey: joined ? keyOfDate(joined) : null,
     endKey,
   });
-  if (!window) return [];
+  if (!window) return { pending: [], paid: [] };
 
   const { computeStandingAdjustments } = require('./payroll');
   const [slips, additions] = await Promise.all([
     PaySlip.findAll({
       where: { employeeId: emp.id },
-      attributes: ['id', 'year', 'month', 'status', 'grossSalary', 'netSalary', 'settledByPaySlipId'],
+      attributes: ['id', 'year', 'month', 'status', 'grossSalary', 'netSalary', 'amountPaid', 'settledByPaySlipId', 'settledByMonth', 'settledByYear'],
     }),
     SalaryDeduction.findAll({
       where: { employeeId: emp.id, status: 'Pending', type: 'Addition' },
@@ -630,13 +646,24 @@ async function unpaidSalaryMonths(emp, endKey) {
     }),
   ]);
   const byKey = new Map(slips.map((s) => [periodKey(s.year, s.month), s]));
-  const paid = new Set(
+  const paidKeys = new Set(
     slips.filter((s) => s.status === 'Paid').map((s) => periodKey(s.year, s.month)),
   );
-  const months = [];
-  for (const k of selectUnpaidKeys(window.startKey, window.endKey, paid)) {
+  const pending = [];
+  const paid = [];
+  for (let k = window.startKey; k <= window.endKey; k += 1) {
     const { year, month } = keyToYM(k);
     const slip = byKey.get(k);
+    if (paidKeys.has(k)) {
+      paid.push({
+        year, month, label: ymLabel(year, month),
+        amount: round2(slip?.netSalary),
+        slipId: slip ? slip.id : null,
+        included: !!(slip && slip.settledByPaySlipId),
+        settledByLabel: slip?.settledByMonth && slip?.settledByYear ? ymLabel(slip.settledByYear, slip.settledByMonth) : null,
+      });
+      continue;
+    }
     const addRows = additions.filter((a) => Number(a.year) === year && Number(a.month) === month && a.source !== 'SalaryPending');
     const standing = await computeStandingAdjustments(emp.id, year, month);
     const gross = slip ? round2(slip.grossSalary) : grossOf(emp);
@@ -650,7 +677,7 @@ async function unpaidSalaryMonths(emp, endKey) {
     const bits = [slip ? 'Draft payslip has not been paid' : 'Payslip was not generated'];
     if (standing.deductionTotal > 0) bits.push('standing deductions for that month are already taken off');
     if (addTotal > 0) bits.push('includes bonuses added for that month');
-    months.push({
+    pending.push({
       year, month, label: ymLabel(year, month),
       status: slip ? 'Draft' : 'Not generated',
       amount, gross, slipId: slip ? slip.id : null,
@@ -660,7 +687,12 @@ async function unpaidSalaryMonths(emp, endKey) {
       date: `${year}-${pad(month)}-01`,
     });
   }
-  return months;
+  return { pending, paid };
+}
+
+async function unpaidSalaryMonths(emp, endKey) {
+  const { pending } = await listSalaryMonths(emp, endKey);
+  return pending;
 }
 
 async function computeSalaryPending(emp, endKey) {
@@ -943,6 +975,7 @@ module.exports = {
   pickLines, settleLines,
   parsePausePeriods, monthIsPaused, pauseAdvancePeriods, resumeAdvancePeriods, loanSchedule,
   resolvePayAmount, cashPaid, ownSalaryAmount, salaryWindow, selectUnpaidKeys, nextPeriod,
+  isRunningPeriod, carryMonths,
   getLunchBilling, lunchMealsForMonth, computeLunchLines,
   computeDues, computeSlipFigures, snapshotLines,
   applySettlement, restoreSettlement, advanceRecoveryAccounts,
