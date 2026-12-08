@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Search, Plus, Calendar, Eye, Pencil, Trash2, Clock, CheckCircle2,
   XCircle, FileText, ArrowUpRight, X, TrendingUp, TrendingDown,
-  Download, Layers, RefreshCw, Check, Lock, ChevronLeft, ChevronRight
+  Download, RefreshCw, Check, Lock, ChevronLeft, ChevronRight
 } from 'lucide-react';
 
 import Topbar from '../components/Topbar';
@@ -452,69 +452,43 @@ export default function OfficeExpenseListPage() {
           </div>
         </div>
 
-        {/* Analytics & Metrics Grid */}
-        <section className="grid gap-5 lg:grid-cols-[380px_minmax(0,1fr)] mb-6">
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 flex flex-col justify-between">
-            <div>
+        {/* Summary strip (+ trend when there is enough history) */}
+        <section className="mb-5 grid gap-4 lg:grid-cols-12">
+          <div className={`grid grid-cols-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs sm:grid-cols-4 ${monthlyTrend.length >= 2 ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
+            <div className="col-span-2 border-b border-slate-100 p-4 sm:col-span-1 sm:border-b-0 sm:border-r">
+              <p className="text-xs font-medium text-slate-500">Net disbursement</p>
+              <p className="mt-1.5 truncate text-2xl font-semibold tracking-tight text-slate-950 tabular-nums">৳{money(totalAmount)}</p>
+              <p className="mt-0.5 truncate text-xs text-slate-500">{periodLabel} &middot; {serverPage ? serverPage.total : scopedRows.length} entries</p>
+            </div>
+            {[
+              ['Approved', approvedCount, 'bg-emerald-500'],
+              ['Pending', pendingCount, 'bg-amber-500'],
+              ['Rejected', rejectedCount, 'bg-rose-500'],
+            ].map(([label, count, dot], i) => (
+              <div key={label} className={`p-4 ${i > 0 ? 'border-l border-slate-100' : ''}`}>
+                <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500"><span className={`size-1.5 rounded-full ${dot}`} />{label}</p>
+                <p className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-950 tabular-nums">{count}</p>
+                <p className="mt-0.5 text-xs text-slate-400">entries</p>
+              </div>
+            ))}
+          </div>
+
+          {monthlyTrend.length >= 2 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs lg:col-span-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                  Net Disbursement
-                </span>
-                <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                  {serverPage ? serverPage.total : scopedRows.length} total entries
-                </span>
-              </div>
-              <div className="mt-3">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-sm font-semibold text-slate-400">৳</span>
-                  <span className="text-3xl font-bold tracking-tight text-slate-900 font-mono">
-                    {money(totalAmount)}
+                <h3 className="text-[13px] font-semibold text-slate-900">Monthly spend trend</h3>
+                {momChange !== null && (
+                  <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${
+                    momChange >= 0 ? 'bg-rose-50 text-rose-700 ring-rose-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                  }`}>
+                    {momChange >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
+                    {Math.abs(momChange).toFixed(1)}% MoM
                   </span>
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Office expenditures for <span className="font-semibold text-slate-700">{periodLabel}</span>
-                </p>
+                )}
               </div>
+              <TrendChart data={monthlyTrend} />
             </div>
-
-            <div className="mt-6 pt-4 border-t border-slate-100 grid grid-cols-3 gap-2.5">
-              <StatPill label="Approved" count={approvedCount} statusKey="approved" />
-              <StatPill label="Pending" count={pendingCount} statusKey="pending" />
-              <StatPill label="Rejected" count={rejectedCount} statusKey="rejected" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-                  Monthly Expenditure Velocity
-                </h3>
-              </div>
-              {momChange !== null && (
-                <div className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
-                  momChange >= 0
-                    ? 'text-rose-700 bg-rose-50 border-rose-200'
-                    : 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                }`}>
-                  {momChange >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-                  {Math.abs(momChange).toFixed(1)}% MoM
-                </div>
-              )}
-            </div>
-
-            <div className="py-2">
-              {monthlyTrend.length < 2 ? (
-                <div className="h-28 flex flex-col items-center justify-center text-xs text-slate-400">
-                  <Layers size={18} className="mb-1 text-slate-300" />
-                  Insufficient monthly transaction records to construct trendline
-                </div>
-              ) : (
-                <TrendChart data={monthlyTrend} />
-              )}
-            </div>
-          </div>
+          )}
         </section>
 
         {/* Ledger Section */}
@@ -913,18 +887,6 @@ export default function OfficeExpenseListPage() {
   );
 }
 
-function StatPill({ label, count, statusKey }) {
-  const conf = STATUS[statusKey];
-  return (
-    <div className={`p-2.5 rounded-xl border ${conf.badge}`}>
-      <div className="flex items-center gap-1.5 text-[11px] font-medium opacity-90">
-        <span className={`w-1.5 h-1.5 rounded-full ${conf.dot}`} />
-        {label}
-      </div>
-      <p className="mt-1 text-lg font-bold font-mono text-slate-900">{count}</p>
-    </div>
-  );
-}
 
 function TrendChart({ data }) {
   const width = 560;

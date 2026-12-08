@@ -32,6 +32,8 @@ lime/gold/yellow → saffron; navy → graphite-900; cream → graphite-50.
 - Cards: white, 1px graphite-200 border, `shadow-xs`. Popovers/menus `shadow-xl`, modals `shadow-2xl` over a graphite-950/40 blurred scrim.
 
 ## Layout
-- Header: white top bar (logo, search, actions) + full-width tab row for modules with a petrol underline on the active module (admin). Role users keep the left sidebar.
+- Shell: dark graphite left sidebar for every staff user (admins included) with all modules as collapsible groups (active page: light chip + saffron icon); slim white top bar with search, support, notifications and profile. No duplicate top module tabs next to the sidebar. Mobile: sidebar becomes a drawer.
+- Dashboard: dark petrol hero card for net position (in/out ratio bar, all-time), one segmented card for receipts / expenses / treasury / office budget, then operations strip, cash flow + approvals, projects / inventory / expense mix.
+- Lists: title + one-line description + primary action; a single toolbar card (search, filters, rows, bulk actions) wrapping the table; compact summary strips instead of oversized cards; desktop tables scroll inside their frame with a sticky header and row hover.
 - KPI cards: white with tinted icon chip (no rainbow gradients). One primary button per view (petrol); other actions are white secondary buttons; destructive actions use rose outline.
 - Table heads: graphite-50 band, graphite-500 caps labels (no coloured header bars).

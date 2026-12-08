@@ -98,16 +98,16 @@ function NavyRow({ item, active, inside, expanded, onClick }) {
       aria-expanded={expanded === undefined ? undefined : expanded}
       className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors ${
         lit
-          ? 'bg-forest font-semibold text-white shadow-sm'
+          ? 'bg-white/[0.09] font-semibold text-white ring-1 ring-inset ring-white/10'
           : inside
-          ? 'font-semibold text-slate-900 hover:bg-stone-100'
-          : 'font-medium text-slate-600 hover:bg-stone-100 hover:text-slate-900'
+          ? 'font-semibold text-white hover:bg-white/5'
+          : 'font-medium text-slate-400 hover:bg-white/5 hover:text-white'
       }`}
     >
-      <Icon size={16} strokeWidth={1.9} className={`shrink-0 ${lit ? 'text-lime-200' : inside ? 'text-forest' : 'text-slate-400'}`} />
+      <Icon size={16} strokeWidth={1.9} className={`shrink-0 ${lit ? 'text-saffron-300' : inside ? 'text-petrol-300' : 'text-slate-500'}`} />
       <span className="truncate">{item.label}</span>
       {expanded !== undefined && (
-        <ChevronDown size={14} className={`ml-auto shrink-0 transition-transform ${expanded ? 'rotate-180' : ''} ${lit ? 'text-white/80' : 'text-slate-400'}`} />
+        <ChevronDown size={14} className={`ml-auto shrink-0 transition-transform ${expanded ? 'rotate-180' : ''} ${lit ? 'text-white/70' : 'text-slate-500'}`} />
       )}
     </button>
   );
@@ -123,12 +123,12 @@ function PanelLeaf({ item, active, onGo, nested }) {
       aria-current={active ? 'page' : undefined}
       className={`flex w-full items-center gap-2.5 rounded-[12px] text-left transition-colors ${
         nested ? 'px-2.5 py-1.5 text-[12.5px]' : 'px-3 py-2 text-[13px]'
-      } ${active ? 'bg-forest font-semibold text-white shadow-sm' : 'font-medium text-slate-600 hover:bg-stone-100 hover:text-slate-900'}`}
+      } ${active ? 'bg-white/[0.09] font-semibold text-white ring-1 ring-inset ring-white/10' : 'font-medium text-slate-400 hover:bg-white/5 hover:text-white'}`}
     >
       {Icon ? (
-        <Icon size={15} strokeWidth={1.8} className={`shrink-0 ${active ? 'text-lime-200' : 'text-slate-400'}`} />
+        <Icon size={15} strokeWidth={1.8} className={`shrink-0 ${active ? 'text-saffron-300' : 'text-slate-500'}`} />
       ) : (
-        <span className={`size-1.5 shrink-0 rounded-full ${active ? 'bg-lime-300' : 'bg-slate-300'}`} />
+        <span className={`size-1.5 shrink-0 rounded-full ${active ? 'bg-saffron-300' : 'bg-slate-600'}`} />
       )}
       <span className="truncate">{item.label}</span>
     </button>
@@ -146,20 +146,20 @@ function PanelGroup({ item, path, open, toggle, activeRoute, onGo, nested }) {
         type="button"
         onClick={() => toggle(key)}
         aria-expanded={isOpen}
-        className={`flex w-full items-center gap-2.5 rounded-[12px] text-left transition-colors hover:bg-stone-100 hover:text-slate-900 ${
+        className={`flex w-full items-center gap-2.5 rounded-[12px] text-left transition-colors hover:bg-white/5 hover:text-white ${
           nested ? 'px-2.5 py-1.5 text-[12.5px]' : 'px-3 py-2 text-[13px]'
-        } ${inside || isOpen ? 'font-semibold text-slate-900' : 'font-medium text-slate-600'}`}
+        } ${inside || isOpen ? 'font-semibold text-white' : 'font-medium text-slate-400'}`}
       >
         {Icon ? (
-          <Icon size={15} strokeWidth={1.8} className={`shrink-0 ${inside ? 'text-forest' : 'text-slate-400'}`} />
+          <Icon size={15} strokeWidth={1.8} className={`shrink-0 ${inside ? 'text-petrol-300' : 'text-slate-500'}`} />
         ) : (
-          <span className={`size-1.5 shrink-0 rounded-full ${inside ? 'bg-forest' : 'bg-slate-300'}`} />
+          <span className={`size-1.5 shrink-0 rounded-full ${inside ? 'bg-petrol-300' : 'bg-slate-600'}`} />
         )}
         <span className="truncate">{item.label}</span>
-        <ChevronDown size={13} className={`ml-auto shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDown size={13} className={`ml-auto shrink-0 text-slate-500 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
       {isOpen && (
-        <div className="mb-1 ml-3 mt-0.5 space-y-0.5 border-l border-stone-200 pl-2">
+        <div className="mb-1 ml-3 mt-0.5 space-y-0.5 border-l border-white/10 pl-2">
           <PanelItems items={item.children} path={`${key}/`} open={open} toggle={toggle} activeRoute={activeRoute} onGo={onGo} nested />
         </div>
       )}
@@ -240,7 +240,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose }) {
       {/* Mobile backdrop */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-[2px] md:hidden"
           onClick={onMobileClose}
           aria-hidden="true"
         />
@@ -252,7 +252,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose }) {
 
       <aside
         className={`
-          fixed inset-y-0 left-0 z-50 flex h-dvh w-64 flex-col overflow-hidden border-r border-stone-200 bg-white text-slate-800 shadow-xl transition-transform duration-200
+          fixed inset-y-0 left-0 z-50 flex h-dvh w-64 flex-col overflow-hidden border-r border-white/5 bg-slate-950 text-slate-300 shadow-2xl transition-transform duration-200
           md:z-30 md:shadow-none md:transition-[width]
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
           ${collapsed ? 'md:w-[68px]' : 'md:w-64'}
@@ -261,19 +261,15 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose }) {
         aria-label="Sidebar"
       >
         {/* Header: logo + three-dot expand/collapse toggle + mobile close */}
-        <div className={`flex h-16 shrink-0 items-center border-b border-stone-100 ${collapsed ? 'flex-col justify-center gap-1 px-2 md:flex' : 'gap-2.5 px-4'}`}>
+        <div className={`flex h-16 shrink-0 items-center border-b border-white/[0.07] ${collapsed ? 'flex-col justify-center gap-1 px-2 md:flex' : 'gap-2.5 px-4'}`}>
           {!collapsed && (
             <button type="button" onClick={() => navigate('/')} className="flex min-w-0 items-center gap-2.5 text-left">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 ring-1 ring-stone-200">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 ring-1 ring-white/10">
                 <img src={companyLogo} alt="Trikon" className="h-full w-full object-contain" />
               </span>
-              <span className="flex min-w-0 items-center gap-2.5">
-                <span className="text-[14px] font-semibold uppercase leading-none tracking-[0.22em] text-slate-900">Trikon</span>
-                <span className="h-6 w-px shrink-0 bg-stone-300/80" aria-hidden="true" />
-                <span className="flex min-w-0 flex-col gap-1 leading-none">
-                  <span className="truncate text-[8.5px] font-medium uppercase tracking-[0.28em] text-stone-500">Holdings</span>
-                  <span className="truncate text-[8.5px] font-semibold uppercase tracking-[0.28em] text-forest/80">ERP</span>
-                </span>
+              <span className="flex min-w-0 flex-col leading-none">
+                <span className="text-[14px] font-semibold uppercase tracking-[0.2em] text-white">Trikon</span>
+                <span className="mt-1 truncate text-[10px] font-medium uppercase tracking-[0.18em] text-slate-400">Holdings <span className="text-saffron-300">ERP</span></span>
               </span>
             </button>
           )}
@@ -284,7 +280,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose }) {
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               aria-expanded={!collapsed}
               title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="hidden size-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-stone-100 hover:text-slate-700 md:flex"
+              className="hidden size-9 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-white/5 hover:text-white md:flex"
             >
               <EllipsisVertical size={18} />
             </button>
@@ -292,14 +288,14 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose }) {
               type="button"
               onClick={onMobileClose}
               aria-label="Close menu"
-              className="flex size-9 items-center justify-center rounded-xl text-slate-400 hover:bg-stone-100 hover:text-slate-700 md:hidden"
+              className="flex size-9 items-center justify-center rounded-xl text-slate-500 hover:bg-white/5 hover:text-white md:hidden"
             >
               <X size={18} />
             </button>
           </div>
         </div>
 
-        <nav className={`min-h-0 flex-1 overflow-y-auto overscroll-contain py-4 [scrollbar-color:#d6d3d1_transparent] [scrollbar-width:thin] ${collapsed ? 'px-2' : 'px-3'}`}>
+        <nav className={`min-h-0 flex-1 overflow-y-auto overscroll-contain py-4 [scrollbar-color:#343c49_transparent] [scrollbar-width:thin] ${collapsed ? 'px-2' : 'px-3'}`}>
           {collapsed ? (
             <div className="flex flex-col items-center gap-1">
               {modules.map((m) => {
@@ -320,7 +316,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose }) {
                       }
                     }}
                     className={`flex size-11 items-center justify-center rounded-xl transition-colors ${
-                      inside ? 'bg-forest text-lime-200 shadow-sm' : 'text-slate-500 hover:bg-stone-100 hover:text-slate-900'
+                      inside ? 'bg-white/[0.09] text-saffron-300 ring-1 ring-inset ring-white/10' : 'text-slate-500 hover:bg-white/5 hover:text-white'
                     }`}
                   >
                     {Icon ? <Icon size={18} strokeWidth={1.9} /> : <span className="text-xs font-bold">{m.label.charAt(0)}</span>}
@@ -330,7 +326,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose }) {
             </div>
           ) : (
             <div className="space-y-1">
-              <p className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-400">Workspace</p>
+              <p className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">Workspace</p>
               {modules.map((m) => {
                 if (!m.children?.length) {
                   return m.route ? (
@@ -342,7 +338,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose }) {
                   <div key={m.key}>
                     <NavyRow item={m} inside={contains(m, activeRoute)} expanded={isOpen} onClick={() => toggle(m.key)} />
                     {isOpen && (
-                      <div className="mb-1.5 ml-[22px] mt-0.5 space-y-0.5 border-l border-stone-200 pl-2">
+                      <div className="mb-1.5 ml-[22px] mt-0.5 space-y-0.5 border-l border-white/10 pl-2">
                         <PanelItems items={withOverview(m)} path={`${m.key}/`} open={open} toggle={toggle} activeRoute={activeRoute} onGo={go} />
                       </div>
                     )}
@@ -355,18 +351,18 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose }) {
 
         {!collapsed && (
           <div className="shrink-0 p-3">
-            <div className="rounded-xl bg-stone-100 p-3">
+            <div className="rounded-xl bg-white/[0.04] p-3 ring-1 ring-inset ring-white/[0.07]">
               <div className="flex items-center gap-2.5">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-lime-200 text-sm font-bold text-forest">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-saffron-300 text-sm font-bold text-slate-950">
                   {(user?.name || 'U').charAt(0).toUpperCase()}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-[13px] font-semibold text-slate-900">{user?.name || 'ERP User'}</p>
+                  <p className="truncate text-[13px] font-semibold text-white">{user?.name || 'ERP User'}</p>
                   <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-slate-500">{user?.role || 'user'}</p>
                 </div>
               </div>
-              <div className="mt-2.5 border-t border-stone-200 pt-2.5">
-                <p className="truncate text-xs font-semibold text-slate-800">Trikon Holdings Limited</p>
+              <div className="mt-2.5 border-t border-white/10 pt-2.5">
+                <p className="truncate text-xs font-semibold text-slate-200">Trikon Holdings Limited</p>
                 <p className="truncate text-[10px] text-slate-500">Real Estate &middot; Development &middot; Investment</p>
               </div>
             </div>

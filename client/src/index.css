@@ -344,6 +344,32 @@ body { background: var(--page); color: var(--text-h); }
 .text-\[10px\] { font-size: 11px; }
 .text-\[10\.5px\] { font-size: 11.25px; }
 
+
+/* ---------- Data tables (all list pages) ----------
+   Quiet header band, comfortable row height, hover highlight, and on desktop
+   a sticky header inside a scrollable table frame so long lists keep their
+   column names in view. Kept in the base layer: page utilities still win. */
+@layer base {
+  thead:not([class*='bg-']) tr:not([class*='bg-']) th:not([class*='bg-']) { background-color: var(--color-graphite-50); border-bottom: 1px solid var(--color-graphite-200); }
+  tbody tr { transition: background-color .12s ease; }
+  tbody tr:hover { background-color: rgb(237 247 248 / 0.55); }
+  tbody td { border-color: var(--color-graphite-100); }
+}
+@media screen and (min-width: 1024px) {
+  .overflow-x-auto:has(> table), .overflow-auto:has(> table) { max-height: calc(100vh - 210px); overflow-y: auto; }
+  .overflow-x-auto:has(> table) > table > thead:not([class*='bg-']) tr:not([class*='bg-']) th:not([class*='bg-']),
+  .overflow-auto:has(> table) > table > thead:not([class*='bg-']) tr:not([class*='bg-']) th:not([class*='bg-']) { position: sticky; top: 0; z-index: 2; }
+}
+@media print {
+  .overflow-x-auto:has(> table), .overflow-auto:has(> table) { max-height: none !important; overflow: visible !important; }
+}
+
+/* Modal / drawer scrims: one consistent tinted, softly blurred backdrop */
+.fixed.inset-0[class*='bg-black/'], .fixed.inset-0[class*='bg-slate-900/'] {
+  background-color: rgb(12 16 22 / 0.45);
+  backdrop-filter: blur(2px);
+}
+
 /* Thin, quiet scrollbars */
 * { scrollbar-width: thin; scrollbar-color: var(--color-graphite-300) transparent; }
 *::-webkit-scrollbar { width: 10px; height: 10px; }

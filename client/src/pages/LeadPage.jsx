@@ -444,51 +444,59 @@ export default function LeadPage() {
     <div className="min-h-screen bg-slate-50">
       <Topbar />
 
-      <div className="px-6 py-4">
-        <div className="flex items-center justify-between mb-4">
-          <div className="text-sm text-gray-500 flex items-center gap-1">
-            <Link to="/dashboard" className="text-slate-500 hover:text-petrol-700">Home</Link>
-            <span>&gt;</span>
-            <span className="text-slate-500 flex items-center gap-0.5">CRM Module <ChevronDown size={14} /></span>
-            <span>&gt;</span>
-            <span className="text-gray-700">Lead</span>
-          </div>
-        </div>
+      <main className="mx-auto w-full max-w-[1480px] px-4 py-6 sm:px-6 lg:px-8">
+        <nav className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+          <Link to="/dashboard" className="hover:text-petrol-700">Home</Link>
+          <span className="text-slate-300">/</span>
+          <span>CRM</span>
+          <span className="text-slate-300">/</span>
+          <span className="text-slate-900">Leads</span>
+        </nav>
 
-        <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-          <input
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            placeholder="Search by Name, Mobile, or Address"
-            className="border border-gray-300 rounded-md px-3 py-2 text-sm w-72"
-          />
-          <div className="flex items-center gap-2 flex-wrap">
-            <ActionButton color="indigo" onClick={openAddModal}>+ New Lead</ActionButton>
-            <ActionButton color="violet" icon={UserCheck} onClick={openCallAssign}>Call Assign</ActionButton>
-            <ActionButton color="teal" icon={UploadCloud} onClick={openImportModal}>Bulk Import</ActionButton>
-            <ActionButton color="emerald" icon={Send} onClick={openSmsModal}>Send SMS</ActionButton>
-            <ActionButton color="cyan" onClick={openConvertModal}>+Convert To Customer</ActionButton>
-            <ActionButton color="orange" icon={ArrowLeftRight} onClick={openTransfer}>Transfer</ActionButton>
-            <ActionButton color="pink" icon={Gift} onClick={handleWishSms}>Wish SMS</ActionButton>
-            <ActionButton color="red" icon={Trash2} onClick={handleBulkDelete}>Delete</ActionButton>
-            <ActionButton color="gray" icon={FilterIcon} onClick={() => setFilterModal(true)}>Filter</ActionButton>
+        <header className="mt-2 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-slate-950">Leads</h1>
+            <p className="mt-0.5 text-sm text-slate-500">Capture, assign and follow up every prospect. {filtered.length} in view.</p>
           </div>
-        </div>
-
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2 text-sm">
-            Show
-            <select
-              value={pageSize}
-              onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
-              className="border border-gray-300 rounded-md px-2 py-1"
-            >
-              {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-            entries
+          <div className="flex items-center gap-2">
+            <ActionButton color="gray" icon={UploadCloud} onClick={openImportModal}>Bulk import</ActionButton>
+            <ActionButton color="indigo" onClick={openAddModal}>+ New lead</ActionButton>
           </div>
-        </div>
+        </header>
 
+        <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="flex flex-col gap-3 border-b border-slate-100 p-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                placeholder="Search name, mobile or address"
+                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm shadow-xs outline-none focus:border-petrol-500 focus:ring-4 focus:ring-petrol-500/15 sm:w-72"
+              />
+              <ActionButton color="gray" icon={FilterIcon} onClick={() => setFilterModal(true)}>Filter</ActionButton>
+              <label className="flex items-center gap-2 text-xs text-slate-500">
+                Rows
+                <select
+                  value={pageSize}
+                  onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-700"
+                >
+                  {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-medium text-slate-400">{selectedIds.length ? `${selectedIds.length} selected ·` : "Bulk actions"}</span>
+              <ActionButton color="violet" icon={UserCheck} onClick={openCallAssign}>Call assign</ActionButton>
+              <ActionButton color="emerald" icon={Send} onClick={openSmsModal}>Send SMS</ActionButton>
+              <ActionButton color="cyan" onClick={openConvertModal}>Convert to customer</ActionButton>
+              <ActionButton color="orange" icon={ArrowLeftRight} onClick={openTransfer}>Transfer</ActionButton>
+              <ActionButton color="pink" icon={Gift} onClick={handleWishSms}>Wish SMS</ActionButton>
+              <ActionButton color="red" icon={Trash2} onClick={handleBulkDelete}>Delete</ActionButton>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
         <table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left text-sm">
@@ -549,8 +557,9 @@ export default function LeadPage() {
             ))}
           </tbody>
         </table>
+          </div>
 
-        <div className="flex items-center justify-between mt-4 text-sm text-gray-500">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
           <div>
             Showing {pageRows.length === 0 ? 0 : (page - 1) * pageSize + 1} to{' '}
             {(page - 1) * pageSize + pageRows.length} of {filtered.length} entries
@@ -563,7 +572,8 @@ export default function LeadPage() {
             <button disabled={page === totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="px-3 py-1.5 rounded-md border border-gray-300 disabled:opacity-40">Next</button>
           </div>
         </div>
-      </div>
+        </section>
+      </main>
 
       {/* ---------- Lead Accounts (Add/Edit) ---------- */}
       <Modal open={modalOpen} title="Lead Accounts" onClose={() => setModalOpen(false)}>

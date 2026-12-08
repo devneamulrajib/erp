@@ -61,7 +61,7 @@ function compact(value) {
 }
 
 // One card style for the whole page.
-const cardBase = 'rounded-2xl border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]';
+const cardBase = 'rounded-2xl border border-slate-200/80 bg-white shadow-xs';
 const btnOutline =
   'inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-stone-50 disabled:opacity-60';
 const btnPrimary =
@@ -325,11 +325,14 @@ export default function Dashboard() {
   const netMovement = inflowTotal - outflowTotal;
 
   return frame(
-    <main className="mx-auto w-full max-w-[1440px] space-y-6 px-4 pb-10 pt-6 sm:px-6 lg:px-8">
+    <main className="mx-auto w-full max-w-[1480px] space-y-5 px-4 pb-10 pt-6 sm:px-6 lg:px-8">
       {/* ===== PAGE HEADER ===== */}
       <header className="flex flex-wrap items-end justify-between gap-x-3 gap-y-4">
-        <div className="min-w-0 space-y-2">
-          <p className="text-xs font-medium text-slate-500">{todayLabel}</p>
+        <div className="min-w-0 space-y-3">
+          <div>
+            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-slate-950">Company overview</h1>
+            <p className="mt-0.5 text-sm text-slate-500">{todayLabel} &middot; money, operations and approvals in one place</p>
+          </div>
           <DashboardPeriodPicker
             period={period}
             busy={periodLoading}
@@ -372,54 +375,75 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* ===== KPI CARDS ===== */}
-      <div className={`grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 ${periodLoading ? 'opacity-60' : ''}`}>
-        <Kpi
-          label="Net position"
-          value={totals ? money(netPosition) : dash}
-          tag={period.short}
-          sub="Receipts minus expenses"
-          icon={Landmark}
-          tile="bg-forest text-lime-200"
-          negative={netPosition < 0}
-        >
+      {/* ===== KPI BAND: hero net position + segmented metrics ===== */}
+      <div className={`grid grid-cols-1 gap-4 transition-opacity lg:grid-cols-12 ${periodLoading ? 'opacity-60' : ''}`}>
+        <section className="relative overflow-hidden rounded-2xl bg-petrol-950 p-6 text-white shadow-lg lg:col-span-4">
+          <div className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-petrol-500/30 blur-3xl" />
+          <div className="pointer-events-none absolute inset-0 opacity-[0.06]" style={{ backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)', backgroundSize: '28px 28px' }} />
+          <div className="relative flex items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-xs font-medium text-white/70">
+              <Landmark className="size-4 text-saffron-300" /> Net position
+            </p>
+            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/80 ring-1 ring-inset ring-white/15">{period.short}</span>
+          </div>
+          <p className={`relative mt-4 truncate text-[34px] font-semibold leading-none tracking-[-0.03em] tabular-nums ${netPosition < 0 ? 'text-rose-300' : 'text-white'}`}>
+            {totals ? money(netPosition) : dash}
+          </p>
+          <p className="relative mt-2 text-xs text-white/60">Receipts minus expenses</p>
+          {totals && (periodReceipts > 0 || periodExpenses > 0) ? (
+            <div className="relative mt-5">
+              <div className="flex h-2 overflow-hidden rounded-full bg-white/10">
+                <div className="bg-saffron-300" style={{ width: `${(periodReceipts / Math.max(periodReceipts + periodExpenses, 1)) * 100}%` }} />
+                <div className="bg-white/40" style={{ width: `${(periodExpenses / Math.max(periodReceipts + periodExpenses, 1)) * 100}%` }} />
+              </div>
+              <div className="mt-2 flex justify-between text-[11px] text-white/60">
+                <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm bg-saffron-300" /> In</span>
+                <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm bg-white/40" /> Out</span>
+              </div>
+            </div>
+          ) : (
+            <div className="relative mt-5 h-2 rounded-full bg-white/10" />
+          )}
           {allTimeNet != null && (
-            <p className="mt-3 flex items-center justify-between gap-2 border-t border-stone-100 pt-2 text-xs text-slate-400">
+            <p className="relative mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs text-white/60">
               <span>All time</span>
-              <span className={`font-medium tabular-nums ${allTimeNet < 0 ? 'text-rose-500' : 'text-slate-600'}`}>{money(allTimeNet)}</span>
+              <span className={`font-semibold tabular-nums ${allTimeNet < 0 ? 'text-rose-300' : 'text-white'}`}>{money(allTimeNet)}</span>
             </p>
           )}
-        </Kpi>
-        <Kpi label="Receipts" value={totals ? money(periodReceipts) : dash} tag={period.short} sub="Excl. rejected" icon={ArrowUpRight} tile="bg-lime-100 text-forest" />
-        <Kpi label="Expenses" value={totals ? money(periodExpenses) : dash} tag={period.short} sub="General + office, excl. rejected" icon={ArrowDownRight} tile="bg-orange-50 text-orange-600" />
-        <Kpi
-          label="Treasury"
-          value={money(banks.total)}
-          tag="Live"
-          live
-          sub={`${number(banks.accounts.length)} linked account${banks.accounts.length === 1 ? '' : 's'}`}
-          icon={Wallet}
-          tile="bg-stone-100 text-slate-600"
-        />
-        <Kpi
-          label="Office budget used"
-          value={`${officeSpentPct}%`}
-          tag={budgetTag}
-          sub={
-            Number(officeTotals.allocatedAmount) > 0
-              ? `${money(officeTotals.spentAmount)} of ${money(officeTotals.allocatedAmount)}`
-              : `No budget set for ${budgetMonth}`
-          }
-          icon={Layers}
-          tile="bg-stone-100 text-slate-600"
-        >
-          {!(Number(officeTotals.allocatedAmount) > 0) && canGo('/accounts-module/office-budget') && (
-            <div className="mt-2"><TextLink onClick={() => navigate('/accounts-module/office-budget')}>Set budget</TextLink></div>
-          )}
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-stone-100">
-            <div className={`h-full rounded-full ${officeSpentPct >= 90 ? 'bg-rose-500' : 'bg-forest'}`} style={{ width: `${officeSpentPct}%` }} />
-          </div>
-        </Kpi>
+        </section>
+
+        <section className={`${cardBase} grid grid-cols-2 overflow-hidden lg:col-span-8 xl:grid-cols-4`}>
+          <Segment label="Receipts" value={totals ? money(periodReceipts) : dash} tag={period.short} sub="Excl. rejected" icon={ArrowUpRight} tone="bg-emerald-50 text-emerald-700 ring-emerald-100" />
+          <Segment label="Expenses" value={totals ? money(periodExpenses) : dash} tag={period.short} sub="General + office, excl. rejected" icon={ArrowDownRight} tone="bg-rose-50 text-rose-600 ring-rose-100" />
+          <Segment
+            label="Treasury"
+            value={money(banks.total)}
+            tag="Live"
+            live
+            sub={`${number(banks.accounts.length)} linked account${banks.accounts.length === 1 ? '' : 's'}`}
+            icon={Wallet}
+            tone="bg-petrol-50 text-petrol-700 ring-petrol-100"
+          />
+          <Segment
+            label="Office budget used"
+            value={`${officeSpentPct}%`}
+            tag={budgetTag}
+            sub={
+              Number(officeTotals.allocatedAmount) > 0
+                ? `${money(officeTotals.spentAmount)} of ${money(officeTotals.allocatedAmount)}`
+                : `No budget set for ${budgetMonth}`
+            }
+            icon={Layers}
+            tone="bg-saffron-50 text-saffron-700 ring-saffron-100"
+          >
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
+              <div className={`h-full rounded-full ${officeSpentPct >= 90 ? 'bg-rose-500' : 'bg-petrol-600'}`} style={{ width: `${officeSpentPct}%` }} />
+            </div>
+            {!(Number(officeTotals.allocatedAmount) > 0) && canGo('/accounts-module/office-budget') && (
+              <div className="mt-2"><TextLink onClick={() => navigate('/accounts-module/office-budget')}>Set budget</TextLink></div>
+            )}
+          </Segment>
+        </section>
       </div>
 
       {/* ===== OPERATIONS STRIP ===== */}
@@ -450,7 +474,7 @@ export default function Dashboard() {
       </section>
 
       {/* ===== CASH FLOW | APPROVALS + TREASURY ===== */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <Card
           className={`lg:col-span-8 transition-opacity ${periodLoading ? 'opacity-60' : ''}`}
           title="Cash flow"
@@ -466,7 +490,7 @@ export default function Dashboard() {
           </div>
         </Card>
 
-        <div className="flex flex-col gap-6 lg:col-span-4">
+        <div className="flex flex-col gap-5 lg:col-span-4">
           <Card
             title="Pending approvals"
             subtitle="Expenses, vouchers, budgets and payslips"
@@ -557,7 +581,7 @@ export default function Dashboard() {
       </div>
 
       {/* ===== PROJECTS | INVENTORY | EXPENSE MIX ===== */}
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
         <Card
           title="Project health"
           subtitle={`${number(projects.length)} active projects`}
@@ -679,7 +703,7 @@ export default function Dashboard() {
       </div>
 
       {/* ===== RECENT ACTIVITY | SNAPSHOT ===== */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <Card
           className="lg:col-span-8"
           title="Recent activity"
@@ -751,21 +775,19 @@ function Card({ title, subtitle, action, children, className = '', bodyClassName
   );
 }
 
-function Kpi({ label, value, sub, tag, live = false, icon: Icon, tile, negative = false, children }) {
+function Segment({ label, value, sub, tag, live = false, icon: Icon, tone, children }) {
   return (
-    <div className={`${cardBase} p-5`}>
-      <div className="flex items-center justify-between gap-3">
-        <p className="truncate text-xs font-medium text-slate-500">{label}</p>
-        <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${tile}`}>
-          <Icon className="size-4" />
+    <div className="min-w-0 border-slate-200/80 p-4 sm:p-5 [&:nth-child(n+3)]:border-t [&:nth-child(even)]:border-l xl:[&:nth-child(n+3)]:border-t-0 xl:[&:not(:first-child)]:border-l">
+      <div className="flex items-center gap-2.5">
+        <span className={`flex size-7 shrink-0 items-center justify-center rounded-md ring-1 ring-inset ${tone}`}>
+          <Icon className="size-3.5" />
         </span>
+        <p className="truncate text-xs font-medium text-slate-500">{label}</p>
       </div>
-      <p className={`mt-3 truncate text-2xl font-semibold tabular-nums tracking-tight ${negative ? 'text-rose-600' : 'text-slate-900'}`}>{value}</p>
-      <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+      <p className="mt-3 truncate text-2xl font-semibold tabular-nums tracking-tight text-slate-950">{value}</p>
+      <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
         {tag && (
-          <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${live ? 'bg-stone-100 text-slate-500' : 'bg-lime-100 text-forest'}`}>
-            {tag}
-          </span>
+          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none ${live ? 'bg-slate-100 text-slate-600' : 'bg-petrol-50 text-petrol-700'}`}>{tag}</span>
         )}
         <span className="truncate">{sub}</span>
       </p>
@@ -912,7 +934,7 @@ function ProgressRing({ value }) {
 
 function EmptyBlock({ icon: Icon, title, text, actionLabel, onAction }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-stone-200 px-4 py-8 text-center">
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-center">
       <span className="flex size-10 items-center justify-center rounded-lg bg-stone-100 text-slate-400">
         <Icon className="size-5" />
       </span>
