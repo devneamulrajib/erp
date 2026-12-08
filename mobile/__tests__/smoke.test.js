@@ -33,7 +33,9 @@ const liveSnap = {
     rows: [{ employeeId: 1, name: 'Rahim Uddin', status: 'Working', checkInAt: '2026-12-08T03:00:00Z', workedMinutes: 120 }, { employeeId: 2, name: 'Salma', status: 'Absent', workedMinutes: 0 }], staffLogins: [] },
   expenses: { rows: [{ key: 'EX-1', title: 'Transport expense', reference: 'EXP1', category: 'Transport', amount: 300, status: 'pending' }], total: 300, approved: 0, pending: 300, count: 1, byCategory: [] },
   money: { today: { in: 1000, out: 300, net: 700, rows: [] }, month: { in: 1000, out: 300, net: 700, from: '2026-12-01', to: '2026-12-08' } },
-  approvals: { items: [{ requestType: 'FundRequisition', typeLabel: 'Fund Requisition', id: 1, reference: 'REQ-0001', title: 'Cement money', amount: 5000, requestedBy: 'Acc', date: '2026-12-08', urgent: true }], count: 1, countExcludingPayroll: 1, urgent: 1, totalAmount: 5000, byType: [{ label: 'Fund Requisition', requestType: 'FundRequisition', count: 1 }] },
+  approvals: { items: [{ requestType: 'FundRequisition', typeLabel: 'Fund Requisition', id: 1, reference: 'REQ-0001', title: 'Cement money', amount: 5000, requestedBy: 'Acc', date: '2026-12-08', urgent: true },
+    { requestType: 'LunchCredit', typeLabel: 'Missed Lunch', id: 2, reference: 'ML-2', title: 'Missed lunch 2026-12-07: pay in cash', amount: 120, requestedBy: 'Rahim', date: '2026-12-08', details: { method: 'Cash' } }],
+  count: 2, countExcludingPayroll: 2, urgent: 1, totalAmount: 5120, byType: [{ label: 'Fund Requisition', requestType: 'FundRequisition', count: 1 }, { label: 'Missed Lunch', requestType: 'LunchCredit', count: 1 }] },
 };
 
 const officeRep = { from: '2026-12-01', to: '2026-12-08', days: 8, workDays: 7,
@@ -45,7 +47,16 @@ const cashBook = { from: '2026-12-01', to: '2026-12-08', opening: 5000, totalIn:
   entries: [{ key: 'V-1', date: '2026-12-02T05:00:00Z', particulars: 'Flat booking money', head: 'Receipt voucher', reference: 'RV-1', cashIn: 1000, cashOut: 0, balance: 6000 },
     { key: 'V-2', date: '2026-12-03T05:00:00Z', particulars: 'Office tea', head: 'Office Expense voucher', reference: 'OE-1', cashIn: 0, cashOut: 300, balance: 5700 }] };
 
+const lunchWeek = { settings: { enabled: true, cutoffTime: '10:30', defaultAttending: true }, today: '2026-12-08',
+  days: [{ date: '2026-12-08', items: ['Fish', 'Vegetable', 'Dal', 'Rice'], note: '', hasMenu: true, noLunch: false, attending: true, answered: false, locked: false }] };
+const lunchCredits = { amountPerMiss: 120, monthlyFee: 1000,
+  summary: { open: { count: 1, amount: 120 }, requested: { count: 1, amount: 120 }, paid: { count: 0, amount: 0 }, salary: { count: 1, amount: 120 }, unpaid: 240 },
+  rows: [{ id: 1, date: '2026-12-07', amount: 120, status: 'Open', reason: 'Cook absent' }, { id: 2, date: '2026-12-06', amount: 120, status: 'Requested', claimMethod: 'Cash' },
+    { id: 3, date: '2026-12-05', amount: 120, status: 'Salary', salaryYear: 2026, salaryMonth: 12 }] };
+
 const ROUTES = [
+  [/employee\/lunch\/credits/, lunchCredits],
+  [/employee\/lunch$/, lunchWeek],
   [/admin-live\/office-report/, officeRep],
   [/admin-live\/cash-book/, cashBook],
   [/admin-live\/daily-report\/preview/, { date: '2026-12-08', text: 'Daily report text', summaryLine: 'ok' }],
@@ -113,7 +124,7 @@ const SCREENS = {
   'portal/OrdersScreen': {}, 'portal/PurchaseOrderScreen': { id: 3 }, 'portal/EarningsScreen': {}, 'portal/MaterialRequisitionsScreen': {},
   'portal/MaterialRequisitionScreen': { id: 4 }, 'portal/NotificationsScreen': {}, 'portal/MoreScreen': {},
   'employee/EmployeeDashboardScreen': {}, 'employee/AttendanceScreen': {}, 'employee/TasksScreen': {}, 'employee/TaskDetailScreen': { id: 7 },
-  'employee/WorkLogScreen': {}, 'employee/LeaveScreen': {}, 'employee/AdvanceScreen': {}, 'employee/MyRequestsScreen': {}, 'employee/EmployeeProfileScreen': {},
+  'employee/WorkLogScreen': {}, 'employee/LeaveScreen': {}, 'employee/AdvanceScreen': {}, 'employee/MyRequestsScreen': {}, 'employee/EmployeeProfileScreen': {}, 'employee/LunchScreen': {},
   'investor/InvestorDashboardScreen': {}, 'investor/InvestmentsScreen': {}, 'investor/InvestmentDetailScreen': { id: 5 }, 'investor/InvestorHistoryScreen': {},
   'admin/AdminLiveScreen': {}, 'admin/AdminApprovalsScreen': {}, 'admin/AdminNotificationsScreen': {}, 'admin/AdminReportsScreen': {},
   'investor/InvestorCompareScreen': {}, 'investor/InvestorPaymentsScreen': {}, 'investor/InvestorInboxScreen': {}, 'investor/InvestorProfileScreen': {},
@@ -121,7 +132,7 @@ const SCREENS = {
 
 const EXPECT = {
   'portal/PortalDashboardScreen': /INV-1/, 'portal/InvoicesScreen': /INV-1/, 'portal/OrdersScreen': /PO-1/, 'portal/PurchaseOrderScreen': /PO-1/,
-  'portal/MaterialRequisitionScreen': /Rod/, 'admin/AdminLiveScreen': /Rahim Uddin/, 'admin/AdminApprovalsScreen': /Cement money/, 'admin/AdminReportsScreen': /Download PDF/, 'employee/TasksScreen': /Fix roof/, 'employee/TaskDetailScreen': /Fix roof/,
+  'portal/MaterialRequisitionScreen': /Rod/, 'admin/AdminLiveScreen': /Rahim Uddin/, 'admin/AdminApprovalsScreen': /Cement money/, 'admin/AdminReportsScreen': /Download PDF/, 'employee/TasksScreen': /Fix roof/, 'employee/LunchScreen': /Missed lunch money/, 'employee/TaskDetailScreen': /Fix roof/,
   'employee/EmployeeDashboardScreen': /Rahim/, 'investor/InvestmentsScreen': /Tower/, 'investor/InvestmentDetailScreen': /Tower/,
   'investor/InvestorDashboardScreen': /Karim|Tower/, 'investor/InvestorInboxScreen': /Welcome/, 'portal/NotificationsScreen': /Hello/,
 };

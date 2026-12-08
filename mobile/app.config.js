@@ -1,3 +1,4 @@
+/* global __dirname */
 // Expo app configuration for the Trikon ERP mobile app.
 //
 // API / web URLs can be overridden at build time with environment variables:
@@ -20,7 +21,7 @@ module.exports = {
     name: IS_DEV ? 'Trikon ERP (Dev)' : 'Trikon ERP',
     slug: 'trikon-erp',
     scheme: 'trikonerp',
-    version: '1.0.6',
+    version: '1.0.7',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
@@ -41,7 +42,7 @@ module.exports = {
     },
     android: {
       package: IS_DEV ? 'com.trikon.erp.dev' : 'com.trikon.erp',
-      versionCode: 6,
+      versionCode: 7,
       ...(GOOGLE_SERVICES ? { googleServicesFile: GOOGLE_SERVICES } : {}),
       adaptiveIcon: {
         backgroundColor: '#FFFFFF',

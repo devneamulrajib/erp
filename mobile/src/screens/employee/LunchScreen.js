@@ -5,6 +5,7 @@ import { Lock, UtensilsCrossed } from 'lucide-react-native';
 import { getLunch, setLunchAttendance } from '../../portal/api/portalEmployee';
 import { Card, Empty, ErrorBox, Loading, Row, Screen, Sub, T, useAsync } from '../../components/ui';
 import LunchToggle from '../../components/LunchToggle';
+import LunchCreditsCard from '../../components/LunchCreditsCard';
 import { colors } from '../../theme';
 import { errMsg } from '../../utils/format';
 
@@ -81,6 +82,7 @@ export default function LunchScreen() {
           ))}
         </>
       ) : null}
+      <LunchCreditsCard key={refreshing ? 'r' : 'n'} />
     </Screen>
   );
 }
