@@ -42,6 +42,7 @@ function StatusBadge({ status }) {
     Approved: 'bg-sky-50 text-sky-600 ring-sky-600/10',
     Rejected: 'bg-red-50 text-red-600 ring-red-600/10',
     Pending: 'bg-amber-50 text-amber-600 ring-amber-600/10',
+    Paused: 'bg-amber-50 text-amber-700 ring-amber-600/10',
     Completed: 'bg-slate-100 text-slate-600 ring-slate-500/10',
   };
   const cls = map[status] || 'bg-slate-100 text-slate-600 ring-slate-500/10';
@@ -186,7 +187,7 @@ export default function PortalAdvanceRequestPage() {
                 <td className="px-4 py-3 text-slate-700">
                   {a.targetMonth && a.targetYear ? `${MONTHS[a.targetMonth - 1]} ${a.targetYear}` : '—'}
                 </td>
-                <td className="px-4 py-3"><StatusBadge status={a.status} /></td>
+                <td className="px-4 py-3"><StatusBadge status={a.paused ? 'Paused' : a.status} /></td>
               </tr>
             ))}
           </tbody>

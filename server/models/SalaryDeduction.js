@@ -26,6 +26,8 @@ const SalaryDeduction = sequelize.define('SalaryDeduction', {
   // lives on a new Pending row whose carriedFromId points here)
   originalAmount: { type: DataTypes.FLOAT, allowNull: true },
   carriedFromId: { type: DataTypes.INTEGER, allowNull: true },
+  // Payslip that this row came from: a carried salary month, or a partial payment's balance.
+  originPaySlipId: { type: DataTypes.INTEGER, allowNull: true },
   addedBy: DataTypes.STRING,
 }, {
   tableName: 'salary_deductions',

@@ -13,6 +13,8 @@ export const getEmployeeAdvanceSummary = () => api.get('/employee/advances/summa
 export const requestEmployeeAdvance = (data) => api.post('/employee/advances/request', data);
 export const disburseEmployeeAdvance = (id, data) => api.post(`/employee/advances/${id}/disburse`, data);
 export const rejectEmployeeAdvance = (id) => api.post(`/employee/advances/${id}/reject`);
+export const pauseEmployeeAdvance = (id, note) => api.post(`/employee/advances/${id}/pause`, { note: note || '' });
+export const resumeEmployeeAdvance = (id) => api.post(`/employee/advances/${id}/resume`);
 export const bulkDeleteAdvances = (ids) => api.delete('/employee/advances/bulk', { data: { ids } });
 export const wipeAllAdvances = () => api.delete('/employee/advances/all');
 

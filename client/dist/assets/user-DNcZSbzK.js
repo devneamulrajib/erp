@@ -1,0 +1,1 @@
+import{kt as e}from"./index-CfYNesD5.js";async function t(){return(await e.get(`/users`)).data}export{t};

@@ -1,1 +1,0 @@
-import{kt as e}from"./index-BtoHBCN6.js";async function t(){return(await e.get(`/users`)).data}export{t};

@@ -61,6 +61,12 @@ const EmployeeAdvance = sequelize.define('EmployeeAdvance', {
   approvedBy: {
     type: DataTypes.STRING,
   },
+  // While paused, the next salary does not deduct this advance or loan.
+  // pausePeriods is JSON: [{ fromKey, toKey|null, note }]. An open period (toKey null)
+  // runs until resume. Paused months do not pile up as missed installments.
+  paused: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  pauseNote: { type: DataTypes.STRING(250), allowNull: true },
+  pausePeriods: { type: DataTypes.TEXT, allowNull: true },
 }, {
   tableName: 'employee_advances',
   timestamps: true,

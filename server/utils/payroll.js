@@ -17,25 +17,42 @@ function periodKey(year, month) {
 }
 
 async function computeAdvanceDeduction(employeeId, year, month) {
+  const { loanSchedule, parsePausePeriods, pauseAdvancePeriods, periodKey: duesKey, round2 } = require('./dues');
   const advances = await EmployeeAdvance.findAll({
     where: { employeeId, status: 'Disbursed' },
     order: [['disbursementDate', 'ASC']],
   });
   const breakdown = [];
   let total = 0;
-  const currentKey = year && month ? periodKey(year, month) : null;
 
   for (const adv of advances) {
-    if (currentKey !== null && adv.targetYear && adv.targetMonth) {
-      if (periodKey(adv.targetYear, adv.targetMonth) > currentKey) continue;
+    let pausePeriods = parsePausePeriods(adv.pausePeriods);
+    if (adv.paused && year && month && !pausePeriods.some((p) => p.toKey == null)) {
+      pausePeriods = pauseAdvancePeriods(pausePeriods, duesKey(year, month), adv.pauseNote);
     }
-
-    const remaining = Number(adv.amount) - Number(adv.paidAmount || 0);
-    if (remaining <= 0) continue;
-    const deduct = Math.min(Number(adv.monthlyDeduction) || remaining, remaining);
-    if (deduct <= 0) continue;
-    breakdown.push({ advanceId: adv.id, type: adv.type, deduct });
-    total += deduct;
+    const plan = loanSchedule({
+      type: adv.type,
+      amount: adv.amount,
+      paidAmount: adv.paidAmount,
+      monthlyDeduction: adv.monthlyDeduction,
+      targetYear: adv.targetYear,
+      targetMonth: adv.targetMonth,
+      slipYear: year,
+      slipMonth: month,
+      pausePeriods,
+    });
+    if (!plan.includeDefault || !(plan.amount > 0)) continue;
+    breakdown.push({
+      advanceId: adv.id,
+      type: adv.type,
+      deduct: plan.amount,
+      requestDate: adv.requestDate || null,
+      reason: adv.reason || '',
+      originalAmount: plan.original,
+      outstanding: plan.remaining,
+      missed: plan.missed,
+    });
+    total = round2(total + plan.amount);
   }
   return { total, breakdown };
 }
@@ -120,6 +137,8 @@ async function buildSlipData(emp, year, month) {
     advanceBreakdown: JSON.stringify(f.breakdown),
     standingBreakdown: JSON.stringify(f.standingRows),
     duesBreakdown: JSON.stringify(snapshotLines(f.settled)),
+    salaryCarryBreakdown: JSON.stringify(f.salaryCarry || []),
+    advanceSnapshot: JSON.stringify((f.allLines || []).filter((l) => l.kind === 'advance')),
   };
 }
 

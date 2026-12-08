@@ -36,7 +36,14 @@ function parseList(v) {
   try { return v ? JSON.parse(v) : []; } catch { return []; }
 }
 
-function StatusBadge({ status }) {
+function StatusBadge({ status, included }) {
+  if (included) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800">
+        <CheckCircle2 className="size-3.5" /> Included
+      </span>
+    );
+  }
   const paid = status === 'Paid';
   return (
     <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
@@ -46,6 +53,14 @@ function StatusBadge({ status }) {
       {status}
     </span>
   );
+}
+
+function cashOf(row) {
+  if (row.settledByPaySlipId) return 0;
+  if (row.status === 'Paid' && row.amountPaid !== null && row.amountPaid !== undefined && row.amountPaid !== '') {
+    return Number(row.amountPaid) || 0;
+  }
+  return Number(row.netSalary) || 0;
 }
 
 function Chip({ active, onClick, children }) {
@@ -141,7 +156,7 @@ function PaySlipDrawer({ id, onClose }) {
                   {[slip.employee?.code, slip.employee?.designation, slip.employee?.department].filter(Boolean).join(' · ')}
                 </p>
               </div>
-              <StatusBadge status={slip.status} />
+              <StatusBadge status={slip.status} included={!!slip.settledByPaySlipId} />
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3 border-t border-stone-100 pt-4 text-sm">
               <div>
@@ -170,7 +185,16 @@ function PaySlipDrawer({ id, onClose }) {
 
           <div className={`${cardClass} p-5`}>
             <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-700">Deductions</p>
-            {advance.map((b) => <Line key={`adv-${b.advanceId}`} label={`${b.type || 'Advance'} installment (#${b.advanceId})`} note={b.requestDate ? `Requested ${fmtDate(b.requestDate)}` : ''} value={b.deduct} tone="minus" />)}
+            {advance.map((b) => {
+              const bits = [];
+              if (b.requestDate) bits.push(`Requested ${fmtDate(b.requestDate)}`);
+              if (b.type) bits.push(b.type);
+              if (Number(b.originalAmount)) bits.push(`Original ${fmt(b.originalAmount)}`);
+              if (b.outstanding != null && b.outstanding !== '') bits.push(`Left ${fmt(b.outstanding)}`);
+              if (b.reason) bits.push(b.reason);
+              if (Number(b.missed) > 0) bits.push(`${b.missed} missed`);
+              return <Line key={`adv-${b.advanceId}`} label={`${b.type || 'Advance'} installment (#${b.advanceId})`} note={bits.join(' · ')} value={b.deduct} tone="minus" />;
+            })}
             {standing.filter((s) => s.type !== 'Addition').map((s, i) => <Line key={`sd-${i}`} label={s.title} value={s.amount} tone="minus" />)}
             {(slip.deductions || []).map((d) => <Line key={`d-${d.id}`} label={d.title} note={d.note} value={d.amount} tone="minus" />)}
             {Number(slip.totalDeduction) === 0 && <p className="py-2 text-sm text-slate-400">No deductions this month.</p>}
@@ -182,10 +206,20 @@ function PaySlipDrawer({ id, onClose }) {
             )}
           </div>
 
+          {slip.settledByPaySlipId && (
+            <p className="rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-900">
+              Included in {slip.settledByMonth ? `${MONTHS[slip.settledByMonth - 1]} ${slip.settledByYear}` : 'a later salary'}.
+              This month was not paid separately.
+            </p>
+          )}
           <div className="rounded-2xl bg-forest p-5 text-white">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-lime-200">Net pay</p>
-            <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight">{fmt(slip.netSalary)}</p>
-            <p className="mt-1 text-xs text-forest-200">{fmt(totalEarnings)} earnings − {fmt(slip.totalDeduction)} deductions</p>
+            <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight">{fmt(slip.settledByPaySlipId ? slip.netSalary : (slip.amountPaid != null && slip.status === 'Paid' ? slip.amountPaid : slip.netSalary))}</p>
+            <p className="mt-1 text-xs text-forest-200">
+              {Number(slip.balanceCarried) > 0
+                ? `${fmt(slip.amountPaid)} paid now · ${fmt(slip.balanceCarried)} carries to the next salary · net was ${fmt(slip.netSalary)}`
+                : `${fmt(totalEarnings)} earnings − ${fmt(slip.totalDeduction)} deductions`}
+            </p>
           </div>
         </div>
       )}
@@ -232,9 +266,10 @@ export default function PaySlip() {
   }, [rows, search]);
 
   const stats = useMemo(() => {
-    const paid = visible.filter((r) => r.status === 'Paid');
-    const totalNet = visible.reduce((s, r) => s + (Number(r.netSalary) || 0), 0);
-    const paidNet = paid.reduce((s, r) => s + (Number(r.netSalary) || 0), 0);
+    const counted = visible.filter((r) => !r.settledByPaySlipId);
+    const paid = counted.filter((r) => r.status === 'Paid');
+    const totalNet = counted.reduce((s, r) => s + (Number(r.netSalary) || 0), 0);
+    const paidNet = paid.reduce((s, r) => s + cashOf(r), 0);
     const deductions = visible.reduce((s, r) => s + (Number(r.totalDeduction) || 0), 0);
     return {
       count: visible.length, paidCount: paid.length, totalNet, paidNet,
@@ -425,7 +460,7 @@ export default function PaySlip() {
                       <td className="px-3 py-3 text-right tabular-nums text-emerald-700">{Number(r.otherAddition) ? `+ ${fmt(r.otherAddition)}` : '—'}</td>
                       <td className="px-3 py-3 text-right font-bold tabular-nums text-slate-900">{fmt(r.netSalary)}</td>
                       <td className="px-3 py-3 text-center">
-                        <StatusBadge status={r.status} />
+                        <StatusBadge status={r.status} included={!!r.settledByPaySlipId} />
                         {r.status === 'Paid' && r.paidDate && <p className="mt-1 text-[10px] text-slate-400">{fmtDate(r.paidDate)}</p>}
                       </td>
                       <td className="px-4 py-3">
@@ -454,7 +489,7 @@ export default function PaySlip() {
                       <p className="truncate font-semibold text-slate-800">{r.employee?.name}</p>
                       <p className="text-[11px] text-slate-400">{r.employee?.code} · {MONTHS[r.month - 1].slice(0, 3)} {r.year}</p>
                     </div>
-                    <StatusBadge status={r.status} />
+                    <StatusBadge status={r.status} included={!!r.settledByPaySlipId} />
                   </div>
                   <div className="mt-2 flex items-end justify-between">
                     <p className="text-xs text-slate-500">

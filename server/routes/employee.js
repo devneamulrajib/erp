@@ -3,7 +3,8 @@ const router = require('express').Router();
 const { Op } = require('sequelize');
 const auth = require('../middleware/auth');
 const { monthMatrix, WEEKLY_OFF_DAYS } = require('../utils/attendanceMatrix');
-const { syncDraftPaySlip } = require('../utils/payroll');
+const { syncDraftPaySlip, syncEmployeeDrafts } = require('../utils/payroll');
+const dues = require('../utils/dues');
 const {
   Employee,
   EmployeeAdvance,
@@ -400,6 +401,56 @@ router.post('/advances/:id/disburse', auth, async (req, res) => {
     );
 
     res.json({ message: 'Disbursed and recorded in Office Budget & Accounts successfully', advance, officeExpense });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Pause a disbursed advance or loan so the next salary does not deduct it.
+// Paused months are not treated as missed installments. Resume puts it back.
+router.post('/advances/:id/pause', auth, async (req, res) => {
+  try {
+    const advance = await EmployeeAdvance.findByPk(req.params.id);
+    if (!advance) return res.status(404).json({ message: 'Request not found' });
+    if (advance.status !== 'Disbursed') {
+      return res.status(400).json({ message: 'Only a disbursed advance or loan can be paused' });
+    }
+    const remaining = Number(advance.amount) - Number(advance.paidAmount || 0);
+    if (remaining <= 0.005) return res.status(400).json({ message: 'This advance is already cleared' });
+
+    const note = String(req.body?.note || '').trim().slice(0, 250);
+    const today = dues.todayStr();
+    const fromKey = dues.periodKey(Number(today.slice(0, 4)), Number(today.slice(5, 7)));
+    const periods = dues.pauseAdvancePeriods(dues.parsePausePeriods(advance.pausePeriods), fromKey, note);
+    advance.paused = true;
+    advance.pauseNote = note;
+    advance.pausePeriods = JSON.stringify(periods);
+    await advance.save();
+    try { await syncEmployeeDrafts(advance.employeeId, req.user?.name); } catch { /* payroll sync must not block the pause */ }
+    res.json(advance);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.post('/advances/:id/resume', auth, async (req, res) => {
+  try {
+    const advance = await EmployeeAdvance.findByPk(req.params.id);
+    if (!advance) return res.status(404).json({ message: 'Request not found' });
+    if (advance.status !== 'Disbursed') {
+      return res.status(400).json({ message: 'Only a disbursed advance or loan can be resumed' });
+    }
+    if (!advance.paused) return res.status(400).json({ message: 'This advance is not paused' });
+
+    const today = dues.todayStr();
+    const resumeKey = dues.periodKey(Number(today.slice(0, 4)), Number(today.slice(5, 7)));
+    const periods = dues.resumeAdvancePeriods(dues.parsePausePeriods(advance.pausePeriods), resumeKey);
+    advance.paused = false;
+    advance.pauseNote = '';
+    advance.pausePeriods = JSON.stringify(periods);
+    await advance.save();
+    try { await syncEmployeeDrafts(advance.employeeId, req.user?.name); } catch { /* non-critical */ }
+    res.json(advance);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

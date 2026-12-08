@@ -267,7 +267,12 @@ export default function SalaryCard() {
               </div>
             </div>
             {!data.isEstimate && data.paidDate && (
-              <p className="text-xs text-slate-400 -mt-1.5">Paid on {fmtDate(data.paidDate, true)}</p>
+              <p className="text-xs text-slate-400 -mt-1.5">
+                {data.settledByPaySlipId
+                  ? `Included in ${data.settledByMonth}/${data.settledByYear} salary`
+                  : `Paid on ${fmtDate(data.paidDate, true)}`}
+                {Number(data.balanceCarried) > 0 ? ` · ${fmt(data.balanceCarried)} still pending` : ''}
+              </p>
             )}
 
             <Section
@@ -297,7 +302,7 @@ export default function SalaryCard() {
                           <p className="text-[11px] text-slate-400 mt-0.5">Requested {fmtDate(a.requestDate || a.createdAt, true)}</p>
                         )}
                         <span className="inline-block mt-1 text-[10px] font-semibold uppercase tracking-wide bg-white/10 text-slate-300 rounded px-1.5 py-0.5">
-                          {a.status}
+                          {a.paused ? 'Paused' : a.status}
                         </span>
                       </div>
                       <p className="text-base font-bold shrink-0">{fmt(a.amount)}</p>
@@ -308,6 +313,8 @@ export default function SalaryCard() {
                     <p className="mt-2 text-xs text-slate-400">
                       {fmt(a.paidAmount)} repaid · {fmt(a.remaining)} left
                     </p>
+                    {a.paused && <p className="mt-0.5 text-xs text-amber-300">Paused{a.pauseNote ? ` · ${a.pauseNote}` : ''}. Not deducted until the office resumes it.</p>}
+                    {a.reason && <p className="mt-0.5 text-xs text-slate-400">{a.reason}</p>}
                     {note && <p className="mt-0.5 text-xs text-amber-300">{note}</p>}
                     {a.takenThisMonth && <p className="mt-0.5 text-xs text-amber-300">Taken this month</p>}
                   </div>
@@ -335,6 +342,9 @@ export default function SalaryCard() {
                     <p className="text-xs text-slate-400 mt-0.5">
                       {d.nextSalary > 0 ? `${fmt(d.nextSalary)} from next salary` : d.startsFrom ? `Starts ${d.startsFrom}` : 'Later'}
                       {d.running ? ' · this month so far' : ''}
+                      {d.requestDate ? ` · requested ${fmtDate(d.requestDate, true)}` : ''}
+                      {d.paused ? ' · paused' : ''}
+                      {d.reason ? ` · ${d.reason}` : ''}
                     </p>
                   </div>
                   <p className="text-sm font-bold text-amber-300 shrink-0">{fmt(d.amount)}</p>

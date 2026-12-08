@@ -108,13 +108,25 @@ function reconcile(candidates, total, gapLabel) {
   return full;
 }
 
+function advanceNote(b) {
+  const parts = [];
+  if (b.requestDate) parts.push(`Requested ${fmtDate(b.requestDate)}`);
+  if (b.type) parts.push(b.type);
+  if (num(b.originalAmount)) parts.push(`Original ${money(b.originalAmount)}`);
+  if (b.outstanding != null && b.outstanding !== '') parts.push(`Left ${money(b.outstanding)}`);
+  if (b.reason) parts.push(String(b.reason));
+  if (num(b.missed) > 0) parts.push(`${num(b.missed)} missed installment${num(b.missed) === 1 ? '' : 's'}`);
+  if (b.paused) parts.push(b.pauseNote ? `Paused: ${b.pauseNote}` : 'Paused');
+  return parts.join(' · ');
+}
+
 function slipLines(slip) {
   const standing = parseList(slip.standingBreakdown);
   const advance = parseList(slip.advanceBreakdown)
     .map((b) => ({
       title: `${b.type || 'Advance'} installment${b.advanceId ? ` (#${b.advanceId})` : ''}`,
       amount: num(b.deduct),
-      note: b.requestDate ? `Requested ${fmtDate(b.requestDate)}` : '',
+      note: advanceNote(b),
     }));
   const standingDed = standing.filter((s) => s.type !== 'Addition').map((s) => ({ title: s.title, amount: num(s.amount) }));
   const standingAdd = standing.filter((s) => s.type === 'Addition').map((s) => ({ title: s.title, amount: num(s.amount) }));
@@ -173,10 +185,30 @@ function buildPaySlipPdf(slip, stream) {
   doc.font('Helvetica').fontSize(9).fillColor(MUTED)
     .text(pdfSafe([emp.designation, emp.department].filter(Boolean).join('  ·  ') || '-'), 58, y + 36, { width: 360, lineBreak: false, ellipsis: true });
 
-  const pill = paid ? { bg: '#dcfce7', fg: GREEN, text: 'PAID' } : { bg: '#fef3c7', fg: AMBER, text: 'DRAFT' };
-  doc.roundedRect(537 - 64, y + 16, 64, 20, 10).fill(pill.bg);
+  const pill = slip.settledByPaySlipId
+    ? { bg: '#e0f2fe', fg: FOREST, text: 'INCLUDED', w: 78 }
+    : paid ? { bg: '#dcfce7', fg: GREEN, text: 'PAID', w: 64 } : { bg: '#fef3c7', fg: AMBER, text: 'DRAFT', w: 64 };
+  doc.roundedRect(537 - pill.w, y + 16, pill.w, 20, 10).fill(pill.bg);
   doc.font('Helvetica-Bold').fontSize(8).fillColor(pill.fg)
-    .text(pill.text, 537 - 64, y + 22.5, { width: 64, align: 'center', characterSpacing: 1, lineBreak: false });
+    .text(pill.text, 537 - pill.w, y + 22.5, { width: pill.w, align: 'center', characterSpacing: 0.6, lineBreak: false });
+
+  if (slip.settledByPaySlipId) {
+    const when = slip.settledByMonth && slip.settledByYear
+      ? `${MONTHS[slip.settledByMonth - 1]} ${slip.settledByYear}`
+      : 'a later payslip';
+    y += 96 + 28;
+    const includedText = pdfSafe(`This ${period} salary (${money(slip.netSalary)}) was added to the ${when} payslip and paid there. It was not paid a second time.`);
+    doc.font('Helvetica').fontSize(10);
+    const includedH = doc.heightOfString(includedText, { width: 480 });
+    doc.roundedRect(40, y, 515, 36 + includedH + 20, 12).fill(FOREST_50);
+    doc.font('Helvetica-Bold').fontSize(12).fillColor(FOREST)
+      .text('Included in a later salary', 58, y + 16, { width: 480, lineBreak: false });
+    doc.font('Helvetica').fontSize(10).fillColor(BODY)
+      .text(includedText, 58, y + 40, { width: 480 });
+    drawFooter(doc, { width: W, height: H, left: 'This is a computer-generated payslip.' });
+    doc.end();
+    return;
+  }
 
   doc.moveTo(58, y + 56).lineTo(537, y + 56).lineWidth(0.5).strokeColor('#dedad2').stroke();
   const facts = [
@@ -286,7 +318,18 @@ function buildPaySlipPdf(slip, stream) {
   const duesLines = parseList(slip.duesBreakdown);
   const carried = duesLines.reduce((s, l) => s + num(l.carried), 0);
   const notes = [];
+  if (num(slip.balanceCarried) > 0) {
+    notes.push({ text: `Paid ${money(slip.amountPaid)} of ${money(slip.netSalary)}. ${money(slip.balanceCarried)} of this salary carries forward to the next month.`, color: AMBER });
+  }
   if (carried > 0) notes.push({ text: `${money(carried)} of dues could not be covered by this salary and was carried forward to the next month.`, color: AMBER });
+  const takenIds = new Set(parseList(slip.advanceBreakdown).map((b) => b.advanceId));
+  parseList(slip.advanceDetails).filter((l) => l && l.paused && !takenIds.has(l.advanceId)).forEach((l) => {
+    const detail = advanceNote({
+      requestDate: l.requestDate, type: l.advanceType || l.type, originalAmount: l.originalAmount,
+      outstanding: l.outstanding ?? l.full, reason: l.reason, missed: l.missed, paused: true, pauseNote: l.pauseNote,
+    });
+    notes.push({ text: `Not deducted (paused): ${l.title || l.advanceType || 'Advance'}${detail ? ` — ${detail}` : ''}`, color: MUTED });
+  });
   notes.push({
     text: paid
       ? `Salary paid on ${fmtDate(slip.paidDate)}${slip.voucherId ? ' through the salary payment voucher' : ''}.`
@@ -354,6 +397,11 @@ function buildPayrollReportPdf(slips, meta, stream) {
   let totalPaid = 0;
   let totalNet = 0;
   let paidCount = 0;
+  const cashOf = (s) => {
+    if (s.status !== 'Paid' || s.settledByPaySlipId) return 0;
+    if (s.amountPaid !== null && s.amountPaid !== undefined && s.amountPaid !== '') return num(s.amountPaid);
+    return num(s.netSalary);
+  };
   slips.forEach((s, i) => {
     if (y > 500) {
       doc.addPage();
@@ -372,16 +420,16 @@ function buildPayrollReportPdf(slips, meta, stream) {
       allowances: n(allowances),
       deductions: n(s.totalDeduction),
       net: n(s.netSalary),
-      status: s.status,
+      status: s.settledByPaySlipId ? 'Included' : s.status,
       paidDate: s.status === 'Paid' ? fmtDate(s.paidDate) : '-',
     };
     cols.forEach((c) => {
       doc.font(c.key === 'net' ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5)
-        .fillColor(c.key === 'status' ? (s.status === 'Paid' ? GREEN : AMBER) : INK)
+        .fillColor(c.key === 'status' ? (s.settledByPaySlipId ? MUTED : s.status === 'Paid' ? GREEN : AMBER) : INK)
         .text(fitText(doc, pdfSafe(vals[c.key]), c.w - 8), c.x + 4, y + 5.5, { width: c.w - 8, align: c.align || 'left', lineBreak: false });
     });
-    totalNet += num(s.netSalary);
-    if (s.status === 'Paid') { totalPaid += num(s.netSalary); paidCount += 1; }
+    if (!s.settledByPaySlipId) totalNet += num(s.netSalary);
+    if (s.status === 'Paid' && !s.settledByPaySlipId) { totalPaid += cashOf(s); paidCount += 1; }
     y += rowH;
   });
   if (!slips.length) {

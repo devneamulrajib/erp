@@ -144,7 +144,7 @@ export default function SalaryCard() {
         {(data.advances || []).length === 0 ? <Sub style={{ marginTop: 6 }}>No advances or loans.</Sub> : data.advances.map((a) => (
           <View key={a.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.borderLight }}>
             <Row between><T bold>{a.type} · {money(a.amount)}</T><Badge status={a.status} /></Row>
-            <Sub>Paid {money(a.paidAmount)} · Remaining {money(a.remaining)}{Number(a.dueThisMonth) ? ` · This month ${money(a.dueThisMonth)}` : ''}</Sub>
+            <Sub>Paid {money(a.paidAmount)} · Remaining {money(a.remaining)}{Number(a.dueThisMonth) ? ` · This month ${money(a.dueThisMonth)}` : ''}{a.paused ? ' · Paused' : ''}{a.reason ? ` · ${a.reason}` : ''}</Sub>
           </View>
         ))}
       </Section>
@@ -154,7 +154,7 @@ export default function SalaryCard() {
         {(data.dues?.items || []).length === 0 ? <Sub style={{ marginTop: 6 }}>Nothing pending.</Sub> : data.dues.items.map((d) => (
           <View key={d.key} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.borderLight }}>
             <Row between><T bold style={{ flex: 1, marginRight: 8 }}>{d.title}</T><T bold>{money(d.amount)}</T></Row>
-            <Sub>{Number(d.nextSalary) ? `${money(d.nextSalary)} from next salary` : d.startsFrom ? `Starts ${d.startsFrom}` : 'Later'}{d.running ? ' · this month so far' : ''}</Sub>
+            <Sub>{Number(d.nextSalary) ? `${money(d.nextSalary)} from next salary` : d.startsFrom ? `Starts ${d.startsFrom}` : 'Later'}{d.running ? ' · this month so far' : ''}{d.requestDate ? ` · requested ${String(d.requestDate).slice(0, 10)}` : ''}{d.paused ? ' · paused' : ''}{d.reason ? ` · ${d.reason}` : ''}</Sub>
           </View>
         ))}
         {(data.duesHistory || []).filter((h) => h.lines.length).map((h) => (

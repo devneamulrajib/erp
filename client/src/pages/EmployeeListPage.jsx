@@ -13,7 +13,7 @@ import {
   getEmployees, getNextEmployeeCode, createEmployee, updateEmployee, deleteEmployee,
   bulkDeleteEmployees, wipeAllEmployees,
   getEmployeeAdvances, requestEmployeeAdvance, disburseEmployeeAdvance,
-  rejectEmployeeAdvance, getEmployeeAdvanceSummary,
+  rejectEmployeeAdvance, pauseEmployeeAdvance, resumeEmployeeAdvance, getEmployeeAdvanceSummary,
   bulkDeleteAdvances, wipeAllAdvances,
   setEmployeePortalAccess, getAttendanceForDate, markAttendance,
   bulkDeleteAttendance, wipeAttendanceByDate,
@@ -355,6 +355,22 @@ export default function EmployeeListPage() {
       setError(err.response?.data?.message || 'Disbursement failed');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handlePauseAdvance(adv) {
+    try {
+      if (adv.paused) {
+        if (!window.confirm(`Resume ${adv.type} for ${adv.employee?.name}? It will show on the next salary.`)) return;
+        await resumeEmployeeAdvance(adv.id);
+      } else {
+        const note = window.prompt(`Pause ${adv.type} for ${adv.employee?.name}? It will not be deducted until you resume it. Optional note:`, adv.pauseNote || '');
+        if (note === null) return;
+        await pauseEmployeeAdvance(adv.id, note);
+      }
+      await loadData();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Could not update this advance');
     }
   }
 
@@ -864,7 +880,13 @@ export default function EmployeeListPage() {
                             </div>
                           )}
                           {adv.status === 'Disbursed' && (
-                            <span className="text-xs text-emerald-600 font-medium">Office Budget Linked</span>
+                            <div className="flex items-center justify-end gap-2">
+                              {adv.paused && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Paused</span>}
+                              <button type="button" onClick={() => handlePauseAdvance(adv)}
+                                className="text-xs font-semibold text-[#0d5965] hover:underline">
+                                {adv.paused ? 'Resume' : 'Pause'}
+                              </button>
+                            </div>
                           )}
                           {adv.status === 'Rejected' && (
                             <span className="text-xs text-red-500 font-medium">Rejected</span>

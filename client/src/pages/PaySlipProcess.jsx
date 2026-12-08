@@ -10,7 +10,7 @@ import {
   getStandingDeductions, createStandingDeduction, toggleStandingDeduction, deleteStandingDeduction,
   getSalaryDeductions, deleteSalaryDeduction,
 } from '../api/paySlip';
-import { getEmployees } from '../api/employee';
+import { getEmployees, pauseEmployeeAdvance, resumeEmployeeAdvance } from '../api/employee';
 import { requestMonthlyBudget, getMonthlyBudgetSummary, cancelMonthlyBudgetRequest } from '../api/monthlyBudget';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
@@ -199,26 +199,55 @@ function AddAdjustmentModal({ employee, year, month, onClose, onSaved }) {
 
 const DUE_KIND = { advance: 'Advance / loan', bill: 'Bill', lunch: 'Lunch' };
 
+function shortDate(value) {
+  if (!value) return '';
+  const s = String(value).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+function advanceDetailText(l) {
+  const bits = [];
+  if (l.requestDate) bits.push(`Requested ${shortDate(l.requestDate)}`);
+  if (l.advanceType) bits.push(l.advanceType);
+  if (Number(l.originalAmount)) bits.push(`Original ${fmt(l.originalAmount)}`);
+  bits.push(`Left ${fmt(l.full ?? l.outstanding)}`);
+  if (l.reason) bits.push(l.reason);
+  if (Number(l.missed) > 0) bits.push(`${l.missed} missed installment${Number(l.missed) === 1 ? '' : 's'}`);
+  if (l.paused) bits.push(l.pauseNote ? `Paused · ${l.pauseNote}` : 'Paused — not deducted unless you tick it');
+  else if (!l.includeDefault && l.startsFrom) bits.push(`Starts ${l.startsFrom.label || ''}`.trim());
+  return bits.join(' · ');
+}
+
 // Pending dues of one employee, ticked = taken from this salary. Admin can untick a
 // line or lower its amount; whatever is not taken stays pending for the next salary.
-function DuesChecklist({ slipId, onChange }) {
+function DuesChecklist({ slipId, onChange, onNet }) {
   const [data, setData] = useState(null);
   const [lines, setLines] = useState([]);
   const [failed, setFailed] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [pausingId, setPausingId] = useState(null);
 
   useEffect(() => {
     let alive = true;
+    setFailed(false);
     getPaySlipDues(slipId).then((d) => {
       if (!alive) return;
       setData(d);
       setLines(d.lines.map((l) => ({ ...l, checked: !!l.includeDefault, value: String(l.amount) })));
     }).catch(() => alive && setFailed(true));
     return () => { alive = false; };
-  }, [slipId]);
+  }, [slipId, tick]);
 
   useEffect(() => {
     if (!data) return;
     onChange(lines.filter((l) => l.checked).map((l) => ({ key: l.key, amount: Math.min(Number(l.value) || 0, l.full) })));
+    if (!onNet) return;
+    const base = Number(data.grossSalary) + Number(data.additionTotal) - Number(data.standingDeduction);
+    const wanted = lines.filter((l) => l.checked).reduce((s, l) => s + Math.min(Number(l.value) || 0, l.full), 0);
+    const taken = Math.min(wanted, Math.max(0, base));
+    onNet(Math.max(0, base) - taken);
   }, [lines, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed) return <p className="text-xs text-graphite-400">Could not load dues — the usual deductions will be applied.</p>;
@@ -229,24 +258,68 @@ function DuesChecklist({ slipId, onChange }) {
   const wanted = lines.filter((l) => l.checked).reduce((s, l) => s + Math.min(Number(l.value) || 0, l.full), 0);
   const taken = Math.min(wanted, Math.max(0, base));
   const carried = wanted - taken;
+  const net = Math.max(0, base) - taken;
+
+  async function togglePause(line) {
+    setPausingId(line.advanceId);
+    try {
+      if (line.paused) await resumeEmployeeAdvance(line.advanceId);
+      else {
+        const note = window.prompt('Pause this advance or loan? It will not be deducted until you resume it. Optional note:', line.pauseNote || '');
+        if (note === null) return;
+        await pauseEmployeeAdvance(line.advanceId, note);
+      }
+      setTick((n) => n + 1);
+    } catch (err) {
+      window.alert(err.response?.data?.message || 'Could not update this advance');
+    } finally {
+      setPausingId(null);
+    }
+  }
+
+  const carry = data.salaryCarry || [];
 
   return (
     <div className="rounded-xl border border-graphite-200 bg-graphite-50 p-3.5">
       <p className="text-sm font-semibold text-graphite-800">Dues to clear with this salary</p>
+      {carry.length > 0 && (
+        <ul className="mt-2.5 space-y-1.5">
+          {carry.map((l) => (
+            <li key={l.key || `${l.year}-${l.month}`} className="rounded-lg border border-emerald-100 bg-emerald-50/70 px-2.5 py-2">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-sm font-medium text-graphite-800">{l.title}</p>
+                <p className="shrink-0 text-sm font-semibold tabular-nums text-emerald-700">+ {fmt(l.amount)}</p>
+              </div>
+              <p className="text-xs text-graphite-500">{l.note || `${l.label} is still unpaid and is added to this salary.`}</p>
+            </li>
+          ))}
+        </ul>
+      )}
       {lines.length === 0 ? (
         <p className="mt-1.5 text-xs text-graphite-500">No pending dues.</p>
       ) : (
-        <ul className="mt-2.5 max-h-56 space-y-1.5 overflow-y-auto">
+        <ul className="mt-2.5 max-h-64 space-y-1.5 overflow-y-auto">
           {lines.map((l) => (
-            <li key={l.key} className="flex items-center gap-2.5 rounded-lg border border-graphite-200 bg-white px-2.5 py-2">
-              <input type="checkbox" checked={l.checked} onChange={(e) => update(l.key, { checked: e.target.checked })} className="size-4 accent-petrol-700" />
+            <li key={l.key} className="flex items-start gap-2.5 rounded-lg border border-graphite-200 bg-white px-2.5 py-2">
+              <input type="checkbox" checked={l.checked} onChange={(e) => update(l.key, { checked: e.target.checked })} className="mt-1 size-4 accent-petrol-700" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-graphite-800" title={l.title}>{l.title}</p>
-                <p className="text-xs text-graphite-400">
-                  {DUE_KIND[l.kind] || 'Due'}
-                  {l.kind === 'advance' ? ` · ৳${Number(l.full).toLocaleString('en-IN')} left` : ''}
-                  {!l.includeDefault ? ' · later month' : ''}
+                <p className="text-sm font-medium text-graphite-800" title={l.title}>{l.title}</p>
+                <p className="text-xs leading-5 text-graphite-500">
+                  {l.kind === 'advance' ? advanceDetailText(l) : (
+                    <>
+                      {DUE_KIND[l.kind] || 'Due'}
+                      {l.date ? ` · ${shortDate(l.date)}` : ''}
+                      {l.note ? ` · ${l.note}` : ''}
+                      {!l.includeDefault ? ' · later month' : ''}
+                    </>
+                  )}
                 </p>
+                {l.kind === 'advance' && l.advanceId && (
+                  <button type="button" disabled={pausingId === l.advanceId} onClick={() => togglePause(l)}
+                    className="mt-1 text-xs font-semibold text-petrol-700 hover:underline disabled:opacity-50">
+                    {pausingId === l.advanceId ? 'Saving…' : l.paused ? 'Resume deduction' : 'Pause deduction'}
+                  </button>
+                )}
               </div>
               <input type="number" min="0" max={l.full} step="0.01" value={l.value} disabled={!l.checked}
                 onChange={(e) => update(l.key, { value: e.target.value })}
@@ -258,7 +331,7 @@ function DuesChecklist({ slipId, onChange }) {
       <div className="mt-2.5 space-y-1 border-t border-graphite-200 pt-2.5 text-sm">
         <div className="flex justify-between text-graphite-500"><span>Salary before dues</span><span className="tabular-nums">{fmt(base)}</span></div>
         <div className="flex justify-between text-graphite-500"><span>Dues taken</span><span className="tabular-nums">− {fmt(taken)}</span></div>
-        <div className="flex justify-between font-semibold text-graphite-950"><span>Net to pay</span><span className="tabular-nums">{fmt(Math.max(0, base) - taken)}</span></div>
+        <div className="flex justify-between font-semibold text-graphite-950"><span>Net to pay</span><span className="tabular-nums">{fmt(net)}</span></div>
         {carried > 0 && <p className="pt-1 text-xs text-amber-700">{fmt(carried)} does not fit in this salary and stays pending for the next one.</p>}
       </div>
     </div>
@@ -276,6 +349,14 @@ function PayModal({ title, slip, onClose, onConfirm }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dueLines, setDueLines] = useState(undefined); // undefined = server defaults (Pay All)
+  const [net, setNet] = useState(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [amountEdited, setAmountEdited] = useState(false);
+
+  useEffect(() => {
+    if (net == null || amountEdited) return;
+    setPayAmount(String(Math.round(net * 100) / 100));
+  }, [net, amountEdited]);
 
   useEffect(() => {
     api.get('/chart-of-accounts').then((res) => setAccounts(res.data || [])).catch(() => setAccounts([]));
@@ -292,7 +373,9 @@ function PayModal({ title, slip, onClose, onConfirm }) {
     setBusy(true);
     setError('');
     try {
-      await onConfirm({ drAccount, crAccount, budgetCategory: budgetCategory || undefined, paidDate: paidDate || undefined, dueLines });
+      const body = { drAccount, crAccount, budgetCategory: budgetCategory || undefined, paidDate: paidDate || undefined, dueLines };
+      if (slip && amountEdited && payAmount !== '') body.payAmount = Number(payAmount);
+      await onConfirm(body);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not complete payment');
       setBusy(false);
@@ -333,7 +416,21 @@ function PayModal({ title, slip, onClose, onConfirm }) {
           <p className="mt-1.5 text-xs text-graphite-400">The day the money actually went out. It can be in a later month than the salary month; employees see both.</p>
         </div>
         {slip ? (
-          <DuesChecklist slipId={slip.id} onChange={setDueLines} />
+          <>
+            <DuesChecklist slipId={slip.id} onChange={setDueLines} onNet={setNet} />
+            <div>
+              <FieldLabel>Amount to pay</FieldLabel>
+              <input type="number" min="0" step="0.01" value={payAmount}
+                onChange={(e) => { setAmountEdited(true); setPayAmount(e.target.value); }}
+                className={cx(fieldCls, 'tabular-nums')} />
+              <p className="mt-1.5 text-xs text-graphite-400">
+                Full net is the default. A smaller amount pays part of this salary; the rest is added to the next salary with the date and what was already paid.
+              </p>
+              {net != null && Number(payAmount) >= 0 && Number(payAmount) < net - 0.001 && (
+                <p className="mt-1 text-xs text-amber-700">{fmt(net - Number(payAmount))} will carry forward to the next salary.</p>
+              )}
+            </div>
+          </>
         ) : (
           <p className="rounded-xl bg-graphite-50 px-3.5 py-3 text-xs leading-5 text-graphite-500">
             Each employee&apos;s pending dues up to this month (advance / loan installment, bills, lunch) are taken from their salary. To change one, pay that employee on their own.
@@ -498,7 +595,14 @@ function StandingDeductionsModal({ onClose, onChanged }) {
   );
 }
 
-function StatusBadge({ status }) {
+function StatusBadge({ status, included }) {
+  if (included) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 ring-1 ring-inset ring-sky-100">
+        <CheckCircle2 className="size-3.5" /> Included
+      </span>
+    );
+  }
   const paid = status === 'Paid';
   return (
     <span className={cx(
@@ -509,6 +613,25 @@ function StatusBadge({ status }) {
       {paid ? 'Paid' : 'Draft'}
     </span>
   );
+}
+
+function asList(v) {
+  if (Array.isArray(v)) return v;
+  if (!v) return [];
+  try {
+    const parsed = JSON.parse(v);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function cashOf(row) {
+  if (row.settledByPaySlipId) return 0;
+  if (row.status === 'Paid' && row.amountPaid !== null && row.amountPaid !== undefined && row.amountPaid !== '') {
+    return Number(row.amountPaid) || 0;
+  }
+  return Number(row.netSalary) || 0;
 }
 
 function MoneyCell({ value, kind, strong }) {
@@ -530,7 +653,8 @@ function AdjustmentLines({ items, paidLocked, removingId, onRemove, employeeName
     <ul className="divide-y divide-graphite-100 overflow-hidden rounded-xl border border-graphite-200 bg-white">
       {items.map((item) => {
         const addition = item.type === 'Addition';
-        const removable = !paidLocked && item.status !== 'Applied';
+        const auto = item.source === 'SalaryPending' || item.source === 'PartialSalary';
+        const removable = !paidLocked && item.status !== 'Applied' && !auto;
         return (
           <li key={item.id} className="flex items-center gap-3 px-3 py-2.5 sm:px-3.5">
             <span className={cx(
@@ -562,6 +686,8 @@ function AdjustmentLines({ items, paidLocked, removingId, onRemove, employeeName
               >
                 {removingId === item.id ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />}
               </button>
+            ) : auto ? (
+              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700" title="Added automatically from unpaid salary">Auto</span>
             ) : (
               <span className="shrink-0 rounded-full bg-graphite-100 px-2 py-0.5 text-[11px] font-medium text-graphite-500" title="Undo the salary payment before changing this">Paid</span>
             )}
@@ -573,9 +699,10 @@ function AdjustmentLines({ items, paidLocked, removingId, onRemove, employeeName
 }
 
 function RowActions({ row, mode, onAdd, onPay, onEmail, onUnpay, emailing, emailed, unpaying }) {
-  const canAdd = mode === 'preview' || row.status !== 'Paid';
-  const draft = mode === 'slips' && row.status === 'Draft';
-  const paid = mode === 'slips' && row.status === 'Paid';
+  const included = !!row.settledByPaySlipId;
+  const canAdd = (mode === 'preview' || row.status !== 'Paid') && !included;
+  const draft = mode === 'slips' && row.status === 'Draft' && !included;
+  const paid = mode === 'slips' && row.status === 'Paid' && !included;
   return (
     <div className="flex items-center justify-end gap-1.5">
       {canAdd && (
@@ -651,6 +778,59 @@ function SummaryStrip({ items }) {
   );
 }
 
+function PayrollDetail({ person, removingId, onRemove, onPause, pausingId }) {
+  return (
+    <div className="space-y-2">
+      {person.included && (
+        <p className="text-xs text-sky-800">
+          Included in {person.includedLabel || 'a later salary'}. This month was not paid separately. Undo that later payment to bring it back.
+        </p>
+      )}
+      {person.carry.length > 0 && (
+        <ul className="divide-y divide-emerald-100 overflow-hidden rounded-xl border border-emerald-100 bg-white">
+          {person.carry.map((l) => (
+            <li key={l.key || `${l.year}-${l.month}`} className="px-3 py-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-sm font-medium text-graphite-900">{l.title}</p>
+                <p className="shrink-0 text-sm font-semibold tabular-nums text-emerald-700">+ {fmt(l.amount)}</p>
+              </div>
+              <p className="mt-0.5 text-xs leading-5 text-graphite-500">{l.note || 'Unpaid salary added to this month.'}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {person.advances.length > 0 && (
+        <ul className="divide-y divide-graphite-100 overflow-hidden rounded-xl border border-graphite-200 bg-white">
+          {person.advances.map((l) => (
+            <li key={l.key || l.advanceId} className="px-3 py-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-sm font-medium text-graphite-900">{l.title}</p>
+                {l.paused && <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Paused</span>}
+              </div>
+              <p className="mt-0.5 text-xs leading-5 text-graphite-500">{advanceDetailText(l)}</p>
+              {l.advanceId && !person.paidLocked && (
+                <button type="button" disabled={pausingId === l.advanceId} onClick={() => onPause(l)}
+                  className="mt-1 text-xs font-semibold text-petrol-700 hover:underline disabled:opacity-50">
+                  {pausingId === l.advanceId ? 'Saving…' : l.paused ? 'Resume deduction' : 'Pause deduction'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {person.items.length > 0 && (
+        <AdjustmentLines
+          items={person.items}
+          paidLocked={person.paidLocked}
+          removingId={removingId}
+          onRemove={onRemove}
+          employeeName={person.emp.name}
+        />
+      )}
+    </div>
+  );
+}
+
 export default function PaySlipProcess() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -671,6 +851,7 @@ export default function PaySlipProcess() {
   const [standingModalOpen, setStandingModalOpen] = useState(false);
   const [adjustments, setAdjustments] = useState([]);
   const [removingAdjId, setRemovingAdjId] = useState(null);
+  const [pausingAdvanceId, setPausingAdvanceId] = useState(null);
   const [salaryBudget, setSalaryBudget] = useState(null);
   const [cancellingBudget, setCancellingBudget] = useState(false);
   const [collapsed, setCollapsed] = useState(() => new Set());
@@ -689,14 +870,31 @@ export default function PaySlipProcess() {
     setLoading(true);
     setError('');
     try {
-      const [slips, adjs] = await Promise.all([
+      const [slips, adjs, preview] = await Promise.all([
         getPaySlips({ year, month }),
         getSalaryDeductions({ year, month }).catch(() => []),
+        previewPaySlips(year, month).catch(() => []),
       ]);
-      setAdjustments(Array.isArray(adjs) ? adjs.filter((a) => a.source !== 'Lunch') : []);
+      setAdjustments(Array.isArray(adjs) ? adjs.filter((a) => a.source !== 'Lunch' && a.source !== 'SalaryPending') : []);
       if (slips.length) {
+        const live = new Map((preview || []).map((p) => [p.employeeId, p]));
         setMode('slips');
-        setRows(slips);
+        setRows(slips.map((s) => {
+          if (s.status === 'Paid') return s;
+          const p = live.get(s.employeeId);
+          if (!p) return s;
+          return {
+            ...s,
+            grossSalary: p.grossSalary,
+            advanceDeduction: p.advanceDeduction,
+            otherDeduction: p.otherDeduction,
+            otherAddition: p.otherAddition,
+            totalDeduction: p.totalDeduction,
+            netSalary: p.netSalary,
+            salaryCarry: p.salaryCarry || [],
+            advanceDetails: p.advanceDetails || [],
+          };
+        }));
       } else {
         const preview = await previewPaySlips(year, month);
         setMode('preview');
@@ -728,7 +926,7 @@ export default function PaySlipProcess() {
   }
 
   async function handleRequestBudget() {
-    const totalNeeded = rows.reduce((sum, r) => sum + Number(r.netSalary || 0), 0);
+    const totalNeeded = rows.reduce((sum, r) => sum + (r.settledByPaySlipId ? 0 : r.status === 'Paid' ? cashOf(r) : Number(r.netSalary || 0)), 0);
     if (totalNeeded <= 0) return;
     setRequestingBudget(true);
     setError('');
@@ -813,13 +1011,16 @@ export default function PaySlipProcess() {
     }
   }
 
-  async function handlePay({ drAccount, crAccount, budgetCategory, paidDate, dueLines }) {
+  async function handlePay({ drAccount, crAccount, budgetCategory, paidDate, dueLines, payAmount }) {
     const targets = payTarget === 'all'
-      ? rows.filter((r) => r.status === 'Draft')
+      ? rows.filter((r) => r.status === 'Draft' && !r.settledByPaySlipId)
       : [payTarget];
     for (const slip of targets) {
-      // dueLines only for a single slip (ticked dues); Pay All uses each slip's defaults
-      await payPaySlip(slip.id, { drAccount, crAccount, budgetCategory, paidDate, ...(payTarget === 'all' ? {} : { dueLines }) });
+      // dueLines and a partial amount only for a single slip; Pay All uses each slip's full net
+      await payPaySlip(slip.id, {
+        drAccount, crAccount, budgetCategory, paidDate,
+        ...(payTarget === 'all' ? {} : { dueLines, ...(payAmount != null ? { payAmount } : {}) }),
+      });
     }
     setPayTarget(null);
     setLastGeneratedIds([]);
@@ -836,6 +1037,24 @@ export default function PaySlipProcess() {
       setError(err.response?.data?.message || 'Could not email this payslip');
     } finally {
       setEmailingId(null);
+    }
+  }
+
+  async function handlePauseAdvance(line) {
+    setPausingAdvanceId(line.advanceId);
+    setError('');
+    try {
+      if (line.paused) await resumeEmployeeAdvance(line.advanceId);
+      else {
+        const note = window.prompt('Pause this advance or loan? It will not be deducted until you resume it. Optional note:', line.pauseNote || '');
+        if (note === null) return;
+        await pauseEmployeeAdvance(line.advanceId, note);
+      }
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update this advance');
+    } finally {
+      setPausingAdvanceId(null);
     }
   }
 
@@ -864,11 +1083,11 @@ export default function PaySlipProcess() {
   }
 
   const years = Array.from({ length: 5 }, (_, i) => now.getFullYear() - i);
-  const draftCount = mode === 'slips' ? rows.filter((r) => r.status === 'Draft').length : 0;
+  const draftCount = mode === 'slips' ? rows.filter((r) => r.status === 'Draft' && !r.settledByPaySlipId).length : 0;
   const totalPaid = mode === 'slips'
-    ? rows.filter((r) => r.status === 'Paid').reduce((sum, r) => sum + Number(r.netSalary || 0), 0)
+    ? rows.filter((r) => r.status === 'Paid' && !r.settledByPaySlipId).reduce((sum, r) => sum + cashOf(r), 0)
     : 0;
-  const paidCount = mode === 'slips' ? rows.filter((r) => r.status === 'Paid').length : 0;
+  const paidCount = mode === 'slips' ? rows.filter((r) => r.status === 'Paid' && !r.settledByPaySlipId).length : 0;
   const showSlips = mode === 'slips';
   const colSpan = showSlips ? 8 : 7;
   const hasPrimary = mode === 'preview' || draftCount > 0;
@@ -935,10 +1154,32 @@ export default function PaySlipProcess() {
   function renderPerson(row) {
     const emp = employeeOf(row, mode);
     const items = adjustmentsByEmployee.get(String(emp.employeeId)) || [];
-    const open = items.length > 0 && !collapsed.has(String(emp.employeeId));
+    const carry = Array.isArray(row.salaryCarry) ? row.salaryCarry : asList(row.salaryCarryBreakdown);
+    const snap = Array.isArray(row.advanceDetails) && row.advanceDetails.length
+      ? row.advanceDetails
+      : asList(row.advanceSnapshot);
+    const advances = snap.length ? snap : asList(row.advanceBreakdown).map((b) => ({
+      key: `adv:${b.advanceId}`,
+      advanceId: b.advanceId,
+      advanceType: b.type,
+      title: `${b.type || 'Advance'} · ${fmt(b.deduct)} this salary`,
+      requestDate: b.requestDate,
+      originalAmount: b.originalAmount,
+      full: b.outstanding,
+      reason: b.reason || '',
+      missed: b.missed || 0,
+      paused: !!b.paused,
+      includeDefault: true,
+    }));
+    const detailCount = items.length + carry.length + advances.length;
+    const open = detailCount > 0 && !collapsed.has(String(emp.employeeId));
     const paidLocked = showSlips && row.status === 'Paid';
     const meta = [emp.code, emp.designation || emp.department].filter(Boolean).join(' · ');
-    const countLabel = items.length ? `${items.length} adjustment${items.length === 1 ? '' : 's'}` : '';
+    const countBits = [];
+    if (carry.length) countBits.push(`${carry.length} unpaid salary`);
+    if (advances.length) countBits.push(`${advances.length} advance/loan`);
+    if (items.length) countBits.push(`${items.length} adjustment${items.length === 1 ? '' : 's'}`);
+    const countLabel = countBits.join(' · ');
     const actions = (
       <RowActions
         row={row}
@@ -952,7 +1193,7 @@ export default function PaySlipProcess() {
         unpaying={unpayingId === row.id}
       />
     );
-    return { emp, items, open, paidLocked, meta, countLabel, actions };
+    return { emp, items, carry, advances, detailCount, open, paidLocked, meta, countLabel, actions, included: !!row.settledByPaySlipId, includedLabel: row.settledByMonth ? `${MONTHS[row.settledByMonth - 1]} ${row.settledByYear}` : '' };
   }
 
   return (
@@ -1064,7 +1305,7 @@ export default function PaySlipProcess() {
                         <tr className="border-b border-graphite-100 last:border-0">
                           <td className="px-5 py-3.5">
                             <div className="flex items-center gap-2.5">
-                              {person.items.length > 0 ? (
+                              {person.detailCount > 0 ? (
                                 <button
                                   type="button"
                                   onClick={() => toggleCollapsed(person.emp.employeeId)}
@@ -1095,7 +1336,10 @@ export default function PaySlipProcess() {
                           <td className="px-3 py-3.5 text-right"><MoneyCell value={row.otherAddition} kind="add" /></td>
                           <td className="px-3 py-3.5 text-right"><MoneyCell value={row.netSalary} strong /></td>
                           {showSlips && (
-                            <td className="px-3 py-3.5 text-center"><StatusBadge status={row.status} /></td>
+                            <td className="px-3 py-3.5 text-center">
+                              <StatusBadge status={row.status} included={person.included} />
+                              {Number(row.balanceCarried) > 0 && <p className="mt-1 text-[10px] text-amber-700">{fmt(row.balanceCarried)} carried</p>}
+                            </td>
                           )}
                           <td className="px-5 py-3.5">{person.actions}</td>
                         </tr>
@@ -1103,12 +1347,12 @@ export default function PaySlipProcess() {
                           <tr className="border-b border-graphite-100 bg-graphite-50 hover:bg-graphite-50">
                             <td colSpan={colSpan} className="px-5 py-3">
                               <div className="ml-9 border-l-2 border-petrol-200 pl-4">
-                                <AdjustmentLines
-                                  items={person.items}
-                                  paidLocked={person.paidLocked}
+                                <PayrollDetail
+                                  person={person}
                                   removingId={removingAdjId}
                                   onRemove={handleRemoveAdjustment}
-                                  employeeName={person.emp.name}
+                                  onPause={handlePauseAdvance}
+                                  pausingId={pausingAdvanceId}
                                 />
                               </div>
                             </td>
@@ -1129,7 +1373,7 @@ export default function PaySlipProcess() {
               return (
                 <article key={row.employeeId || row.id} className="overflow-hidden rounded-2xl border border-graphite-200 bg-white shadow-xs">
                   <div className="flex items-start gap-3 px-4 pt-4">
-                    {person.items.length > 0 ? (
+                    {person.detailCount > 0 ? (
                       <button
                         type="button"
                         onClick={() => toggleCollapsed(person.emp.employeeId)}
@@ -1146,7 +1390,7 @@ export default function PaySlipProcess() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="truncate font-semibold text-graphite-900">{person.emp.name}</p>
-                        {showSlips ? <StatusBadge status={row.status} /> : null}
+                        {showSlips ? <StatusBadge status={row.status} included={person.included} /> : null}
                       </div>
                       <p className="mt-0.5 truncate text-xs text-graphite-500">
                         {person.meta}
@@ -1174,13 +1418,13 @@ export default function PaySlipProcess() {
                   </div>
 
                   {person.open && (
-                    <div className="px-4 pb-1">
-                      <AdjustmentLines
-                        items={person.items}
-                        paidLocked={person.paidLocked}
+                    <div className="px-4 pb-3">
+                      <PayrollDetail
+                        person={person}
                         removingId={removingAdjId}
                         onRemove={handleRemoveAdjustment}
-                        employeeName={person.emp.name}
+                        onPause={handlePauseAdvance}
+                        pausingId={pausingAdvanceId}
                       />
                     </div>
                   )}

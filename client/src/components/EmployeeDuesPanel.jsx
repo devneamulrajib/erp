@@ -9,6 +9,7 @@ import {
   btnPrimary, btnOutline, cardClass, inputClass, money,
 } from './inventory/AdjustmentKit';
 import { getDuesOverview, getEmployeeDues, addEmployeeDue, deleteSalaryDeduction } from '../api/paySlip';
+import { pauseEmployeeAdvance, resumeEmployeeAdvance } from '../api/employee';
 
 const todayISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
 const errMsg = (err, fallback) => err?.response?.data?.message || fallback;
@@ -81,6 +82,7 @@ function DuesLedger({ employeeId, onChanged, setToast }) {
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [pausingId, setPausingId] = useState(null);
 
   const load = useCallback(async () => {
     setError('');
@@ -140,10 +142,43 @@ function DuesLedger({ employeeId, onChanged, setToast }) {
                   <p className="mt-1 text-sm font-medium text-slate-800">{l.title}</p>
                   <p className="text-[11px] text-slate-400">
                     {l.kind === 'advance'
-                      ? `${money(l.amount)} per salary${l.startsFrom ? ` · from ${l.startsFrom.label}` : ''}`
+                      ? [
+                          l.requestDate ? `Requested ${l.requestDate}` : '',
+                          l.advanceType || '',
+                          Number(l.originalAmount) ? `Original ${money(l.originalAmount)}` : '',
+                          `Left ${money(l.outstanding)}`,
+                          l.reason || '',
+                          Number(l.missed) > 0 ? `${l.missed} missed` : '',
+                          l.paused ? (l.pauseNote ? `Paused · ${l.pauseNote}` : 'Paused') : '',
+                          l.startsFrom ? `from ${l.startsFrom.label}` : '',
+                        ].filter(Boolean).join(' · ')
                       : l.date ? `Dated ${l.date}` : ''}
-                    {l.note ? ` · ${l.note}` : ''}
+                    {l.kind !== 'advance' && l.note ? ` · ${l.note}` : ''}
                   </p>
+                  {l.kind === 'advance' && l.advanceId && (
+                    <button type="button" disabled={pausingId === l.advanceId}
+                      onClick={async () => {
+                        setPausingId(l.advanceId);
+                        try {
+                          if (l.paused) await resumeEmployeeAdvance(l.advanceId);
+                          else {
+                            const note = window.prompt('Pause this advance or loan? Optional note:', l.pauseNote || '');
+                            if (note === null) return;
+                            await pauseEmployeeAdvance(l.advanceId, note);
+                          }
+                          setToast({ type: 'ok', message: l.paused ? 'Deduction resumed' : 'Deduction paused' });
+                          await load();
+                          onChanged();
+                        } catch (err) {
+                          setToast({ type: 'err', message: errMsg(err, 'Could not update this advance') });
+                        } finally {
+                          setPausingId(null);
+                        }
+                      }}
+                      className="mt-1 text-xs font-semibold text-forest hover:underline disabled:opacity-50">
+                      {pausingId === l.advanceId ? 'Saving…' : l.paused ? 'Resume' : 'Pause'}
+                    </button>
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <span className="text-sm font-bold tabular-nums text-slate-900">{money(l.outstanding)}</span>

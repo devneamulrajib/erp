@@ -72,6 +72,174 @@ function settleLines(available, lines) {
   });
 }
 
+function parsePausePeriods(raw) {
+  if (!raw) return [];
+  let list = raw;
+  if (typeof raw === 'string') {
+    try { list = JSON.parse(raw); } catch { return []; }
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((p) => ({
+      fromKey: Number(p.fromKey),
+      toKey: p.toKey == null || p.toKey === '' ? null : Number(p.toKey),
+      note: String(p.note || '').slice(0, 250),
+    }))
+    .filter((p) => Number.isFinite(p.fromKey));
+}
+
+// A month key is paused when it sits inside a closed range, or on/after an open one.
+function monthIsPaused(key, periods) {
+  const k = Number(key);
+  if (!Number.isFinite(k)) return false;
+  return parsePausePeriods(periods).some((p) => k >= p.fromKey && (p.toKey == null || k <= p.toKey));
+}
+
+// Pause starts at fromKey and stays open until resume. Pausing again only updates the note.
+function pauseAdvancePeriods(periods, fromKey, note) {
+  const list = parsePausePeriods(periods).map((p) => ({ ...p }));
+  const open = list.find((p) => p.toKey == null);
+  const text = String(note || '').slice(0, 250);
+  if (open) {
+    if (text) open.note = text;
+    return list;
+  }
+  list.push({ fromKey: Number(fromKey), toKey: null, note: text });
+  return list;
+}
+
+// Resume in resumeKey: months strictly before that key stay paused.
+// Pausing and resuming in the same month drops the period, so that month is deducted.
+function resumeAdvancePeriods(periods, resumeKey) {
+  const end = Number(resumeKey) - 1;
+  return parsePausePeriods(periods).flatMap((p) => {
+    if (p.toKey != null) return [p];
+    if (end < p.fromKey) return [];
+    return [{ ...p, toKey: end }];
+  });
+}
+
+// What an advance or loan contributes to one payslip.
+// Advance Salary (usually one repayment month) offers the full remaining balance.
+// A Loan offers every installment month that has arrived and was not paused,
+// minus what was already deducted, and never more than the balance.
+// Missed months are ones whose salary was not paid, or whose installment was skipped.
+function loanSchedule({
+  type, amount, paidAmount = 0, monthlyDeduction = 0,
+  targetYear, targetMonth, slipYear, slipMonth, pausePeriods,
+} = {}) {
+  const original = round2(amount);
+  const paid = round2(Math.max(0, paidAmount));
+  const remaining = round2(Math.max(0, original - paid));
+  const isLoan = type === 'Loan';
+  const slipKey = slipYear && slipMonth ? periodKey(slipYear, slipMonth) : null;
+  const startKey = targetYear && targetMonth ? periodKey(targetYear, targetMonth) : null;
+  const started = slipKey === null || startKey === null || startKey <= slipKey;
+  const paused = slipKey !== null && monthIsPaused(slipKey, pausePeriods);
+  const step = round2(monthlyDeduction > 0 ? monthlyDeduction : remaining);
+  const one = round2(Math.min(step > 0 ? step : remaining, remaining));
+
+  let elapsed = 0;
+  if (isLoan && started && slipKey !== null && remaining > 0) {
+    const from = startKey === null ? slipKey : startKey;
+    for (let k = from; k <= slipKey; k += 1) {
+      if (!monthIsPaused(k, pausePeriods)) elapsed += 1;
+    }
+  }
+
+  let gap = remaining;
+  if (!started) gap = isLoan ? one : remaining;
+  else if (isLoan) {
+    const shouldHave = round2(Math.min(original, (step > 0 ? step : 0) * elapsed));
+    gap = round2(Math.max(0, Math.min(remaining, shouldHave - paid)));
+  }
+
+  let deduct = gap;
+  let includeDefault = started && !paused && gap > 0;
+  if (!started) {
+    deduct = isLoan ? one : remaining;
+    includeDefault = false;
+  } else if (paused) {
+    deduct = gap > 0 ? gap : one;
+    includeDefault = false;
+  } else if (!(gap > 0) && remaining > 0) {
+    // Installments already caught up (paid ahead). Show one installment, unticked.
+    deduct = one;
+    includeDefault = false;
+  }
+
+  const unit = step > 0 ? step : (deduct || 1);
+  const ratio = unit > 0 ? round2(deduct) / unit : 0;
+  const whole = Math.abs(ratio - Math.round(ratio)) < 0.02;
+  const installments = !isLoan || !(deduct > 0) ? 1 : (whole ? Math.max(1, Math.round(ratio)) : Math.max(1, Math.ceil(ratio - 1e-9)));
+  // Extra installment-months inside this deduction, beyond the one that is due now.
+  const missed = isLoan && ratio > 1.02 ? (whole ? Math.round(ratio) - 1 : Math.floor(ratio)) : 0;
+
+  return {
+    remaining, original, paused, started, elapsed,
+    amount: round2(Math.max(0, deduct)),
+    includeDefault,
+    missed,
+    installment: unit,
+    installments,
+  };
+}
+
+// Full net is the default. A smaller amount is a partial payment; the rest is carried.
+function resolvePayAmount(net, requested) {
+  const full = round2(Math.max(0, Number(net) || 0));
+  if (requested === undefined || requested === null || requested === '') {
+    return { payAmount: full, balance: 0 };
+  }
+  const payAmount = round2(Number(requested));
+  if (!Number.isFinite(payAmount) || payAmount < 0) return { error: 'Amount to pay is not valid' };
+  if (payAmount - full > 0.001) return { error: 'Amount to pay cannot be more than the net salary' };
+  if (payAmount <= 0 && full > 0) return { error: 'Enter an amount greater than 0, or pay the full net salary' };
+  return { payAmount, balance: round2(full - payAmount) };
+}
+
+// Cash that left the bank for this slip. A month included in a later payslip
+// has no voucher of its own. Older paid slips (amountPaid null) paid the full net.
+function cashPaid(slip) {
+  if (!slip || slip.status !== 'Paid') return 0;
+  if (slip.settledByPaySlipId) return 0;
+  if (slip.amountPaid !== null && slip.amountPaid !== undefined && slip.amountPaid !== '') return round2(slip.amountPaid);
+  return round2(slip.netSalary);
+}
+
+// One month's own salary, before employee dues. Dues are taken once, on the
+// payslip that is actually paid, so they are not also baked into a carried month.
+function ownSalaryAmount({ gross = 0, additions = 0, standingAddition = 0, standingDeduction = 0 } = {}) {
+  return round2(Math.max(0,
+    (Number(gross) || 0) + (Number(additions) || 0) + (Number(standingAddition) || 0) - (Number(standingDeduction) || 0)));
+}
+
+// Same window as computeSalaryPending: payroll start, joining date, and a cap
+// of MAX_MONTHS_BACK, ending at endKey (the month before the payslip, or last month).
+function salaryWindow({ firstKey, joinedKey, endKey, maxBack = MAX_MONTHS_BACK } = {}) {
+  const end = Number(endKey);
+  const first = Number(firstKey);
+  if (!first || !end || end < 1) return null;
+  let start = first;
+  if (joinedKey) start = Math.max(start, Number(joinedKey));
+  start = Math.max(start, end - maxBack + 1);
+  if (start > end) return null;
+  return { startKey: start, endKey: end };
+}
+
+function selectUnpaidKeys(startKey, endKey, paidKeys) {
+  const paid = paidKeys instanceof Set ? paidKeys : new Set(paidKeys || []);
+  const out = [];
+  for (let k = Number(startKey); k <= Number(endKey); k += 1) {
+    if (!paid.has(k)) out.push(k);
+  }
+  return out;
+}
+
+function nextPeriod(year, month) {
+  return keyToYM(periodKey(year, month) + 1);
+}
+
 /* ---------------- Lunch billing ---------------- */
 
 async function getLunchBilling() {
@@ -188,29 +356,59 @@ async function computeLunchLines(emp, uptoKey, billing) {
 async function computeDues(emp, period = {}) {
   const slipKey = period.year && period.month ? periodKey(period.year, period.month) : null;
   const lines = [];
+  // No payslip month: describe dues as of the current month (the dues ledger).
+  const view = slipKey ? { year: Number(period.year), month: Number(period.month) } : (() => {
+    const today = todayStr();
+    return { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) };
+  })();
 
   const advances = await EmployeeAdvance.findAll({
     where: { employeeId: emp.id, status: 'Disbursed' },
     order: [['disbursementDate', 'ASC'], ['id', 'ASC']],
   });
   for (const adv of advances) {
-    const remaining = round2(Number(adv.amount) - Number(adv.paidAmount || 0));
-    if (remaining <= 0) continue;
-    const installment = round2(Math.min(Number(adv.monthlyDeduction) || remaining, remaining));
+    let pausePeriods = parsePausePeriods(adv.pausePeriods);
+    if (adv.paused && !pausePeriods.some((p) => p.toKey == null)) {
+      pausePeriods = pauseAdvancePeriods(pausePeriods, periodKey(view.year, view.month), adv.pauseNote);
+    }
+    const plan = loanSchedule({
+      type: adv.type,
+      amount: adv.amount,
+      paidAmount: adv.paidAmount,
+      monthlyDeduction: adv.monthlyDeduction,
+      targetYear: adv.targetYear,
+      targetMonth: adv.targetMonth,
+      slipYear: view.year,
+      slipMonth: view.month,
+      pausePeriods,
+    });
+    if (!(plan.remaining > 0) || !(plan.amount > 0)) continue;
     const startsKey = adv.targetYear && adv.targetMonth ? periodKey(adv.targetYear, adv.targetMonth) : null;
+    const left = `৳${plan.remaining.toLocaleString('en-IN')} left`;
+    let title;
+    if (adv.type === 'Loan' && plan.missed > 0 && plan.installments > 1 && Math.abs(plan.amount - plan.installment * plan.installments) < 0.05) {
+      title = `Loan – ${plan.installments} installments (${left})`;
+    } else if (adv.type === 'Loan' && plan.missed > 0) title = `Loan – missed installments (${left})`;
+    else if (adv.type === 'Loan') title = `Loan – installment (${left})`;
+    else title = `${adv.type} – balance (${left})`;
     lines.push({
       key: `adv:${adv.id}`,
       kind: 'advance',
       advanceId: adv.id,
       advanceType: adv.type,
-      title: remaining > installment
-        ? `${adv.type} – installment (৳${remaining.toLocaleString()} left)`
-        : `${adv.type} – balance`,
-      amount: installment, full: remaining, outstanding: remaining,
+      title,
+      amount: plan.amount, full: plan.remaining, outstanding: plan.remaining,
+      originalAmount: plan.original,
+      reason: adv.reason || '',
+      monthlyDeduction: round2(adv.monthlyDeduction),
+      missed: plan.missed,
+      installments: plan.installments,
+      paused: plan.paused,
+      pauseNote: plan.paused ? (adv.pauseNote || '') : '',
       startsFrom: startsKey ? { ...keyToYM(startsKey), label: ymLabel(adv.targetYear, adv.targetMonth) } : null,
       date: dayStr(adv.disbursementDate),
       requestDate: dayStr(adv.requestDate) || dayStr(adv.createdAt),
-      includeDefault: slipKey === null || startsKey === null || startsKey <= slipKey,
+      includeDefault: plan.includeDefault,
     });
   }
 
@@ -253,7 +451,13 @@ async function computeSlipFigures(emp, year, month, { overrides, gross } = {}) {
     where: { employeeId: emp.id, year, month, status: 'Pending', type: 'Addition' },
     order: [['createdAt', 'ASC']],
   });
-  const additionTotal = round2(sum(additionRows, (r) => r.amount) + standing.additionTotal);
+  // Earlier unpaid months are added here. Their own additions are inside those
+  // lines, so they are not also read from this month's addition rows.
+  const unpaidSalaries = await unpaidSalaryMonths(emp, periodKey(year, month) - 1);
+  const salaryCarry = unpaidSalaries.filter((m) => m.amount > 0);
+  const additionTotal = round2(
+    sum(additionRows, (r) => r.amount) + standing.additionTotal + sum(salaryCarry, (m) => m.amount),
+  );
 
   const allLines = await computeDues(emp, { year, month });
   const chosen = pickLines(allLines, overrides);
@@ -272,11 +476,17 @@ async function computeSlipFigures(emp, year, month, { overrides, gross } = {}) {
       type: l.advanceType,
       deduct: l.deducted,
       requestDate: l.requestDate || null,
+      reason: l.reason || '',
+      originalAmount: l.originalAmount ?? null,
+      outstanding: l.outstanding ?? null,
+      missed: l.missed || 0,
+      paused: !!l.paused,
+      disbursementDate: l.date || null,
     }));
 
   return {
     grossSalary, standingRows: standing.rows, standingDeduction: standing.deductionTotal,
-    additionRows, additionTotal, allLines, settled,
+    additionRows, additionTotal, allLines, settled, salaryCarry, unpaidSalaries,
     advanceDeduction, otherDeduction, totalDeduction, netSalary, breakdown,
   };
 }
@@ -345,6 +555,11 @@ async function restoreSettlement(slip, t) {
   const clear = { status: 'Pending', paySlipId: null, settledMonth: null, settledYear: null };
   for (const row of rows) {
     if (row.type === 'Addition') {
+      // Carry lines exist only because this payslip paid them. Undo removes them.
+      if (row.source === 'SalaryPending') {
+        await row.destroy({ transaction: t });
+        continue;
+      }
       Object.assign(row, clear);
       await row.save({ transaction: t });
       continue;
@@ -388,31 +603,242 @@ async function advanceRecoveryAccounts(breakdown, t) {
 
 /* ---------------- Salary pending (company owes the employee) ---------------- */
 
-async function computeSalaryPending(emp) {
+// Months before endKey that are still Draft or were never generated.
+// The amount is that month's own salary (gross, its bonuses, its standing items),
+// not a draft net that already subtracted dues — those dues are taken on the
+// payslip that actually pays, so a later month cannot count them twice.
+async function unpaidSalaryMonths(emp, endKey) {
   const first = await PaySlip.findOne({ order: [['year', 'ASC'], ['month', 'ASC']], attributes: ['year', 'month'] });
-  if (!first) return { months: [], total: 0 };
-  const currentKey = keyOfDate(todayStr());
-  const endKey = currentKey - 1; // this month's salary is not due yet
-  let startKey = periodKey(first.year, first.month);
+  if (!first) return [];
   const joined = dayStr(emp.joiningDate);
-  if (joined) startKey = Math.max(startKey, keyOfDate(joined));
-  startKey = Math.max(startKey, endKey - MAX_MONTHS_BACK + 1);
+  const window = salaryWindow({
+    firstKey: periodKey(first.year, first.month),
+    joinedKey: joined ? keyOfDate(joined) : null,
+    endKey,
+  });
+  if (!window) return [];
 
-  const slips = await PaySlip.findAll({ where: { employeeId: emp.id }, attributes: ['id', 'year', 'month', 'status', 'netSalary'] });
+  const { computeStandingAdjustments } = require('./payroll');
+  const [slips, additions] = await Promise.all([
+    PaySlip.findAll({
+      where: { employeeId: emp.id },
+      attributes: ['id', 'year', 'month', 'status', 'grossSalary', 'netSalary', 'settledByPaySlipId'],
+    }),
+    SalaryDeduction.findAll({
+      where: { employeeId: emp.id, status: 'Pending', type: 'Addition' },
+      attributes: ['year', 'month', 'amount', 'source'],
+    }),
+  ]);
   const byKey = new Map(slips.map((s) => [periodKey(s.year, s.month), s]));
+  const paid = new Set(
+    slips.filter((s) => s.status === 'Paid').map((s) => periodKey(s.year, s.month)),
+  );
   const months = [];
-  for (let k = startKey; k <= endKey; k += 1) {
-    const s = byKey.get(k);
-    if (s && s.status === 'Paid') continue;
+  for (const k of selectUnpaidKeys(window.startKey, window.endKey, paid)) {
     const { year, month } = keyToYM(k);
+    const slip = byKey.get(k);
+    const addRows = additions.filter((a) => Number(a.year) === year && Number(a.month) === month && a.source !== 'SalaryPending');
+    const standing = await computeStandingAdjustments(emp.id, year, month);
+    const gross = slip ? round2(slip.grossSalary) : grossOf(emp);
+    const addTotal = sum(addRows, (a) => a.amount);
+    const amount = ownSalaryAmount({
+      gross,
+      additions: addTotal,
+      standingAddition: standing.additionTotal,
+      standingDeduction: standing.deductionTotal,
+    });
+    const bits = [slip ? 'Draft payslip has not been paid' : 'Payslip was not generated'];
+    if (standing.deductionTotal > 0) bits.push('standing deductions for that month are already taken off');
+    if (addTotal > 0) bits.push('includes bonuses added for that month');
     months.push({
       year, month, label: ymLabel(year, month),
-      status: s ? 'Draft' : 'Not generated',
-      amount: round2(s ? s.netSalary : grossOf(emp)),
-      slipId: s ? s.id : null,
+      status: slip ? 'Draft' : 'Not generated',
+      amount, gross, slipId: slip ? slip.id : null,
+      key: `sal:${year}-${pad(month)}`,
+      title: `Salary pending – ${ymLabel(year, month)}`,
+      note: bits.join('. '),
+      date: `${year}-${pad(month)}-01`,
     });
   }
+  return months;
+}
+
+async function computeSalaryPending(emp, endKey) {
+  const currentKey = keyOfDate(todayStr());
+  const end = endKey === undefined || endKey === null ? currentKey - 1 : endKey;
+  const months = await unpaidSalaryMonths(emp, end);
   return { months, total: sum(months, (m) => m.amount) };
+}
+
+// Mark every carried month Paid and linked to this payslip, with no voucher of
+// its own (the cash is on this payslip). Undo deletes months that did not exist
+// before, and puts real drafts back. Returns the months that were linked.
+async function settleCarriedSalaries(slip, months, paidOn, t, actor) {
+  const emp = slip.employee || {};
+  const settled = [];
+  for (const line of months || []) {
+    if (Number(line.year) === Number(slip.year) && Number(line.month) === Number(slip.month)) continue;
+    let child = await PaySlip.findOne({
+      where: { employeeId: slip.employeeId, year: line.year, month: line.month },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (child && child.status === 'Paid') {
+      throw Object.assign(
+        new Error(`${line.label} salary was just paid. Close the window and try again.`),
+        { status: 400 },
+      );
+    }
+    const created = !child;
+    if (!child) {
+      child = PaySlip.build({
+        employeeId: slip.employeeId,
+        year: line.year,
+        month: line.month,
+        basicSalary: emp.basicSalary || 0,
+        houseRent: emp.houseRent || 0,
+        medicalAllowance: emp.medicalAllowance || 0,
+        otherAllowance: emp.otherAllowance || 0,
+        grossSalary: line.gross || 0,
+        generatedBy: actor,
+      });
+    }
+    child.status = 'Paid';
+    child.paidDate = paidOn;
+    child.settledByPaySlipId = slip.id;
+    child.settledByMonth = slip.month;
+    child.settledByYear = slip.year;
+    child.carryCreated = created;
+    child.amountPaid = 0;
+    child.balanceCarried = 0;
+    child.voucherId = null;
+    child.officeExpenseId = null;
+    child.budgetCategoryId = null;
+    child.netSalary = line.amount;
+    child.advanceDeduction = 0;
+    child.otherDeduction = 0;
+    child.totalDeduction = 0;
+    child.advanceBreakdown = '[]';
+    child.duesBreakdown = '[]';
+    await child.save({ transaction: t });
+
+    const ownAdds = await SalaryDeduction.findAll({
+      where: {
+        employeeId: slip.employeeId, year: line.year, month: line.month,
+        status: 'Pending', type: 'Addition',
+      },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    for (const row of ownAdds) {
+      if (row.source === 'SalaryPending') continue;
+      row.status = 'Applied';
+      row.paySlipId = child.id;
+      row.settledMonth = slip.month;
+      row.settledYear = slip.year;
+      await row.save({ transaction: t });
+    }
+
+    if (line.amount > 0) {
+      await SalaryDeduction.create({
+        employeeId: slip.employeeId,
+        title: line.title || `Salary pending – ${line.label}`,
+        amount: line.amount,
+        month: slip.month,
+        year: slip.year,
+        note: String(line.note || '').slice(0, 250),
+        type: 'Addition',
+        status: 'Applied',
+        source: 'SalaryPending',
+        paySlipId: slip.id,
+        settledMonth: slip.month,
+        settledYear: slip.year,
+        dueDate: line.date || null,
+        originPaySlipId: child.id,
+        addedBy: actor,
+      }, { transaction: t });
+    }
+    settled.push({
+      year: line.year, month: line.month, label: line.label,
+      amount: line.amount, slipId: child.id, created,
+    });
+  }
+  return settled;
+}
+
+async function restoreCarriedSalaries(slip, t) {
+  const children = await PaySlip.findAll({
+    where: { settledByPaySlipId: slip.id },
+    transaction: t,
+    lock: t.LOCK.UPDATE,
+  });
+  for (const child of children) {
+    const rows = await SalaryDeduction.findAll({
+      where: { paySlipId: child.id },
+      transaction: t,
+    });
+    for (const row of rows) {
+      if (row.source === 'SalaryPending') {
+        await row.destroy({ transaction: t });
+        continue;
+      }
+      row.status = 'Pending';
+      row.paySlipId = null;
+      row.settledMonth = null;
+      row.settledYear = null;
+      await row.save({ transaction: t });
+    }
+    if (child.carryCreated) {
+      await child.destroy({ transaction: t });
+      continue;
+    }
+    child.status = 'Draft';
+    child.paidDate = null;
+    child.settledByPaySlipId = null;
+    child.settledByMonth = null;
+    child.settledByYear = null;
+    child.carryCreated = false;
+    child.amountPaid = null;
+    child.balanceCarried = null;
+    await child.save({ transaction: t });
+  }
+}
+
+// The unpaid part of a partial payment, waiting on the next salary month.
+async function createPartialBalance(slip, { balance, payAmount, net, paidOn }, t, actor) {
+  if (!(balance > 0)) return null;
+  const next = nextPeriod(slip.year, slip.month);
+  const note = `Paid Tk ${Number(payAmount).toLocaleString('en-IN')} of Tk ${Number(net).toLocaleString('en-IN')} on ${paidOn}. Balance Tk ${Number(balance).toLocaleString('en-IN')} carries forward.`;
+  return SalaryDeduction.create({
+    employeeId: slip.employeeId,
+    title: `Salary pending – ${ymLabel(slip.year, slip.month)} (part paid)`,
+    amount: balance,
+    month: next.month,
+    year: next.year,
+    note: note.slice(0, 250),
+    type: 'Addition',
+    status: 'Pending',
+    source: 'PartialSalary',
+    dueDate: paidOn,
+    originPaySlipId: slip.id,
+    addedBy: actor,
+  }, { transaction: t });
+}
+
+async function restorePartialBalance(slip, t) {
+  const row = await SalaryDeduction.findOne({
+    where: { originPaySlipId: slip.id, source: 'PartialSalary' },
+    transaction: t,
+    lock: t.LOCK.UPDATE,
+  });
+  if (!row) return;
+  if (row.status === 'Applied') {
+    throw Object.assign(
+      new Error('The unpaid part of this salary was paid on a later payslip. Undo that payment first.'),
+      { status: 400 },
+    );
+  }
+  await row.destroy({ transaction: t });
 }
 
 /* ---------------- Ledger: pending + settled history ---------------- */
@@ -478,11 +904,15 @@ async function slipDetail(slip, emp) {
   const parse = (txt) => { try { return txt ? JSON.parse(txt) : []; } catch { return []; } };
   if (slip.status === 'Paid') {
     const rows = await SalaryDeduction.findAll({ where: { paySlipId: slip.id }, order: [['year', 'ASC'], ['month', 'ASC'], ['id', 'ASC']] });
+    let advanceDetails = parse(slip.advanceSnapshot);
+    if (!advanceDetails.length) advanceDetails = await attachAdvanceDates(parse(slip.advanceBreakdown));
     return {
       ...json,
       advanceBreakdown: await attachAdvanceDates(parse(slip.advanceBreakdown)),
       standingBreakdown: parse(slip.standingBreakdown),
       duesBreakdown: parse(slip.duesBreakdown),
+      salaryCarry: parse(slip.salaryCarryBreakdown),
+      advanceDetails,
       deductions: rows.filter((r) => r.type !== 'Addition').map((r) => r.toJSON()),
       additions: rows.filter((r) => r.type === 'Addition').map((r) => r.toJSON()),
     };
@@ -495,17 +925,28 @@ async function slipDetail(slip, emp) {
     advanceBreakdown: f.breakdown,
     standingBreakdown: f.standingRows,
     duesBreakdown: snapshotLines(f.settled),
+    salaryCarry: f.salaryCarry,
+    advanceDetails: f.allLines.filter((l) => l.kind === 'advance'),
     deductions: f.settled.filter((l) => l.kind !== 'advance' && l.deducted > 0)
       .map((l) => ({ id: l.key, title: l.title, amount: l.deducted, note: l.note || '', status: 'Pending' })),
-    additions: f.additionRows.map((r) => r.toJSON()),
+    additions: [
+      ...f.additionRows.map((r) => r.toJSON()),
+      ...f.salaryCarry.map((l) => ({
+        id: l.key, title: l.title, amount: l.amount, note: l.note || '', status: 'Pending', source: 'SalaryPending',
+      })),
+    ],
   };
 }
 
 module.exports = {
-  periodKey, keyToYM, round2, ymLabel, todayStr,
+  periodKey, keyToYM, round2, ymLabel, todayStr, dayStr,
   pickLines, settleLines,
+  parsePausePeriods, monthIsPaused, pauseAdvancePeriods, resumeAdvancePeriods, loanSchedule,
+  resolvePayAmount, cashPaid, ownSalaryAmount, salaryWindow, selectUnpaidKeys, nextPeriod,
   getLunchBilling, lunchMealsForMonth, computeLunchLines,
   computeDues, computeSlipFigures, snapshotLines,
   applySettlement, restoreSettlement, advanceRecoveryAccounts,
-  computeSalaryPending, summarizeLines, computeDuesHistory, slipDetail,
+  unpaidSalaryMonths, computeSalaryPending,
+  settleCarriedSalaries, restoreCarriedSalaries, createPartialBalance, restorePartialBalance,
+  summarizeLines, computeDuesHistory, slipDetail,
 };

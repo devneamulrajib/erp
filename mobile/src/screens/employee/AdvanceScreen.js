@@ -70,7 +70,7 @@ export default function AdvanceScreen() {
           <Row between>
             <View style={{ flex: 1 }}>
               <T bold>{a.type} · {money(a.amount)}</T>
-              <Sub>{a.requestDate || a.createdAt ? `${String(a.requestDate || a.createdAt).slice(0, 10)} · ` : ''}{a.monthlyDeduction ? `${money(a.monthlyDeduction)}/month · ` : ''}{a.targetMonth ? `from ${MONTHS[a.targetMonth - 1]} ${a.targetYear}` : ''}</Sub>
+              <Sub>{a.requestDate || a.createdAt ? `${String(a.requestDate || a.createdAt).slice(0, 10)} · ` : ''}{a.monthlyDeduction ? `${money(a.monthlyDeduction)}/month · ` : ''}{a.targetMonth ? `from ${MONTHS[a.targetMonth - 1]} ${a.targetYear}` : ''}{a.paused ? ' · Paused' : ''}</Sub>
             </View>
             <Badge status={a.status} />
           </Row>

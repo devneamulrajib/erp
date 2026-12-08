@@ -156,7 +156,11 @@ router.get('/preview', auth, async (req, res) => {
 
     const rows = [];
     for (const emp of employees) {
-      const f = await dues.computeSlipFigures(emp, year, month);
+      const existing = await PaySlip.findOne({ where: { employeeId: emp.id, year, month } });
+      const f = await dues.computeSlipFigures(
+        emp, year, month,
+        existing && existing.status !== 'Paid' ? { gross: existing.grossSalary } : {},
+      );
 
       rows.push({
         employeeId: emp.id,
@@ -174,6 +178,8 @@ router.get('/preview', auth, async (req, res) => {
         additionRows: f.additionRows,
         standingRows: f.standingRows,
         duesLines: dues.snapshotLines(f.settled),
+        salaryCarry: f.salaryCarry,
+        advanceDetails: f.allLines.filter((l) => l.kind === 'advance'),
       });
     }
 
@@ -285,6 +291,9 @@ router.delete('/deductions/:id', auth, async (req, res) => {
     if (!row) return res.status(404).json({ message: 'Not found' });
     if (row.status === 'Applied') {
       return res.status(400).json({ message: 'Cannot delete an item already applied to a paid payslip. Undo the salary payment first.' });
+    }
+    if (row.source === 'SalaryPending' || row.source === 'PartialSalary') {
+      return res.status(400).json({ message: 'This unpaid salary is carried forward automatically. Undo the salary payment if it should not be included.' });
     }
     const paidSlip = await PaySlip.findOne({
       where: { employeeId: row.employeeId, year: row.year, month: row.month, status: 'Paid' },
@@ -487,6 +496,7 @@ router.get('/:id/dues', auth, async (req, res) => {
       standingDeduction: f.standingDeduction,
       standingRows: f.standingRows,
       lines: f.allLines,
+      salaryCarry: f.salaryCarry,
       netSalary: f.netSalary,
     });
   } catch (err) {
@@ -538,8 +548,15 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
     });
     const {
       advanceDeduction, otherDeduction: deductionTotal, additionTotal, additionRows,
-      standingRows, totalDeduction, netSalary, breakdown, settled,
+      standingRows, totalDeduction, netSalary, breakdown, settled, unpaidSalaries, allLines, salaryCarry,
     } = figures;
+    const pay = dues.resolvePayAmount(netSalary, req.body.payAmount);
+    if (pay.error) {
+      await t.rollback();
+      return res.status(400).json({ message: pay.error });
+    }
+    const cash = pay.payAmount;
+    const balance = pay.balance;
 
     const drAccountId = await resolveAccountId(drAccount);
     const crAccountId = await resolveAccountId(crAccount);
@@ -564,7 +581,7 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
       date: paidAt,
       narration: `Salary - ${slip.employee?.name} (${slip.employee?.code}) - ${slip.month}/${slip.year}`,
       reference: `SAL-${slip.year}${String(slip.month).padStart(2, '0')}-${slip.employeeId}`,
-      amount: netSalary,
+      amount: cash,
       addedBy: req.user?.name || 'Admin',
     }, { transaction: t });
     // Advance / loan recovered from this salary goes back to the account the advance
@@ -577,11 +594,14 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
       if (accountId && r.amount > 0) recoveries.push({ accountId, amount: r.amount });
     }
     const recovered = dues.round2(recoveries.reduce((s, r) => s + r.amount, 0));
-    await VoucherEntry.create({ accountId: drAccountId, debit: dues.round2(netSalary + recovered), credit: 0, voucherId: voucher.id }, { transaction: t });
+    // Cash is what was actually handed over. A partial payment expenses that cash
+    // plus the advances recovered now; the unpaid balance is expensed when a later
+    // salary pays it. Recovered advances are not charged to the salary budget again.
+    await VoucherEntry.create({ accountId: drAccountId, debit: dues.round2(cash + recovered), credit: 0, voucherId: voucher.id }, { transaction: t });
     for (const r of recoveries) {
       await VoucherEntry.create({ accountId: r.accountId, debit: 0, credit: r.amount, voucherId: voucher.id }, { transaction: t });
     }
-    await VoucherEntry.create({ accountId: crAccountId, debit: 0, credit: netSalary, voucherId: voucher.id }, { transaction: t });
+    await VoucherEntry.create({ accountId: crAccountId, debit: 0, credit: cash, voucherId: voucher.id }, { transaction: t });
 
     let officeExpense = null;
     if (resolvedCategoryId) {
@@ -591,7 +611,7 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
         title: `Salary - ${slip.employee?.name} (${slip.employee?.code}) - ${slip.month}/${slip.year}`,
         drAccount,
         crAccount,
-        amount: netSalary,
+        amount: cash,
         reference: `PAYSLIP-${slip.id}`,
         status: 'approved',
         voucherId: voucher.id,
@@ -610,14 +630,23 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
       await row.save({ transaction: t });
     }
 
+    // Earlier unpaid months are included in this net. Mark them paid and linked
+    // so they cannot be paid again. They have no voucher: the cash is on this slip.
+    await dues.settleCarriedSalaries(slip, unpaidSalaries, paidOn, t, req.user?.name || 'Payroll');
+    await dues.createPartialBalance(slip, { balance, payAmount: cash, net: netSalary, paidOn }, t, req.user?.name || 'Payroll');
+
     slip.advanceDeduction = advanceDeduction;
     slip.otherDeduction = deductionTotal;
     slip.otherAddition = additionTotal;
     slip.totalDeduction = totalDeduction;
     slip.netSalary = netSalary;
+    slip.amountPaid = cash;
+    slip.balanceCarried = balance;
     slip.advanceBreakdown = JSON.stringify(breakdown);
     slip.standingBreakdown = JSON.stringify(standingRows);
     slip.duesBreakdown = JSON.stringify(dues.snapshotLines(settled));
+    slip.salaryCarryBreakdown = JSON.stringify(salaryCarry || []);
+    slip.advanceSnapshot = JSON.stringify((allLines || []).filter((l) => l.kind === 'advance'));
     slip.status = 'Paid';
     slip.paidDate = paidOn;
     slip.voucherId = voucher.id;
@@ -627,21 +656,27 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
 
     await t.commit();
 
+    const paidLabel = balance > 0
+      ? `Paid ৳${cash.toLocaleString()} of ৳${netSalary.toLocaleString()} to ${slip.employee?.name} (${slip.employee?.code}) for ${slip.month}/${slip.year}; ৳${balance.toLocaleString()} carries forward`
+      : `Paid salary to ${slip.employee?.name} (${slip.employee?.code}) for ${slip.month}/${slip.year}`;
     await logActivity({
       module: 'Salary',
       action: 'Paid',
-      message: `Paid salary to ${slip.employee?.name} (${slip.employee?.code}) for ${slip.month}/${slip.year}`,
-      amount: netSalary,
+      message: paidLabel,
+      amount: cash,
       budgetCategoryId: resolvedCategoryId,
       relatedType: 'PaySlip',
       relatedId: slip.id,
       performedBy: req.user?.name || 'Admin',
     });
 
+    const paidNote = balance > 0
+      ? `Your salary for ${slip.month}/${slip.year}: ৳${cash.toLocaleString()} paid, ৳${balance.toLocaleString()} still pending`
+      : `Your salary for ${slip.month}/${slip.year} has been paid: ৳${cash.toLocaleString()}`;
     await notifyEmployee(
       slip.employeeId,
       'SalaryPaid',
-      `Your salary for ${slip.month}/${slip.year} has been paid: ৳${netSalary.toLocaleString()}`,
+      paidNote,
       'PaySlip',
       slip.id,
     );
@@ -657,10 +692,10 @@ router.post('/:id/pay', auth, requireAdmin, async (req, res) => {
     }
 
     const carried = dues.round2(settled.reduce((s, l) => s + l.carried, 0));
-    res.json({ ...slip.toJSON(), budgetWarning, carriedForward: carried });
+    res.json({ ...slip.toJSON(), budgetWarning, carriedForward: carried, balanceCarried: balance, amountPaid: cash });
   } catch (err) {
     await t.rollback();
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 
@@ -677,8 +712,15 @@ router.post('/:id/unpay', auth, requireAdmin, async (req, res) => {
       await t.rollback();
       return res.status(400).json({ message: 'This payslip has not been paid' });
     }
+    if (slip.settledByPaySlipId) {
+      await t.rollback();
+      const when = slip.settledByMonth && slip.settledByYear
+        ? dues.ymLabel(slip.settledByYear, slip.settledByMonth)
+        : 'a later payslip';
+      return res.status(400).json({ message: `This salary was included in the ${when} payment. Undo that payslip instead.` });
+    }
 
-    const previousAmount = Number(slip.netSalary);
+    const previousAmount = dues.cashPaid(slip);
     const previousCategoryId = slip.budgetCategoryId;
 
     const breakdown = slip.advanceBreakdown ? JSON.parse(slip.advanceBreakdown) : [];
@@ -691,7 +733,9 @@ router.post('/:id/unpay', auth, requireAdmin, async (req, res) => {
     }
 
     // bills back to pending, part-payments merged back, lunch rows removed (worked out again)
+    await dues.restorePartialBalance(slip, t);
     await dues.restoreSettlement(slip, t);
+    await dues.restoreCarriedSalaries(slip, t);
 
     if (slip.officeExpenseId) {
       await OfficeExpense.destroy({ where: { id: slip.officeExpenseId }, transaction: t });
@@ -707,6 +751,10 @@ router.post('/:id/unpay', auth, requireAdmin, async (req, res) => {
     slip.officeExpenseId = null;
     slip.budgetCategoryId = null;
     slip.duesBreakdown = null;
+    slip.amountPaid = null;
+    slip.balanceCarried = null;
+    slip.salaryCarryBreakdown = null;
+    slip.advanceSnapshot = null;
     await slip.save({ transaction: t });
 
     await t.commit();
@@ -728,7 +776,7 @@ router.post('/:id/unpay', auth, requireAdmin, async (req, res) => {
     res.json(refreshed || slip);
   } catch (err) {
     await t.rollback();
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 

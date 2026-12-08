@@ -26,6 +26,19 @@ const PaySlip = sequelize.define('PaySlip', {
   // JSON string: [{ key, kind, title, requested, deducted, carried }] — employee dues
   // (advance, bills, lunch) that this slip cleared, and anything carried forward.
   duesBreakdown: { type: DataTypes.TEXT, allowNull: true },
+  // JSON: unpaid earlier months added onto this payslip ("Salary pending – Oct 2026").
+  salaryCarryBreakdown: { type: DataTypes.TEXT, allowNull: true },
+  // JSON: pending advance / loan lines (request date, original, left, reason, pause).
+  advanceSnapshot: { type: DataTypes.TEXT, allowNull: true },
+  // Set when this month was settled by a later payslip (no voucher of its own).
+  settledByPaySlipId: { type: DataTypes.INTEGER, allowNull: true },
+  settledByMonth: { type: DataTypes.INTEGER, allowNull: true },
+  settledByYear: { type: DataTypes.INTEGER, allowNull: true },
+  // True when the row was created only so a carried month could be marked paid.
+  carryCreated: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  // Cash actually paid. Null on older paid slips means the full net was paid.
+  amountPaid: { type: DataTypes.FLOAT, allowNull: true },
+  balanceCarried: { type: DataTypes.FLOAT, allowNull: true },
 
   status: { type: DataTypes.ENUM('Draft', 'Paid'), defaultValue: 'Draft' },
   paidDate: { type: DataTypes.DATEONLY, allowNull: true },
