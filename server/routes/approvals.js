@@ -13,8 +13,6 @@ const {
   ContraVoucher,
   MonthlyBudget,
   BudgetCategory,
-  PaySlip,
-  Employee,
   Sale,
   SaleApproval,
   Project,
@@ -231,40 +229,9 @@ async function listApprovals({ status = 'pending', type } = {}) {
       }
     }
 
-    // 5. Module: Salary PaySlips (Draft = Pending, Paid = Approved)
-    if (!type || type === 'PaySlip') {
-      try {
-        const slips = await PaySlip.findAll({
-          include: [{ model: Employee, as: 'employee' }],
-          order: [['year', 'DESC'], ['month', 'DESC']],
-        });
-        slips.forEach((s) => {
-          const itemStatus = s.status === 'Paid' ? 'approved' : 'pending';
-          if (targetStatus === 'all' || itemStatus === targetStatus) {
-            results.push({
-              id: s.id,
-              requestType: 'PaySlip',
-              typeLabel: 'Salary Disbursement',
-              reference: `SAL-${s.year}${String(s.month).padStart(2, '0')}-${s.employeeId}`,
-              title: `Salary: ${s.employee?.name || 'Employee'} (${s.month}/${s.year})`,
-              category: 'HRM Payroll',
-              amount: Number(s.netSalary || 0),
-              requestedBy: s.generatedBy || 'Accountant',
-              date: s.createdAt,
-              status: itemStatus,
-              details: {
-                grossSalary: s.grossSalary,
-                netSalary: s.netSalary,
-                totalDeduction: s.totalDeduction,
-              },
-            });
-          }
-        });
-      } catch (err) {
-        console.error('Approvals fetch error (PaySlip):', err.message);
-      }
-    }
-
+    // Salary payslips are paid from Payroll (Pay Slip Process), not decided here,
+    // so they are not part of this queue. A monthly Salary budget allocation is
+    // a MonthlyBudget request and still appears above.
 
     // 6. Module: Item Sales (status is derived from SaleApproval rows; no Sale.status column)
     if (!type || type === 'Sale') {
@@ -472,8 +439,10 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
       return res.json({ success: true, message: `Budget request ${action}` });
     }
 
+    // Payslips are not in this queue. Refuse a direct call so this endpoint
+    // cannot mark a salary paid; payment stays on the payroll routes.
     if (requestType === 'PaySlip') {
-      return res.status(400).json({ message: 'Salary disbursements are approved from the Payroll (PaySlip) page, not here.' });
+      return res.status(400).json({ message: 'Salary is paid from Payroll (Pay Slip Process), not from the Approval Center.' });
     }
 
 

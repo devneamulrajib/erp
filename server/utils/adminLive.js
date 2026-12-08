@@ -302,8 +302,10 @@ async function pendingApprovals() {
   const extra = await extraApprovals();
   const items = [...core.map((i) => ({
     ...i,
-    openPath: i.requestType === 'PaySlip' ? '/hrm-module/pay-slip' : '/accounts-module/approval-center',
-  })), ...extra].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+    openPath: '/accounts-module/approval-center',
+  })), ...extra]
+    .filter((i) => i.requestType !== 'PaySlip')
+    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
   const byType = {};
   items.forEach((i) => {
     byType[i.typeLabel] = byType[i.typeLabel] || { label: i.typeLabel, requestType: i.requestType, count: 0, amount: 0 };
@@ -313,7 +315,8 @@ async function pendingApprovals() {
   return {
     items,
     count: items.length,
-    // Salary drafts stay "pending" until paid; counted separately so they don't drown real requests.
+    // Kept so older readers that subtracted salary drafts still get the real pending total.
+    // Payslips are no longer in this queue; they are paid from Payroll.
     countExcludingPayroll: items.filter((i) => i.requestType !== 'PaySlip').length,
     urgent: items.filter((i) => i.urgent).length,
     totalAmount: round2(items.reduce((s, i) => s + num(i.amount), 0)),

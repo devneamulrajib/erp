@@ -122,8 +122,12 @@ export default function Dashboard() {
       }).catch(() => setBanks({ accounts: [], total: 0 })),
       // Flats / land not sold yet (Inventory > Flat).
       api.get('/dashboard/unsold-units').then((r) => setProperties(Array.isArray(r.data) ? r.data : [])).catch(() => setProperties([])),
-      // Same queue as the Approval Center (office expenses, vouchers, budgets, payslips).
-      api.get('/approvals', { params: { status: 'pending' } }).then((r) => setVouchers(Array.isArray(r.data) ? r.data : [])).catch(() => setVouchers([])),
+      // Same queue as the Approval Center (office expenses, vouchers, budgets).
+      // Salary is paid from Payroll, so a payslip is never a pending approval.
+      api.get('/approvals', { params: { status: 'pending' } }).then((r) => {
+        const rows = Array.isArray(r.data) ? r.data : [];
+        setVouchers(rows.filter((v) => v.requestType !== 'PaySlip'));
+      }).catch(() => setVouchers([])),
       api.get('/dashboard/recent-activity').then((r) => setComments(Array.isArray(r.data) ? r.data : [])).catch(() => setComments([])),
       api.get('/dashboard/project-summary').then((r) => setProjectSummary(r.data)).catch(() => setProjectSummary(null)),
     ];
@@ -469,7 +473,7 @@ export default function Dashboard() {
         <div className="flex flex-col gap-6 lg:col-span-4">
           <Card
             title="Pending approvals"
-            subtitle="Expenses, vouchers, budgets and payslips"
+            subtitle="Expenses, vouchers and budgets"
             action={
               <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${vouchers.length ? 'bg-lime-200 text-forest' : 'bg-stone-100 text-slate-500'}`}>
                 {vouchers.length}

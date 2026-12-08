@@ -17,7 +17,9 @@ export default function AdminApprovalCenter() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('pending');
-  const [typeFilter, setTypeFilter] = useState(searchParams.get('type') || '');
+  // Salary payslips are paid from Payroll, so an old ?type=PaySlip link opens the real queue.
+  const requestedType = searchParams.get('type') || '';
+  const [typeFilter, setTypeFilter] = useState(requestedType === 'PaySlip' ? '' : requestedType);
   const [search, setSearch] = useState('');
   const [viewing, setViewing] = useState(null);
   const [rejectionModal, setRejectionModal] = useState(null);
@@ -88,6 +90,7 @@ export default function AdminApprovalCenter() {
   };
 
   const filtered = items.filter((item) => {
+    if (item.requestType === 'PaySlip') return false;
     const q = search.toLowerCase();
     return (
       (item.title || '').toLowerCase().includes(q) ||
@@ -154,7 +157,6 @@ export default function AdminApprovalCenter() {
                 <option value="Expense">General Expense</option>
                 <option value="PaymentVoucher">Payment Voucher</option>
                 <option value="MonthlyBudget">Budget Allocation</option>
-                <option value="PaySlip">Salary Disbursement</option>
                 <option value="ReceiptVoucher">Receipt Voucher</option>
                 <option value="JournalVoucher">Journal Voucher</option>
                 <option value="ContraVoucher">Contra Voucher</option>

@@ -45,7 +45,8 @@ export default function AccountantDashboard() {
         getApprovalRequests({ status: 'all' }),
       ]);
       if (m) setMetrics(m);
-      if (reqs) setRequests(reqs.slice(0, 15)); // recent 15
+      // Salary payslips are paid from Payroll, so they are not approval requests.
+      if (reqs) setRequests(reqs.filter((r) => r.requestType !== 'PaySlip').slice(0, 15));
     } catch (err) {
       console.error(err);
       setError(err?.response?.data?.message || 'Could not load your requests right now.');

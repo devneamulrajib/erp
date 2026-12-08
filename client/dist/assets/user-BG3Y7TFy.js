@@ -1,0 +1,1 @@
+import{kt as e}from"./index-bwSVeRE7.js";async function t(){return(await e.get(`/users`)).data}export{t};

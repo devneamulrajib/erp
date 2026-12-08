@@ -140,11 +140,10 @@ function DecisionDialog({ state, onClose, onDone }) {
 function ApprovalsTab({ approvals, onDecide, navigate }) {
   const [type, setType] = useState('');
   const [q, setQ] = useState('');
-  const [showPayroll, setShowPayroll] = useState(false);
-  const items = (approvals?.items || []).filter((i) => (showPayroll || i.requestType !== 'PaySlip'))
+  const items = (approvals?.items || []).filter((i) => i.requestType !== 'PaySlip')
     .filter((i) => !type || i.typeLabel === type)
     .filter((i) => !q || `${i.title} ${i.reference} ${i.requestedBy}`.toLowerCase().includes(q.toLowerCase()));
-  const chips = (approvals?.byType || []).filter((t) => showPayroll || t.requestType !== 'PaySlip');
+  const chips = (approvals?.byType || []).filter((t) => t.requestType !== 'PaySlip');
   return (
     <div className={card}>
       <div className="flex flex-col gap-3 border-b border-stone-100 p-4 lg:flex-row lg:items-center lg:justify-between">
@@ -157,9 +156,6 @@ function ApprovalsTab({ approvals, onDecide, navigate }) {
           ))}
         </div>
         <div className="flex items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs text-slate-500">
-            <input type="checkbox" checked={showPayroll} onChange={(e) => setShowPayroll(e.target.checked)} className="accent-forest" /> Show salary drafts
-          </label>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-slate-400" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search requests" className="h-9 w-56 rounded-lg border border-stone-200 pl-8 pr-3 text-sm focus:border-forest focus:outline-none" />
