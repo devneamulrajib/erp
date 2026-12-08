@@ -93,7 +93,7 @@ export default function AgreementList() {
 
       <div className="max-w-6xl mx-auto px-6 pt-6 pb-10">
         {/* Header row */}
-        <div className="flex items-start justify-between mb-6 flex-wrap gap-4">
+        <div className="flex items-start justify-between mb-5 flex-wrap gap-4 border-b border-slate-200 pb-5">
           <div>
             <Breadcrumb
               items={[

@@ -231,7 +231,10 @@ export default function PeriodBillPage() {
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="sticky bottom-3 z-20 mt-2 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-slate-500">Check the details above, then save. Nothing is saved until you press the button.</p>
+            <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={() => window.history.back()} className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50">Cancel</button>
             <button
               type="submit"
               disabled={submitting}
@@ -239,6 +242,7 @@ export default function PeriodBillPage() {
             >
               {submitting ? 'Saving...' : 'Submit'}
             </button>
+          </div>
           </div>
         </form>
       </div>

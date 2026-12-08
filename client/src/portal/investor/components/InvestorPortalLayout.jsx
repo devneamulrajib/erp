@@ -127,7 +127,7 @@ const InvestorPortalLayout = () => {
       <aside className="no-print hidden md:flex w-64 flex-col justify-between border-r border-[#e2e5ea] bg-white p-6 sticky top-0 h-screen">
         <div>
           <div className="flex items-center gap-3 px-2 mb-8">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#151a22] text-white font-bold font-wealth-display">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-petrol-700 text-saffron-300 font-bold font-wealth-display">
               T
             </div>
             <div>
@@ -181,7 +181,7 @@ const InvestorPortalLayout = () => {
         {/* Minimalist Topbar */}
         <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-[#e2e5ea] bg-white/85 px-4 py-3 backdrop-blur-md md:px-8">
           <div className="flex items-center gap-3 md:hidden">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#151a22] text-white font-bold text-xs">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-petrol-700 text-saffron-300 font-bold text-xs">
               T
             </div>
             <span className="text-xs font-bold font-wealth-display tracking-tight">TRIKON WEALTH</span>
@@ -237,7 +237,7 @@ const InvestorPortalLayout = () => {
 
             <NavLink
               to="/portal/investor/profile"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-700"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-petrol-600 text-xs font-bold text-white"
             >
               {user.name ? user.name.charAt(0).toUpperCase() : 'I'}
             </NavLink>
@@ -253,7 +253,7 @@ const InvestorPortalLayout = () => {
       </div>
 
       {/* Mobile Bottom Tab Bar */}
-      <nav className="no-print fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-[#e2e5ea] bg-white py-2 backdrop-blur-md md:hidden">
+      <nav className="no-print fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-[#e2e5ea] bg-white/95 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden">
         {navItems
           .filter((item) => item.mobile !== false)
           .map((item) => (

@@ -29,7 +29,7 @@ function TaskBadge({ working, fresh }) {
   return (
     <>
       {working > 0 && (
-        <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-forest px-1 text-[9px] font-bold leading-none text-white ring-2 ring-white">
+        <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-saffron-400 px-1 text-slate-950 text-[9px] font-bold leading-none ring-2 ring-white">
           {working > 99 ? '99+' : working}
         </span>
       )}
@@ -131,11 +131,11 @@ function PortalLayoutInner({ children }) {
     .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-slate-100 md:bg-slate-50">
-      <div className="w-full max-w-md md:max-w-5xl mx-auto bg-white md:bg-transparent min-h-screen md:min-h-0 shadow-xl md:shadow-none shadow-slate-200/60 flex flex-col">
+    <div className="min-h-screen bg-slate-50">
+      <div className="w-full max-w-xl md:max-w-5xl mx-auto min-h-screen md:min-h-0 flex flex-col">
         {/* Top header */}
-        <header className="px-5 md:px-0 pt-5 pb-4 md:py-6 border-b border-slate-100 md:border-none">
-          <div className="flex items-center justify-between md:bg-white md:border md:border-slate-200 md:rounded-2xl md:px-5 md:py-3.5">
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 px-4 py-3 backdrop-blur md:static md:border-none md:bg-transparent md:px-0 md:py-6 md:backdrop-blur-none">
+          <div className="flex items-center justify-between md:bg-white md:border md:border-slate-200 md:rounded-2xl md:px-5 md:py-3 md:shadow-xs">
             <div className="flex items-center gap-3 md:gap-8 min-w-0">
               <Link to="/portal/dashboard" className="flex items-center gap-3 min-w-0">
                 <BrandLogo />
@@ -162,7 +162,7 @@ function PortalLayoutInner({ children }) {
                       key={item.to}
                       to={item.to}
                       className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                        active ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'
+                        active ? 'bg-petrol-50 text-petrol-700 ring-1 ring-petrol-100' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
                       }`}
                     >
                       <span className="relative">
@@ -215,7 +215,7 @@ function PortalLayoutInner({ children }) {
                 aria-label={user?.role === 'employee' ? 'Open profile' : 'Log out'}
                 className="relative"
               >
-                <div className="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs font-semibold">
+                <div className="w-9 h-9 rounded-full bg-petrol-600 text-white flex items-center justify-center text-xs font-semibold">
                   {initials}
                 </div>
                 <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white" />
@@ -225,10 +225,10 @@ function PortalLayoutInner({ children }) {
         </header>
 
         {/* Page content */}
-        <main className="flex-1 px-5 md:px-0 py-5 pb-24 md:pb-10">{children}</main>
+        <main className="flex-1 px-4 sm:px-5 md:px-0 py-5 pb-28 md:pb-10">{children}</main>
 
         {/* Bottom tab bar — mobile only; desktop uses the header nav instead */}
-        <nav className="md:hidden sticky bottom-0 bg-white border-t border-slate-100 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex items-center justify-around">
+        <nav className="md:hidden fixed inset-x-0 bottom-0 z-30 mx-auto flex max-w-xl items-center justify-around border-t border-slate-200 bg-white/95 px-2 pt-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgb(15_23_42/0.06)] backdrop-blur">
           {visibleItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item);
@@ -236,16 +236,15 @@ function PortalLayoutInner({ children }) {
               <Link
                 key={item.to}
                 to={item.to}
-                className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-colors ${
-                  active ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'
+                className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl transition-colors ${
+                  active ? 'text-petrol-700' : 'text-slate-500 hover:text-slate-700'
                 } ${isEmployee ? 'min-w-[72px]' : ''}`}
               >
-                <span className="relative">
+                <span className={`relative flex h-8 w-12 items-center justify-center rounded-full transition-colors ${active ? 'bg-petrol-50' : ''}`}>
                   <Icon size={20} strokeWidth={active ? 2.4 : 2} />
                   {item.badge === 'tasks' && <TaskBadge working={taskCounts.working} fresh={taskCounts.fresh} />}
                 </span>
-                <span className={`text-[10px] ${active ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
-                {active && <span className="w-1 h-1 rounded-full bg-slate-900" />}
+                <span className={`text-[11px] ${active ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
               </Link>
             );
           })}

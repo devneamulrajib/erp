@@ -445,14 +445,18 @@ export default function PurchaseOrderPage() {
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="sticky bottom-3 z-20 mt-2 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-slate-500">Check the details above, then save. Nothing is saved until you press the button.</p>
+            <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={() => window.history.back()} className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50">Cancel</button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white font-medium px-8 py-2.5 rounded-lg shadow-sm disabled:opacity-50 transition-colors"
+              className="inline-flex items-center gap-2 bg-petrol-600 hover:bg-petrol-700 text-white font-semibold px-6 h-10 rounded-lg shadow-xs disabled:opacity-50 transition-colors"
             >
               {submitting ? 'Saving...' : isEdit ? 'Update Order' : 'Submit'}
             </button>
+          </div>
           </div>
         </form>
       </div>

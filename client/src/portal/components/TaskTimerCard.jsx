@@ -12,7 +12,7 @@ export default function TaskTimerCard() {
   const [error, setError] = useState('');
 
   const load = useCallback(() => {
-    getRunning().then(setRunning).catch(() => setRunning(null));
+    getRunning().then((r) => setRunning(r && r.startedAt ? r : null)).catch(() => setRunning(null));
   }, []);
 
   useEffect(() => {

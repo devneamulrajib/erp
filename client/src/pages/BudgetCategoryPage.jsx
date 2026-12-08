@@ -285,7 +285,7 @@ export default function BudgetCategoryPage() {
         </div>
 
         {/* Page Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pt-1">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pt-1 border-b border-slate-200 pb-5 mb-5">
           <div>
             <div className="flex items-center gap-2 mb-2">
               <span className="h-2 w-2 rounded-full bg-[#0f6e7c]" />

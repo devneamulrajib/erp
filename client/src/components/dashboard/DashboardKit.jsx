@@ -6,12 +6,14 @@ import { AlertCircle, ArrowUpRight, RefreshCw } from 'lucide-react';
 import { canOpenLink, readStoredUser } from '../../config/permissions';
 
 // Hero gradients per module, all built on the app's palette.
+// One hero treatment for every module dashboard (Dec 2026 redesign):
+// deep petrol with a faint grid; the tone prop is kept for old callers.
 const HERO_TONES = {
-  emerald: 'from-[#0c2a1e] via-[#174d36] to-[#2a9d8f]',
-  indigo: 'from-[#1e1b4b] via-[#3730a3] to-[#0f6e7c]',
-  blue: 'from-[#0b1f44] via-[#0d5965] to-[#0ea5e9]',
-  violet: 'from-[#2e1065] via-[#6d28d9] to-[#a855f7]',
-  slate: 'from-[#151a22] via-[#222833] to-[#343c49]',
+  emerald: 'from-petrol-950 via-petrol-900 to-petrol-800',
+  indigo: 'from-petrol-950 via-petrol-900 to-petrol-800',
+  blue: 'from-petrol-950 via-petrol-900 to-petrol-800',
+  violet: 'from-petrol-950 via-petrol-900 to-petrol-800',
+  slate: 'from-slate-950 via-slate-900 to-slate-800',
 };
 
 // Icon bubble and accent colours for KPI cards.
@@ -47,21 +49,20 @@ export function DashboardHero({
 }) {
   return (
     <section
-      className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${HERO_TONES[tone] || HERO_TONES.emerald} p-5 text-white shadow-xl shadow-slate-900/10 sm:p-7`}
+      className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${HERO_TONES[tone] || HERO_TONES.emerald} p-5 text-white shadow-lg sm:p-6`}
     >
-      {/* soft decorative glows */}
-      <div className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-white/10 blur-2xl" />
-      <div className="pointer-events-none absolute -bottom-24 left-1/3 size-72 rounded-full bg-white/5 blur-3xl" />
+      <div className="pointer-events-none absolute -right-16 -top-24 size-72 rounded-full bg-petrol-500/25 blur-3xl" />
+      <div className="pointer-events-none absolute inset-0 opacity-[0.06]" style={{ backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)', backgroundSize: '28px 28px' }} />
 
       <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           {eyebrow && (
-            <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-white/70">
+            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-saffron-300">
               {Icon && <Icon className="size-3.5" />}
               {eyebrow}
             </p>
           )}
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h1>
+          <h1 className="mt-2 text-[22px] font-semibold tracking-[-0.02em] sm:text-[26px]">{title}</h1>
           {subtitle && <p className="mt-1.5 max-w-2xl text-sm text-white/75">{subtitle}</p>}
           {actions && <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
@@ -71,7 +72,7 @@ export function DashboardHero({
             {stats.map((s) => (
               <div
                 key={s.label}
-                className="min-w-[120px] rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm"
+                className="min-w-[120px] rounded-xl border border-white/10 bg-white/[0.06] px-4 py-2.5 backdrop-blur-sm"
               >
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-white/65">{s.label}</p>
                 <p className="mt-1 text-lg font-bold tabular-nums">{s.value}</p>
@@ -98,11 +99,10 @@ export function KpiCard({ label, value, icon: Icon, accent = 'emerald', hint, to
   const to = target && canOpenLink(readStoredUser(), target) ? target : null;
   const body = (
     <>
-      <span className={`absolute inset-x-0 top-0 h-1 ${a.bar} opacity-80`} />
       <div className="flex items-start justify-between gap-2">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
         {Icon && (
-          <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${a.icon}`}>
+          <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${a.icon}`}>
             <Icon className="size-4" />
           </span>
         )}
@@ -112,7 +112,7 @@ export function KpiCard({ label, value, icon: Icon, accent = 'emerald', hint, to
       ) : error ? (
         <p className="mt-3 text-xs font-medium text-rose-500">Unavailable</p>
       ) : (
-        <p className="mt-2 text-2xl font-extrabold tabular-nums tracking-tight text-slate-900">{value}</p>
+        <p className="mt-2 text-[22px] font-semibold tabular-nums tracking-tight text-slate-950">{value}</p>
       )}
       <div className="mt-1 flex items-center justify-between gap-2">
         {hint ? <p className="truncate text-[11px] text-slate-400">{hint}</p> : <span />}
@@ -120,7 +120,7 @@ export function KpiCard({ label, value, icon: Icon, accent = 'emerald', hint, to
       </div>
     </>
   );
-  const cls = `group relative block overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_4px_18px_rgba(15,23,42,.05)] transition hover:-translate-y-0.5 hover:shadow-lg ${a.ring}`;
+  const cls = `group relative block overflow-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-slate-300 hover:shadow-md`;
   return to ? (
     <Link to={to} className={cls}>
       {body}
@@ -134,12 +134,12 @@ export function KpiCard({ label, value, icon: Icon, accent = 'emerald', hint, to
 export function Panel({ icon: Icon, title, subtitle, right, accent = 'emerald', children, className = '', bodyClassName = 'p-4' }) {
   const a = ACCENTS[accent] || ACCENTS.emerald;
   return (
-    <section className={`overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_4px_18px_rgba(15,23,42,.05)] ${className}`}>
+    <section className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs ${className}`}>
       {(title || right) && (
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
             {Icon && (
-              <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${a.icon}`}>
+              <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${a.icon}`}>
                 <Icon className="size-4" />
               </span>
             )}
@@ -172,7 +172,7 @@ export function QuickLinks({ items }) {
             to={to}
             className={`group flex items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white px-3 py-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${a.ring}`}
           >
-            <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${a.icon}`}>
+            <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${a.icon}`}>
               <Icon className="size-4" />
             </span>
             <span className="truncate text-xs font-semibold text-slate-700 group-hover:text-slate-900">{label}</span>

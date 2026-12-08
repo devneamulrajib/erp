@@ -131,9 +131,9 @@ export function employeeLabel(employees, value) {
 
 export function PageShell({ children }) {
   return (
-    <div className="min-h-screen w-full bg-cream text-left text-slate-800">
+    <div className="min-h-screen w-full bg-slate-50 text-left text-slate-800">
       <Topbar />
-      <main className="mx-auto w-full max-w-[1440px] space-y-6 px-4 pb-10 pt-6 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-[1480px] space-y-5 px-4 pb-10 pt-5 sm:px-6 lg:px-8">
         {children}
       </main>
     </div>
@@ -142,7 +142,7 @@ export function PageShell({ children }) {
 
 export function PageHeader({ crumbs = [], title, subtitle, children }) {
   return (
-    <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <header className="flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0">
         {crumbs.length > 0 && (
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
@@ -150,7 +150,7 @@ export function PageHeader({ crumbs = [], title, subtitle, children }) {
               <span key={`${c.label}-${i}`} className="inline-flex items-center gap-1">
                 {i > 0 && <ChevronRight className="size-3.5 text-slate-300" />}
                 {c.to ? (
-                  <Link to={c.to} className="hover:text-forest">{c.label}</Link>
+                  <Link to={c.to} className="hover:text-petrol-700">{c.label}</Link>
                 ) : (
                   <span className="font-medium text-slate-700">{c.label}</span>
                 )}
@@ -158,7 +158,7 @@ export function PageHeader({ crumbs = [], title, subtitle, children }) {
             ))}
           </nav>
         )}
-        <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
+        <h1 className="mt-1.5 text-[22px] font-semibold tracking-[-0.02em] text-slate-950">{title}</h1>
         {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
@@ -167,29 +167,27 @@ export function PageHeader({ crumbs = [], title, subtitle, children }) {
 }
 
 const TONE = {
-  forest: { icon: 'bg-forest text-lime-200' },
-  lime: { icon: 'bg-lime-200 text-forest' },
-  amber: { icon: 'bg-amber-100 text-amber-700' },
-  slate: { icon: 'bg-stone-100 text-slate-600' },
+  forest: { icon: 'bg-petrol-50 text-petrol-700 ring-petrol-100' },
+  lime: { icon: 'bg-saffron-50 text-saffron-700 ring-saffron-100' },
+  amber: { icon: 'bg-amber-50 text-amber-700 ring-amber-100' },
+  slate: { icon: 'bg-slate-50 text-slate-600 ring-slate-200' },
 };
 
 export function KpiCard({ label, value, hint, icon: Icon, tone = 'forest', loading }) {
   const t = TONE[tone] || TONE.forest;
   return (
-    <div className={`${cardClass} p-5`}>
-      <div className="flex items-center gap-2.5">
-        <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${t.icon}`}>
-          {Icon && <Icon className="size-[18px]" />}
-        </span>
-        <p className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</p>
-      </div>
-      <div className="mt-4">
+    <div className={`${cardClass} flex items-start gap-3 p-4`}>
+      <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ${t.icon}`}>
+        {Icon && <Icon className="size-4" />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-xs font-medium text-slate-500">{label}</p>
         {loading ? (
-          <Skeleton className="h-8 w-28" />
+          <Skeleton className="mt-1.5 h-7 w-24" />
         ) : (
-          <p className="truncate text-2xl font-bold leading-tight tabular-nums tracking-tight text-slate-900">{value}</p>
+          <p className="mt-0.5 truncate text-[22px] font-semibold leading-tight tabular-nums tracking-tight text-slate-950">{value}</p>
         )}
-        {hint && !loading && <p className="mt-1 text-[11px] text-slate-400">{hint}</p>}
+        {hint && !loading && <p className="mt-0.5 truncate text-xs text-slate-400">{hint}</p>}
       </div>
     </div>
   );
@@ -213,9 +211,9 @@ export function Field({ label, required, error, hint, children, className = '', 
 
 export function EmptyState({ icon: Icon, title, text, actionLabel, onAction, resetLabel, onReset }) {
   return (
-    <div className="flex flex-col items-center px-6 py-14 text-center">
+    <div className="flex flex-col items-center px-6 py-10 text-center">
       {Icon && (
-        <span className="flex size-12 items-center justify-center rounded-2xl bg-forest-50 text-forest">
+        <span className="flex size-11 items-center justify-center rounded-xl bg-white text-petrol-700 shadow-sm ring-1 ring-slate-200">
           <Icon className="size-6" />
         </span>
       )}
@@ -495,18 +493,18 @@ export function ErrorBanner({ message, onRetry }) {
 
 export function StepCard({ step, title, hint, error, name, children }) {
   return (
-    <section className={`${cardClass} p-5 sm:p-7`} data-field={name}>
-      <div className="mb-5 flex items-start gap-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-forest text-sm font-semibold text-lime-200">
+    <section className={`${cardClass} grid gap-5 p-5 sm:p-6 xl:grid-cols-[240px_minmax(0,1fr)] xl:gap-8`} data-field={name}>
+      <div className="flex items-start gap-3 xl:block">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-petrol-50 text-xs font-semibold text-petrol-700 ring-1 ring-inset ring-petrol-100 xl:mb-3">
           {step}
         </span>
-        <div className="min-w-0 pt-0.5">
-          <h2 className="text-lg font-semibold tracking-tight text-slate-900">{title}</h2>
-          {hint && <p className="mt-1 text-sm leading-relaxed text-slate-500">{hint}</p>}
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold tracking-tight text-slate-950">{title}</h2>
+          {hint && <p className="mt-1 text-[13px] leading-relaxed text-slate-500">{hint}</p>}
           {error && <p className="mt-1.5 text-sm font-medium text-rose-600">{error}</p>}
         </div>
       </div>
-      {children}
+      <div className="min-w-0">{children}</div>
     </section>
   );
 }
@@ -566,7 +564,7 @@ export function Accordion({ title, hint, defaultOpen = false, forceOpen, error, 
 
 export function StickyFormBar({ summary, children }) {
   return (
-    <div className="sticky bottom-0 z-30 border-t border-stone-200 bg-cream/95 px-0 py-3 backdrop-blur">
+    <div className="sticky bottom-3 z-30 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-sm text-slate-600">{summary}</div>
         <div className="flex flex-wrap gap-2">{children}</div>

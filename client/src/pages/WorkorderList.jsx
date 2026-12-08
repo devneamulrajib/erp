@@ -93,7 +93,7 @@ export default function WorkorderList() {
 
       <div className="max-w-[1500px] mx-auto px-4 sm:px-6 py-6">
         {/* Header */}
-        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-slate-200 pb-5">
           <div>
             <Breadcrumb
               items={[

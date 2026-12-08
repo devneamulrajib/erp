@@ -64,7 +64,7 @@ export default function ContractorWorkorderList() {
 
       <div className="max-w-full mx-auto px-3 sm:px-5 py-5">
         {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-5 border-b border-slate-200 pb-5">
           <div>
             <Breadcrumb
               items={[

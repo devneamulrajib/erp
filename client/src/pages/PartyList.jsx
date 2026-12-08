@@ -168,7 +168,7 @@ export default function PartyList() {
       <div className="px-6 pt-6 pb-10 max-w-6xl mx-auto">
 
         {/* Header */}
-        <div className="flex items-start justify-between mb-7 flex-wrap gap-4">
+        <div className="flex items-start justify-between mb-5 flex-wrap gap-4 border-b border-slate-200 pb-5">
           <div>
             <div className="text-sm text-gray-500 mb-2">
               <Link to="/dashboard" className="hover:text-indigo-600">Home</Link>

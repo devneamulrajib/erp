@@ -158,7 +158,7 @@ export default function InvestorListPage() {
           ]}
         />
 
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-5 mb-5">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Investor Directory</h1>
             <p className="text-sm text-slate-500 mt-1">

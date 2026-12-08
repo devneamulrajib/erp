@@ -409,7 +409,7 @@ export default function Topbar({ hideModuleNav = false }) {
       <header className="sticky top-0 z-[9999] w-full">
         {/* Main Bar */}
         <div className={`relative z-20 h-16 w-full border-b bg-white/95 backdrop-blur-xl ${
-          hideModuleNav || hasSidebar ? 'border-slate-200' : 'border-transparent md:border-transparent max-md:border-slate-200'
+          hideModuleNav ? 'border-slate-200' : 'border-transparent md:border-transparent max-md:border-slate-200'
         }`}>
           <div className="mx-auto flex h-full w-full max-w-[1560px] items-center justify-between px-3 sm:px-6 lg:px-8">
 
@@ -419,7 +419,7 @@ export default function Topbar({ hideModuleNav = false }) {
                 type="button"
                 aria-label="Open menu"
                 onClick={() => {
-                  if (!hasSidebar) setMobileMenuOpen(true);
+                  setMobileMenuOpen(true);
                   window.dispatchEvent(new CustomEvent('erp:open-sidebar'));
                 }}
                 className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 md:hidden"
@@ -644,7 +644,7 @@ export default function Topbar({ hideModuleNav = false }) {
         </div>
 
         {/* SUB NAVIGATION (ModuleNav) - hidden on mobile, shown in drawer instead */}
-        {!hideModuleNav && !hasSidebar && (
+        {!hideModuleNav && (
           <div
             className={`relative z-10 -mt-px hidden border-b border-slate-200 bg-white/95 backdrop-blur-xl md:block ${navMerged ? '' : 'shadow-xs'}`}
           >

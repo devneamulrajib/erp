@@ -660,9 +660,7 @@ export const getNavForUser = (user) => {
 
 // Left sidebar for every staff user except admins and superadmins (they keep
 // the full-width layout). It lists the same sections as the top menu.
-// Dec 2026 redesign: every signed-in staff user (admins too) gets the left
-// sidebar; the top module tabs are no longer shown next to it.
-export const shouldShowSidebar = (user) => Boolean(user);
+export const shouldShowSidebar = (user) => Boolean(user) && !isAdminUser(user);
 
 // Sidebar entries must lead somewhere: drop placeholder items with no page,
 // and pages marked comingSoon (menu entries whose page is not built yet).

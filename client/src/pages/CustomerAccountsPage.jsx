@@ -371,7 +371,7 @@ export default function CustomerAccountsPage() {
 
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-5 border-b border-slate-200 pb-5">
           <div>
             <Breadcrumb
               items={[

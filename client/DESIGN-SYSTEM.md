@@ -32,7 +32,9 @@ lime/gold/yellow → saffron; navy → graphite-900; cream → graphite-50.
 - Cards: white, 1px graphite-200 border, `shadow-xs`. Popovers/menus `shadow-xl`, modals `shadow-2xl` over a graphite-950/40 blurred scrim.
 
 ## Layout
-- Shell: dark graphite left sidebar for every staff user (admins included) with all modules as collapsible groups (active page: light chip + saffron icon); slim white top bar with search, support, notifications and profile. No duplicate top module tabs next to the sidebar. Mobile: sidebar becomes a drawer.
+- Shell: white top bar (search, support, notifications, profile) with the module tab row under it — this is the main navigation (Rajib, Dec 2026: no sidebar for admins). Role users keep their existing left sidebar (dark graphite). Mobile: the module menu opens as a drawer from the hamburger.
+- Page header: title (22px/600) + one-line description on the left, actions on the right, thin divider under it (`border-b pb-5 mb-5`). Then one toolbar card (search/filters/bulk actions), then the table card.
+- Long forms: sections as two-column step cards (label + hint left, fields right) and a floating sticky save bar at the bottom (Cancel + primary).
 - Dashboard: dark petrol hero card for net position (in/out ratio bar, all-time), one segmented card for receipts / expenses / treasury / office budget, then operations strip, cash flow + approvals, projects / inventory / expense mix.
 - Lists: title + one-line description + primary action; a single toolbar card (search, filters, rows, bulk actions) wrapping the table; compact summary strips instead of oversized cards; desktop tables scroll inside their frame with a sticky header and row hover.
 - KPI cards: white with tinted icon chip (no rainbow gradients). One primary button per view (petrol); other actions are white secondary buttons; destructive actions use rose outline.

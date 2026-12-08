@@ -117,7 +117,7 @@ export default function PurchaseList() {
 
       <div className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6">
         {/* Header */}
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
           <div>
             <Breadcrumb
               items={[

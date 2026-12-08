@@ -34,7 +34,7 @@ export default function InvestmentListPage() {
           ]}
         />
 
-        <div className="flex justify-between items-center bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <div className="flex justify-between items-center border-b border-slate-200 pb-5 mb-5">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Investment Records</h1>
             <p className="text-sm text-slate-500 mt-1">Track principal capital, profit shares, and disbursement status</p>

@@ -422,7 +422,7 @@ export default function OfficeExpenseListPage() {
         />
 
         {/* Page Header */}
-        <div className="mt-3 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="mt-3 mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-5">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
               Office Expenses

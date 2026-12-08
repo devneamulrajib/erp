@@ -575,7 +575,7 @@ export default function PaySlipProcess() {
     <div className="min-h-screen bg-slate-50">
       <Topbar />
       <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-5">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Payroll Processing</h1>
             <p className="text-sm text-slate-500">Generate and pay monthly salaries, with advances, deductions and bonuses applied.</p>

@@ -42,7 +42,7 @@ export default function TaskListPage() {
     <div className="min-h-screen bg-slate-50">
       <Topbar />
       <main className="mx-auto max-w-[1300px] px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mb-5 flex items-end justify-between gap-3">
+        <div className="mb-5 flex items-end justify-between gap-3 border-b border-slate-200 pb-5">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Tasks</h1>
             <p className="text-sm text-slate-500">Assign work with timers, subtasks, and track progress.</p>

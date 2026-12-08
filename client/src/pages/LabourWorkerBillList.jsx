@@ -104,7 +104,7 @@ export default function LabourWorkerBillList() {
 
       <div className="max-w-[1450px] mx-auto px-4 sm:px-6 py-5">
         {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-5 border-b border-slate-200 pb-5">
           <div>
             <Breadcrumb
               items={[
