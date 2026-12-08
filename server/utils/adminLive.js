@@ -278,6 +278,21 @@ async function extraApprovals() {
       date: r.createdAt, status: 'pending', details: { reason: r.reason }, openPath: '/hrm-module/attendance-log',
     }));
   });
+  await safe('missed lunch claims', async () => {
+    const { getEmployeeServiceModels } = require('../models/EmployeeServices');
+    const { LunchCredit } = getEmployeeServiceModels();
+    const rows = await LunchCredit.findAll({ where: { status: 'Requested' }, order: [['claimedAt', 'DESC']] });
+    const ids = [...new Set(rows.map((r) => r.employeeId))];
+    const emps = ids.length ? await Employee.findAll({ where: { id: ids }, attributes: ['id', 'name'] }) : [];
+    const name = Object.fromEntries(emps.map((e) => [e.id, e.name]));
+    rows.forEach((r) => items.push({
+      requestType: 'LunchCredit', typeLabel: 'Missed Lunch', id: r.id, reference: `ML-${r.id}`,
+      title: `Missed lunch ${String(r.date).slice(0, 10)}: ${r.claimMethod === 'Cash' ? 'pay in cash' : 'add to salary'}`,
+      category: 'HRM', amount: num(r.amount), requestedBy: name[r.employeeId] || 'Employee',
+      date: r.claimedAt || r.updatedAt, status: 'pending',
+      details: { method: r.claimMethod, reason: r.reason }, openPath: '/hrm-module/lunch?tab=missed',
+    }));
+  }, null);
   return items;
 }
 

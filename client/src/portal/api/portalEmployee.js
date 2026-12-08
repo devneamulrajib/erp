@@ -155,3 +155,15 @@ export async function setLunchAttendance(date, attending) {
   const res = await portalApi.put(`/employee/lunch/${date}`, { attending });
   return res.data;
 }
+
+// Missed lunch credits: { amountPerMiss, monthlyFee, summary: { open, requested, paid, salary, unpaid }, rows }
+export async function getLunchCredits() {
+  const res = await portalApi.get('/employee/lunch/credits');
+  return res.data;
+}
+
+// method: 'Cash' | 'Salary'; ids omitted = every unclaimed one
+export async function claimLunchCredits(method, ids) {
+  const res = await portalApi.post('/employee/lunch/credits/claim', { method, ...(ids ? { ids } : {}) });
+  return res.data;
+}

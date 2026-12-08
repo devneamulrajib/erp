@@ -8,6 +8,10 @@ const {
   todayStr, addDays, isWeeklyOff, isValidDateStr, getLunchSettings, menuItems, isLocked, workingDaysFrom, menusBetween,
 } = require('../utils/employeeServices');
 
+const { OPEN_STATES, summarize, creditJson, round2 } = require('../utils/lunchCredits');
+const { notifyAdmin } = require('../utils/notify');
+const { Employee } = require('../models/associations');
+
 const me = (req) => req.portalUser.customerId;
 const MAX_DAYS = 10;
 const MAX_AHEAD = 21; // employees can answer up to 3 weeks ahead
@@ -50,6 +54,56 @@ router.get('/', async (req, res) => {
       today,
       days,
     });
+  } catch (err) {
+    sendServiceError(res, err);
+  }
+});
+
+/* ---------- Missed lunch credits (office could not give lunch) ---------- */
+router.get('/credits', async (req, res) => {
+  try {
+    const { LunchCredit } = getEmployeeServiceModels();
+    const [settings, rows] = await Promise.all([
+      getLunchSettings(),
+      LunchCredit.findAll({ where: { employeeId: me(req) }, order: [['date', 'DESC'], ['id', 'DESC']], limit: 200 }),
+    ]);
+    const live = rows.filter((r) => r.status !== 'Cancelled');
+    res.json({
+      amountPerMiss: Number(settings.missedLunchAmount ?? 120),
+      monthlyFee: Number(settings.monthlyFee) || 0,
+      summary: summarize(live),
+      rows: live.map((r) => creditJson(r)),
+    });
+  } catch (err) {
+    sendServiceError(res, err);
+  }
+});
+
+// POST /credits/claim { method: 'Cash' | 'Salary', ids?: [] } — no ids = every unclaimed one.
+// A claim that is still waiting can be switched to the other method.
+router.post('/credits/claim', async (req, res) => {
+  try {
+    const { LunchCredit } = getEmployeeServiceModels();
+    const method = req.body?.method;
+    if (!['Cash', 'Salary'].includes(method)) return res.status(400).json({ message: 'Choose cash or with salary.' });
+    const where = { employeeId: me(req), status: OPEN_STATES };
+    if (Array.isArray(req.body?.ids) && req.body.ids.length) where.id = req.body.ids.map(Number).filter((n) => n > 0);
+    const rows = await LunchCredit.findAll({ where });
+    const todo = rows.filter((r) => r.status === 'Open' || r.claimMethod !== method);
+    if (!todo.length) return res.status(400).json({ message: 'Nothing to claim right now.' });
+    const now = new Date();
+    for (const r of todo) {
+      r.status = 'Requested';
+      r.claimMethod = method;
+      r.claimedAt = now;
+      await r.save();
+    }
+    const amount = round2(todo.reduce((s, r) => s + (Number(r.amount) || 0), 0));
+    const emp = await Employee.findByPk(me(req), { attributes: ['name'] });
+    await notifyAdmin('LunchClaim',
+      `${emp?.name || 'An employee'} claimed missed lunch allowance ৳${amount.toLocaleString('en-IN')} (${todo.length} day${todo.length === 1 ? '' : 's'}) ${method === 'Cash' ? 'in cash' : 'with salary'}.`,
+      'LunchCredit', todo[0].id);
+    res.json({ claimed: todo.length, amount, method });
   } catch (err) {
     sendServiceError(res, err);
   }

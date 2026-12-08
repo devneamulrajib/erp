@@ -22,6 +22,7 @@ export function quickActions(item) {
   if (CENTER_TYPES.includes(t)) return { approve: true, reject: true };
   if (t === 'FundRequisition') return { approve: true, reject: true, amount: true };
   if (t === 'LeaveRequest' || t === 'AttendanceCorrection') return { approve: true, reject: true };
+  if (t === 'LunchCredit') return { approve: true, reject: true }; // missed lunch: pay cash / add to salary
   if (t === 'EmployeeAdvance') return { approve: false, reject: true }; // disbursing needs accounts: open HRM
   return { approve: false, reject: false }; // e.g. salary: paid from Payroll
 }
@@ -33,6 +34,8 @@ export async function approveItem(item, { note, amount } = {}) {
   if (t === 'FundRequisition') return api.post(`/fund-requisitions/${item.id}/approve`, { approvedAmount: Number(amount ?? item.amount), note: note || '' });
   if (t === 'LeaveRequest') return api.post(`/employee/leave-requests/${item.id}/approve`, { adminNote: note || '' });
   if (t === 'AttendanceCorrection') return api.patch(`/attendance-corrections/${item.id}/approve`, { adminNote: note || '' });
+  // Missed lunch: paid the way the employee asked (cash now, or this month's salary)
+  if (t === 'LunchCredit') return api.post('/lunch/credits/settle', { ids: [item.id], method: item.details?.method === 'Salary' ? 'Salary' : 'Cash', note: note || '' });
   throw new Error('Open this request in its own screen to approve it.');
 }
 
@@ -42,6 +45,7 @@ export async function rejectItem(item, reason) {
   if (t === 'FundRequisition') return api.post(`/fund-requisitions/${item.id}/reject`, { reason });
   if (t === 'LeaveRequest') return api.post(`/employee/leave-requests/${item.id}/reject`, { adminNote: reason });
   if (t === 'AttendanceCorrection') return api.patch(`/attendance-corrections/${item.id}/reject`, { adminNote: reason });
+  if (t === 'LunchCredit') return api.post(`/lunch/credits/${item.id}/decline`, { note: reason });
   if (t === 'EmployeeAdvance') return api.post(`/employee/advances/${item.id}/reject`, { reason });
   throw new Error('Open this request in its own screen to reject it.');
 }

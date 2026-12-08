@@ -42,3 +42,42 @@ export async function getLunchHeadcount(date) {
   const res = await api.get('/lunch/headcount', { params: { date } });
   return res.data;
 }
+
+/* ---------- Lunch: weekly menu (Saturday … Friday) ---------- */
+export async function getWeeklyLunchMenu() {
+  const res = await api.get('/lunch/weekly');
+  return res.data;
+}
+
+export async function saveWeeklyLunchMenu(dayOfWeek, { items, note, noLunch }) {
+  const res = await api.put(`/lunch/weekly/${dayOfWeek}`, { items, note, noLunch });
+  return res.data;
+}
+
+/* ---------- Lunch: missed lunch credits ---------- */
+export async function getLunchCredits(params) {
+  const res = await api.get('/lunch/credits', { params });
+  return res.data;
+}
+
+// { date, employeeIds, reason, amount }
+export async function issueLunchCredits(payload) {
+  const res = await api.post('/lunch/credits', payload);
+  return res.data;
+}
+
+// { ids, method: 'Cash' | 'Salary', year, month, note }
+export async function settleLunchCredits(payload) {
+  const res = await api.post('/lunch/credits/settle', payload);
+  return res.data;
+}
+
+export async function declineLunchCredit(id, note = '') {
+  const res = await api.post(`/lunch/credits/${id}/decline`, { note });
+  return res.data;
+}
+
+export async function cancelLunchCredit(id) {
+  const res = await api.delete(`/lunch/credits/${id}`);
+  return res.data;
+}

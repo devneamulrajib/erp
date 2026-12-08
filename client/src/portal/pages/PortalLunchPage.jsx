@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, Lock, RefreshCw, UtensilsCrossed } from 'lucide-react';
 import PortalLayout from '../components/PortalLayout';
 import LunchToggle from '../components/LunchToggle';
+import LunchCreditsCard from '../components/LunchCreditsCard';
 import { getLunch, setLunchAttendance } from '../api/portalEmployee';
 
 const fmtDay = (d) =>
@@ -110,6 +111,8 @@ export default function PortalLunchPage() {
           </div>
         </>
       )}
+
+      <LunchCreditsCard />
     </PortalLayout>
   );
 }

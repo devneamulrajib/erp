@@ -11,7 +11,7 @@
 const { Op } = require('sequelize');
 const { EmployeeAdvance, PaySlip, SalaryDeduction, OfficeExpense } = require('../models/associations');
 const Attendance = require('../models/Attendance');
-const { getEmployeeServiceModels } = require('../models/EmployeeServices');
+const { getEmployeeServiceModels, findLunchSettingRow } = require('../models/EmployeeServices');
 
 const TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Dhaka';
 const WEEKLY_OFF_DAYS = [5]; // keep in sync with utils/employeeServices.js
@@ -76,13 +76,16 @@ function settleLines(available, lines) {
 
 async function getLunchBilling() {
   try {
-    const { LunchSetting } = getEmployeeServiceModels();
-    const row = await LunchSetting.findOne({ order: [['id', 'ASC']] });
+    const row = await findLunchSettingRow();
     if (!row) return { rate: 0 };
+    const monthlyFee = Number(row.get('monthlyFee')) || 0;
     return {
       rate: Number(row.lunchRate) || 0,
       chargeFrom: dayStr(row.lunchChargeFrom),
       defaultAttending: !!row.defaultAttending,
+      // Flat monthly charge (migrate-lunch-weekly.js) from this month on, instead of per meal
+      monthlyFee,
+      monthlyFrom: monthlyFee > 0 ? (dayStr(row.get('monthlyFeeFrom')) || `${todayStr().slice(0, 7)}-01`) : null,
     };
   } catch {
     return { rate: 0 }; // lunch tables / rate column not there yet -> lunch is not billed
@@ -125,11 +128,16 @@ async function lunchMealsForMonth(emp, year, month, billing) {
 }
 
 // Lunch months not billed yet (no SalaryDeduction with source 'Lunch' for that month).
+// From billing.monthlyFrom's month on: a flat monthly charge (e.g. ৳1000); before
+// it (when a per-meal price is set): meals eaten × price.
 async function computeLunchLines(emp, uptoKey, billing) {
-  if (!billing || !(billing.rate > 0)) return [];
+  if (!billing) return [];
+  const monthlyKey = billing.monthlyFee > 0 && billing.monthlyFrom ? keyOfDate(billing.monthlyFrom) : null;
+  if (!(billing.rate > 0) && monthlyKey === null) return [];
   const today = todayStr();
   const todayKey = keyOfDate(today);
-  let startKey = keyOfDate(billing.chargeFrom || today);
+  let startKey = billing.rate > 0 ? keyOfDate(billing.chargeFrom || today) : monthlyKey;
+  if (monthlyKey !== null) startKey = Math.min(startKey, monthlyKey);
   const joined = dayStr(emp.joiningDate);
   if (joined) startKey = Math.max(startKey, keyOfDate(joined));
   const endKey = Math.min(uptoKey || todayKey, todayKey);
@@ -143,6 +151,20 @@ async function computeLunchLines(emp, uptoKey, billing) {
   for (let k = startKey; k <= endKey; k += 1) {
     if (billedKeys.has(k)) continue;
     const { year, month } = keyToYM(k);
+    if (monthlyKey !== null && k >= monthlyKey) {
+      const amount = round2(billing.monthlyFee);
+      lines.push({
+        key: `lunch:${year}-${pad(month)}`,
+        kind: 'lunch',
+        title: `Lunch – ${ymLabel(year, month)} (monthly ৳${amount.toLocaleString('en-IN')})`,
+        amount, full: amount, outstanding: amount,
+        year, month, meals: null, rate: amount, monthly: true,
+        running: k === todayKey,
+        includeDefault: true,
+      });
+      continue;
+    }
+    if (!(billing.rate > 0)) continue;
     const meals = await lunchMealsForMonth(emp, year, month, billing);
     if (meals <= 0) continue;
     const amount = round2(meals * billing.rate);
@@ -296,7 +318,7 @@ async function applySettlement(slip, settled, t, actor = 'Payroll') {
     } else if (l.kind === 'lunch') {
       const row = await SalaryDeduction.create({
         employeeId: slip.employeeId, title: l.title, amount: l.deducted,
-        month: l.month, year: l.year, note: `${l.meals} meals × ৳${l.rate}`, type: 'Deduction',
+        month: l.month, year: l.year, note: l.monthly ? 'Monthly lunch charge' : `${l.meals} meals × ৳${l.rate}`, type: 'Deduction',
         source: 'Lunch', dueDate: `${l.year}-${pad(l.month)}-01`, addedBy: actor, ...settledInfo,
       }, { transaction: t });
       if (l.deducted < l.full - 0.005) {

@@ -2,7 +2,7 @@
 // Shared rules for the office-supply and lunch self-service features
 // (used by the employee portal routes and the admin routes).
 const { Op } = require('sequelize');
-const { getEmployeeServiceModels } = require('../models/EmployeeServices');
+const { getEmployeeServiceModels, findLunchSettingRow, isMissingTable } = require('../models/EmployeeServices');
 
 /* ---------- Dates (keep in sync with portalEmployee.js) ---------- */
 const TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Dhaka';
@@ -74,12 +74,31 @@ const supplyJson = (row, employee) => ({
 });
 
 /* ---------- Lunch ---------- */
-const DEFAULT_LUNCH_SETTINGS = { enabled: true, cutoffTime: '10:30', defaultAttending: true, lunchRate: 0, lunchChargeFrom: null };
+const DEFAULT_LUNCH_SETTINGS = {
+  enabled: true, cutoffTime: '10:30', defaultAttending: true, lunchRate: 0, lunchChargeFrom: null,
+  monthlyFee: 0, monthlyFeeFrom: null, missedLunchAmount: 120,
+};
 
 async function getLunchSettings() {
-  const { LunchSetting } = getEmployeeServiceModels();
-  const row = await LunchSetting.findOne({ order: [['id', 'ASC']] });
-  return row ? row.toJSON() : { ...DEFAULT_LUNCH_SETTINGS };
+  const row = await findLunchSettingRow();
+  return row ? { ...DEFAULT_LUNCH_SETTINGS, ...row.toJSON() } : { ...DEFAULT_LUNCH_SETTINGS };
+}
+
+// Office week order for the weekly menu: Saturday first, Friday (weekly off) last.
+const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const dayOfWeek = (s) => parseDay(s).getUTCDay();
+
+// { [dayOfWeek]: row } — empty when the weekly table is not there yet.
+async function getWeeklyMenus() {
+  const { LunchWeeklyMenu } = getEmployeeServiceModels();
+  try {
+    const rows = await LunchWeeklyMenu.findAll();
+    return Object.fromEntries(rows.map((r) => [r.dayOfWeek, r]));
+  } catch (err) {
+    if (isMissingTable(err)) return {};
+    throw err;
+  }
 }
 
 const menuItems = (text) => String(text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
@@ -103,14 +122,31 @@ function workingDaysFrom(start, count) {
   return out;
 }
 
+// Menu per date between from..to: a date's own menu (changed for that day) wins,
+// otherwise the weekly menu of that weekday. Weekly off days get no weekly menu.
+// Each value: { date, items, note, noLunch, updatedBy, source: 'date' | 'weekly' }
 async function menusBetween(from, to) {
   const { LunchMenu } = getEmployeeServiceModels();
-  const rows = await LunchMenu.findAll({ where: { date: { [Op.between]: [from, to] } } });
-  return Object.fromEntries(rows.map((r) => [r.date, r]));
+  const [rows, weekly] = await Promise.all([
+    LunchMenu.findAll({ where: { date: { [Op.between]: [from, to] } } }),
+    getWeeklyMenus(),
+  ]);
+  const out = {};
+  for (let d = from, guard = 0; d <= to && guard < 400; d = addDays(d, 1), guard += 1) {
+    const w = weekly[dayOfWeek(d)];
+    if (w && !isWeeklyOff(d) && (menuItems(w.items).length || w.noLunch)) {
+      out[d] = { date: d, items: w.items, note: w.note, noLunch: !!w.noLunch, updatedBy: w.updatedBy, source: 'weekly' };
+    }
+  }
+  rows.forEach((r) => {
+    out[r.date] = { date: r.date, items: r.items, note: r.note, noLunch: !!r.noLunch, updatedBy: r.updatedBy, source: 'date' };
+  });
+  return out;
 }
 
 module.exports = {
   TIMEZONE, WEEKLY_OFF_DAYS, todayStr, nowHHMM, parseDay, fmtDay, addDays, isWeeklyOff, isValidDateStr, isValidTime,
   SUPPLY_CATALOG, SUPPLY_STATUSES, SUPPLY_TRANSITIONS, safeItems, cleanSupplyItems, supplyJson,
   DEFAULT_LUNCH_SETTINGS, getLunchSettings, menuItems, isLocked, workingDaysFrom, menusBetween,
+  WEEK_ORDER, DAY_NAMES, dayOfWeek, getWeeklyMenus,
 };

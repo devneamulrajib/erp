@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
-  ChevronLeft, ChevronRight, Loader2, Save, Settings2, Users, UtensilsCrossed, UserCheck, UserX, CalendarDays,
+  ChevronLeft, ChevronRight, Loader2, Save, Settings2, Users, UtensilsCrossed, UserCheck, HandCoins, CalendarDays, AlertTriangle,
 } from 'lucide-react';
 import {
   KpiCard, PageHeader, PageShell, ViewDrawer, ErrorBanner, Toast, useToast, btnOutline, btnPrimary, cardClass, inputClass,
 } from '../components/inventory/AdjustmentKit';
 import {
   getLunchWeek, saveLunchMenu, clearLunchMenu, saveLunchSettings, getLunchHeadcount,
+  getLunchCredits,
 } from '../api/employeeServices';
+import WeeklyMenuPanel from './lunch/WeeklyMenuPanel';
+import MissedLunchPanel from './lunch/MissedLunchPanel';
 
 const TZ = 'Asia/Dhaka';
 const todayISO = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
@@ -23,6 +27,13 @@ const weekStart = (s) => {
 };
 const dayLabel = (s) => new Date(`${s}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const errMsg = (err, fallback) => err?.response?.data?.message || fallback;
+const bdt = (n) => `৳${(Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const TABS = [
+  ['weekly', 'Weekly menu'],
+  ['week', 'This week'],
+  ['missed', 'Missed lunch'],
+  ['settings', 'Charges & settings'],
+];
 
 function DayCard({ day, isToday, onSaved, onHeadcount, setToast }) {
   const [items, setItems] = useState(day.itemsText || '');
@@ -41,7 +52,7 @@ function DayCard({ day, isToday, onSaved, onHeadcount, setToast }) {
     setSaving(true);
     try {
       await saveLunchMenu(day.date, { items, note, noLunch });
-      setToast({ type: 'ok', message: `Menu saved for ${dayLabel(day.date)}` });
+      setToast({ type: 'ok', message: `Menu changed for ${dayLabel(day.date)} only` });
       onSaved();
     } catch (err) {
       setError(errMsg(err, 'Could not save the menu.'));
@@ -50,8 +61,9 @@ function DayCard({ day, isToday, onSaved, onHeadcount, setToast }) {
     }
   }
 
+  const fromWeekly = day.source === 'weekly';
   async function clear() {
-    if (!window.confirm('Clear the menu for this day?')) return;
+    if (!window.confirm('Remove the change for this date and use the weekly menu again?')) return;
     setSaving(true);
     try {
       await clearLunchMenu(day.date);
@@ -87,6 +99,9 @@ function DayCard({ day, isToday, onSaved, onHeadcount, setToast }) {
         </button>
       </div>
 
+      <p className={`mb-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${fromWeekly ? 'bg-stone-100 text-slate-500' : day.source === 'date' ? 'bg-amber-100 text-amber-800' : 'bg-rose-50 text-rose-600'}`}>
+        {fromWeekly ? 'From weekly menu' : day.source === 'date' ? 'Changed for this date' : 'No menu yet'}
+      </p>
       <label className="mb-1 block text-xs font-medium text-slate-500">Dishes (one per line)</label>
       <textarea
         rows={3}
@@ -108,8 +123,8 @@ function DayCard({ day, isToday, onSaved, onHeadcount, setToast }) {
           Eating {day.counts.yes} · Not {day.counts.no} · No answer {day.counts.unanswered}
         </p>
         <div className="flex gap-1.5">
-          {(day.itemsText || day.noLunch) && (
-            <button type="button" onClick={clear} disabled={saving} className="h-8 rounded-lg px-2.5 text-xs font-semibold text-slate-500 hover:bg-stone-50">Clear</button>
+          {day.source === 'date' && (
+            <button type="button" onClick={clear} disabled={saving} className="h-8 rounded-lg px-2.5 text-xs font-semibold text-slate-500 hover:bg-stone-50">Use weekly menu</button>
           )}
           <button type="button" onClick={save} disabled={saving || !dirty} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-forest px-3 text-xs font-semibold text-white disabled:opacity-50">
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />} Save
@@ -126,6 +141,9 @@ function SettingsCard({ settings, onSaved, setToast }) {
   const [defaultAttending, setDefault] = useState(!!settings.defaultAttending);
   const [lunchRate, setLunchRate] = useState(settings.lunchRate ? String(settings.lunchRate) : '');
   const [chargeFrom, setChargeFrom] = useState(settings.lunchChargeFrom ? String(settings.lunchChargeFrom).slice(0, 10) : '');
+  const [monthlyFee, setMonthlyFee] = useState(settings.monthlyFee ? String(settings.monthlyFee) : '');
+  const [monthlyFrom, setMonthlyFrom] = useState(settings.monthlyFeeFrom ? String(settings.monthlyFeeFrom).slice(0, 7) : '');
+  const [missedAmount, setMissedAmount] = useState(String(settings.missedLunchAmount ?? 120));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -138,6 +156,14 @@ function SettingsCard({ settings, onSaved, setToast }) {
       setError('Price per meal must be 0 or more.');
       return;
     }
+    if (monthlyFee !== '' && !(Number(monthlyFee) >= 0)) {
+      setError('Monthly lunch charge must be 0 or more.');
+      return;
+    }
+    if (!(Number(missedAmount) >= 0)) {
+      setError('Missed lunch amount must be 0 or more.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -145,6 +171,9 @@ function SettingsCard({ settings, onSaved, setToast }) {
         enabled, cutoffTime, defaultAttending,
         lunchRate: lunchRate === '' ? 0 : Number(lunchRate),
         ...(chargeFrom ? { lunchChargeFrom: chargeFrom } : {}),
+        monthlyFee: monthlyFee === '' ? 0 : Number(monthlyFee),
+        ...(monthlyFrom ? { monthlyFeeFrom: `${monthlyFrom}-01` } : {}),
+        missedLunchAmount: Number(missedAmount),
       });
       setToast({ type: 'ok', message: 'Lunch settings saved' });
       onSaved();
@@ -177,6 +206,32 @@ function SettingsCard({ settings, onSaved, setToast }) {
       </div>
       <div className="mt-4 grid gap-4 border-t border-stone-100 pt-4 sm:grid-cols-3">
         <div>
+          <label className="mb-1 block text-xs font-medium text-slate-500">Monthly lunch charge (৳), cut from salary</label>
+          <input type="number" min="0" step="1" value={monthlyFee} onChange={(e) => setMonthlyFee(e.target.value)} placeholder="0 = off" className={inputClass} />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-500">Monthly charge starts from</label>
+          <input type="month" value={monthlyFrom} onChange={(e) => setMonthlyFrom(e.target.value)} className={inputClass} />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-500">Missed lunch, paid back per day (৳)</label>
+          <input type="number" min="0" step="1" value={missedAmount} onChange={(e) => setMissedAmount(e.target.value)} className={inputClass} />
+        </div>
+        <p className="text-[11px] leading-relaxed text-slate-500 sm:col-span-3">
+          The monthly charge (e.g. ৳1,000) shows as a lunch due for every employee each month and is cut when the salary is paid. From its start month it replaces the per-meal price below. If the office could not give lunch on a day, mark it in the Missed lunch tab: the employee gets the amount back in cash or with salary.
+        </p>
+      </div>
+      {settings.overlap?.length > 0 && Number(monthlyFee) > 0 && (
+        <div className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-3 text-xs text-amber-800">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <span>
+            A recurring salary deduction that looks like lunch is still on: {settings.overlap.map((o) => `${o.title} (${bdt(o.amount)})`).join(', ')}.
+            Turn it off in Pay Slip &gt; Standing deductions, or lunch will be cut twice.
+          </span>
+        </div>
+      )}
+      <div className="mt-4 grid gap-4 border-t border-stone-100 pt-4 sm:grid-cols-3">
+        <div>
           <label className="mb-1 block text-xs font-medium text-slate-500">Price per meal (৳), taken from salary</label>
           <input type="number" min="0" step="1" value={lunchRate} onChange={(e) => setLunchRate(e.target.value)} placeholder="0 = lunch is free" className={inputClass} />
         </div>
@@ -185,7 +240,7 @@ function SettingsCard({ settings, onSaved, setToast }) {
           <input type="date" value={chargeFrom} onChange={(e) => setChargeFrom(e.target.value)} className={inputClass} />
         </div>
         <p className="self-end text-[11px] leading-relaxed text-slate-500">
-          Meals eaten (said “yes”, or not answered but present when unanswered counts as eating) × price show as a pending due and are cut when salary is paid. Leave the date empty to start from today.
+          Old per-meal billing, used only for months before the monthly charge starts. Meals eaten × price show as a pending due and are cut when salary is paid.
         </p>
       </div>
       {error && <p className="mt-2 text-xs font-medium text-rose-600">{error}</p>}
@@ -200,6 +255,10 @@ function SettingsCard({ settings, onSaved, setToast }) {
 
 export default function LunchMenuPage() {
   const today = todayISO();
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'weekly';
+  const setTab = (k) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', k); return n; }, { replace: true });
+  const [credits, setCredits] = useState(null);
   const [from, setFrom] = useState(() => weekStart(today));
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -221,6 +280,14 @@ export default function LunchMenuPage() {
     return () => { cancelled = true; };
   }, [from, reloadKey]);
 
+  useEffect(() => {
+    let cancelled = false;
+    getLunchCredits({ status: 'Requested' })
+      .then((d) => { if (!cancelled) setCredits(d.summary); })
+      .catch(() => { if (!cancelled) setCredits(null); });
+    return () => { cancelled = true; };
+  }, [reloadKey]);
+
   async function openHeadcount(date) {
     setHeadcount({ date, loading: true, data: null });
     try {
@@ -240,13 +307,13 @@ export default function LunchMenuPage() {
       <PageHeader
         crumbs={[{ label: 'HRM', to: '/hrm-module/employee' }, { label: 'Lunch Menu' }]}
         title="Lunch Menu"
-        subtitle="Set the office lunch menu for each working day. Employees see it in their portal and say if they will eat."
+        subtitle="Set the menu once per weekday, it repeats every week. Employees see it in their portal and app."
       >
-        <div className="flex items-center gap-1">
+        {tab === 'week' && <div className="flex items-center gap-1">
           <button type="button" onClick={() => setFrom((f) => addDays(f, -7))} className={btnOutline} aria-label="Previous week"><ChevronLeft className="size-4" /></button>
           <button type="button" onClick={() => setFrom(weekStart(today))} className={btnOutline}>This week</button>
           <button type="button" onClick={() => setFrom((f) => addDays(f, 7))} className={btnOutline} aria-label="Next week"><ChevronRight className="size-4" /></button>
-        </div>
+        </div>}
       </PageHeader>
 
       <ErrorBanner message={error} onRetry={load} />
@@ -254,11 +321,29 @@ export default function LunchMenuPage() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiCard label="Plates today" value={todayDay ? todayDay.counts.expected : '—'} hint="Eating + not answered (by setting)" icon={UtensilsCrossed} tone="forest" loading={loading && !data} />
         <KpiCard label="Said yes today" value={todayDay ? todayDay.counts.yes : '—'} icon={UserCheck} tone="lime" loading={loading && !data} />
-        <KpiCard label="Said no today" value={todayDay ? todayDay.counts.no : '—'} icon={UserX} tone="amber" loading={loading && !data} />
-        <KpiCard label="Menu posted" value={`${menuDays} / ${workDays} days`} hint="This view's working days" icon={CalendarDays} tone="slate" loading={loading && !data} />
+        <KpiCard label="Missed lunch claims" value={credits ? bdt(credits.requested.amount) : '—'} hint={credits ? `${credits.requested.count} waiting · ${bdt(credits.unpaid)} unpaid in total` : ''} icon={HandCoins} tone="amber" loading={!credits && loading} />
+        <KpiCard label="Monthly charge" value={data?.settings ? (Number(data.settings.monthlyFee) > 0 ? bdt(data.settings.monthlyFee) : 'Off') : '—'} hint={`Menu set ${menuDays} / ${workDays} days this week`} icon={CalendarDays} tone="slate" loading={loading && !data} />
       </div>
 
-      {data && (
+      <div className="flex flex-wrap gap-1 rounded-xl border border-stone-200 bg-white p-1">
+        {TABS.map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setTab(k)}
+            className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition ${tab === k ? 'bg-forest text-white' : 'text-slate-600 hover:bg-stone-50'}`}>
+            {label}
+            {k === 'missed' && credits?.requested.count > 0 && <span className="ml-1.5 rounded-full bg-lime-200 px-1.5 text-[11px] text-forest">{credits.requested.count}</span>}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'weekly' && (
+        <WeeklyMenuPanel todayDow={new Date(`${today}T00:00:00Z`).getUTCDay()} setToast={setToast} onChanged={load} />
+      )}
+
+      {tab === 'missed' && (
+        <MissedLunchPanel defaultAmount={data?.settings?.missedLunchAmount ?? 120} setToast={setToast} onChanged={load} />
+      )}
+
+      {tab === 'week' && data && (
         <div key={`${from}-${reloadKey}`} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {data.days.map((d) => (
             <DayCard key={d.date} day={d} isToday={d.date === today} onSaved={load} onHeadcount={openHeadcount} setToast={setToast} />
@@ -266,7 +351,7 @@ export default function LunchMenuPage() {
         </div>
       )}
 
-      {data?.settings && <SettingsCard key={JSON.stringify(data.settings)} settings={data.settings} onSaved={load} setToast={setToast} />}
+      {tab === 'settings' && data?.settings && <SettingsCard key={JSON.stringify(data.settings)} settings={data.settings} onSaved={load} setToast={setToast} />}
 
       <ViewDrawer open={!!headcount} title={headcount ? `Lunch head-count · ${dayLabel(headcount.date)}` : ''} onClose={() => setHeadcount(null)}>
         {headcount?.loading && <p className="text-sm text-slate-500">Loading…</p>}
