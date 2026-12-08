@@ -103,3 +103,9 @@ export async function getPaySlipDues(id) {
   const res = await api.get(`/payslip/${id}/dues`);
   return res.data;
 }
+
+// Payslip PDF as a blob (used to open it in a new tab for printing).
+export async function getPaySlipPdfBlob(id) {
+  const res = await api.get(`/payslip/${id}/pdf`, { responseType: 'blob' });
+  return res.data;
+}
