@@ -199,6 +199,7 @@ export function canOpenAdminPage(user, sectionKey) {
 // Pages behind AdminOnlyRoute and the section that can also open them.
 const ADMIN_PAGES = [
   ['/accounts-module/approval-center', null],
+  ['/admin/live', null],
   ['/settings/users', 'settings'],
   ['/support-tickets', 'support'],
 ];

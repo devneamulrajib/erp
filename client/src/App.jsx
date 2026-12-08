@@ -120,6 +120,7 @@ const OfficeReportPage = lazyPage(() => import('./pages/OfficeReportPage'))
 
 // --- Approval & Accountant Dashboards ---
 const AdminApprovalCenter = lazyPage(() => import('./pages/AdminApprovalCenter'))
+const AdminLiveCenter = lazyPage(() => import('./pages/AdminLiveCenter'))
 const AccountantDashboard = lazyPage(() => import('./pages/AccountantDashboard'))
 
 const AttendanceLogPage = lazyPage(() => import('./pages/AttendanceLogPage'))
@@ -445,6 +446,7 @@ function App() {
 
         {/* --- Approval & Accountant Hubs --- */}
         <Route path="/accounts-module/approval-center" element={<AdminOnlyRoute><AdminApprovalCenter /></AdminOnlyRoute>} />
+        <Route path="/admin/live" element={<AdminOnlyRoute><AdminLiveCenter /></AdminOnlyRoute>} />
         <Route path="/dashboard/accountant" element={<ProtectedRoute><AccountantDashboard /></ProtectedRoute>} />
 
         {/* --- Investors (Admin / ERP Panel) --- */}

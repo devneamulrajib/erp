@@ -26,6 +26,7 @@ import {
   Landmark,
   Receipt,
   BookOpen,
+  Activity,
 } from 'lucide-react';
 import { canAccessModule, hasExplicitModules, canOpenPath, isAdminUser, getAllUserRoles } from '../config/permissions';
 
@@ -108,6 +109,7 @@ export const NAV_ACCENTS = {
    SUBPAGES CONFIGURATION
    ============================================================ */
 const DASHBOARD_SUBPAGES = [
+  { key: 'live-control', label: 'Live Control Center', icon: Activity, route: '/admin/live', adminOnly: true },
   { key: 'project', label: 'Project', icon: Building2, route: '/dashboard/project' },
   { key: 'inventory', label: 'Inventory', icon: ShoppingBag, route: '/dashboard/inventory' },
   { key: 'accounts', label: 'Accounts', icon: FileText, route: '/dashboard/accounts' },

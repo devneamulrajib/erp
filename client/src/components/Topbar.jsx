@@ -49,6 +49,11 @@ const RELATED_ROUTES = {
   BudgetRequest: () => '/accounts-module/approval-center',
   BudgetApproved: () => '/accounts-module/office-budget',
   BudgetRejected: () => '/dashboard/accountant',
+  FundRequisitionRequest: () => '/admin/live',
+  ExpenseRequest: () => '/admin/live',
+  JournalVoucherRequest: () => '/admin/live',
+  ContraVoucherRequest: () => '/admin/live',
+  AttendanceCorrectionRequest: () => '/admin/live',
 };
 
 const NOTIFICATION_MODULE_MAP = {
@@ -70,6 +75,11 @@ const NOTIFICATION_MODULE_MAP = {
   BudgetRequest: 'accounts',
   BudgetApproved: 'accounts',
   BudgetRejected: 'accounts',
+  FundRequisitionRequest: 'requisition',
+  ExpenseRequest: 'accounts',
+  JournalVoucherRequest: 'accounts',
+  ContraVoucherRequest: 'accounts',
+  AttendanceCorrectionRequest: 'hrm',
 };
 
 // Which menu item (key from navConfig) each notification type points to.

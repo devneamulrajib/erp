@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import RealEstateBackdrop from '../components/RealEstateBackdrop';
 import {
+  Activity,
   AlertCircle,
   ArrowDownRight,
   ArrowUpRight,
@@ -351,6 +352,11 @@ export default function Dashboard() {
           <button onClick={handleExportReport} className={btnOutline}>
             <Download className="size-4" /> Export
           </button>
+          {canGo('/admin/live') && (
+            <button onClick={() => navigate('/admin/live')} className={btnOutline} title="Approvals, attendance, expenses and money, live">
+              <Activity className="size-4 text-forest" /> Live Control
+            </button>
+          )}
           {canGo('/requisition-module/material-requisition-add') && (
             <button onClick={() => navigate('/requisition-module/material-requisition-add')} className={btnPrimary}>
               <Plus className="size-4" /> New requisition
