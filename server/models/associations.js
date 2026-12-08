@@ -176,6 +176,8 @@ const SalaryDeduction = require('./SalaryDeduction');
 const Investor = require('./Investor');
 const Investment = require('./Investment');
 const InvestorPayment = require('./InvestorPayment');
+const PushToken = require('./PushToken');
+const JobRun = require('./JobRun');
 
 // ---- Employee / HR Relationships ----
 Employee.hasMany(EmployeeAdvance, { as: 'advances', foreignKey: 'employeeId', onDelete: 'CASCADE' });
@@ -921,4 +923,6 @@ module.exports = {
   Investor,
   Investment,
   InvestorPayment,
+  PushToken,
+  JobRun,
 };

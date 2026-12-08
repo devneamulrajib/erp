@@ -11,6 +11,14 @@ const {
   FundRequisition, FundRequisitionPayment, FundRequisitionApproval, Project, Site, User,
 } = require('../models/associations');
 
+// Tells admins (bell + phone push) about a new request from a non-admin user. Never throws.
+const notifyAdminOfRequest = (req, ...args) => {
+  if (['superadmin', 'admin'].includes(req.user?.role)) return;
+  Promise.resolve()
+    .then(() => require('../utils/notify').notifyAdmin(...args))
+    .catch((e) => console.error('notifyAdmin failed:', e.message));
+};
+
 const CATEGORIES = ['Site Expense', 'Labour', 'Supplier Advance', 'Material', 'Office', 'Utility', 'Transport', 'Other'];
 const PRIORITIES = ['Normal', 'Urgent'];
 const METHODS = ['Cash', 'Cheque', 'Bank'];
@@ -195,6 +203,15 @@ router.post('/', auth, async (req, res) => {
     await requisition.save();
 
     await FundRequisitionApproval.create({ name: 'Admin', approved: false, fundRequisitionId: requisition.id });
+
+    notifyAdminOfRequest(
+      req,
+      'FundRequisitionRequest',
+      `${requisition.priority === 'Urgent' ? 'URGENT: ' : ''}${req.user?.name || 'Staff'} requested ৳${Number(requisition.amount).toLocaleString()} (${requisition.reference}) for "${requisition.purpose}"`.slice(0, 250),
+      'FundRequisition',
+      requisition.id,
+      { urgent: requisition.priority === 'Urgent' },
+    );
 
     res.status(201).json(await loadOne(requisition.id));
   } catch (err) {

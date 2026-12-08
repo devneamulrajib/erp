@@ -85,6 +85,14 @@ router.get('/:id', auth, async (req, res) => {
   }
 });
 
+// Tells admins (bell + phone push) about a new request from a non-admin user. Never throws.
+const notifyAdminOfRequest = (req, ...args) => {
+  if (['superadmin', 'admin'].includes(req.user?.role)) return;
+  Promise.resolve()
+    .then(() => require('../utils/notify').notifyAdmin(...args))
+    .catch((e) => console.error('notifyAdmin failed:', e.message));
+};
+
 router.post('/', auth, upload.single('attachment'), async (req, res) => {
   try {
     const body = req.body;
@@ -117,6 +125,14 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
     for (const l of lines) {
       await JournalVoucherLine.create({ ...l, journalVoucherId: voucher.id });
     }
+
+    notifyAdminOfRequest(
+      req,
+      'JournalVoucherRequest',
+      `New journal voucher ${voucher.voucherNo || voucher.id} by ${req.user?.name || 'Staff'}: ৳${Number(totalDebit).toLocaleString()}${voucher.titleOfWork ? ` - ${voucher.titleOfWork}` : ''}`.slice(0, 250),
+      'JournalVoucher',
+      voucher.id,
+    );
 
     const populated = await JournalVoucher.findByPk(voucher.id, { include: includeAll });
     res.status(201).json(populated);

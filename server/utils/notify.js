@@ -2,8 +2,10 @@
 const { Notification, User } = require('../models/associations');
 const { getIO } = require('./socket');
 
-// Notifies Admins (audience = 'admin') and emits live over socket
-async function notifyAdmin(type, message, relatedType, relatedId) {
+// Notifies Admins (audience = 'admin') and emits live over socket.
+// Also sends a loud push to admin phones (Trikon ERP app); opts.urgent uses the
+// alarm-style channel. The push never delays or breaks the caller.
+async function notifyAdmin(type, message, relatedType, relatedId, opts = {}) {
   try {
     const n = await Notification.create({
       type,
@@ -17,6 +19,12 @@ async function notifyAdmin(type, message, relatedType, relatedId) {
       io.to('admin').emit('notification', n.toJSON());
       io.emit('admin_notification', n.toJSON());
     }
+    Promise.resolve()
+      .then(() => require('./push').pushToAdmins({
+        type, body: message, urgent: !!opts.urgent,
+        data: { notificationId: n.id, relatedType: relatedType || null, relatedId: relatedId || null },
+      }))
+      .catch((e) => console.error('Admin push failed:', e.message));
     return n;
   } catch (err) {
     console.error('Failed to create admin notification:', err.message);

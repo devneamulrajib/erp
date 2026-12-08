@@ -137,6 +137,14 @@ router.get('/:id', auth, async (req, res) => {
 });
 
 // POST /
+// Tells admins (bell + phone push) about a new request from a non-admin user. Never throws.
+const notifyAdminOfRequest = (req, ...args) => {
+  if (['superadmin', 'admin'].includes(req.user?.role)) return;
+  Promise.resolve()
+    .then(() => require('../utils/notify').notifyAdmin(...args))
+    .catch((e) => console.error('notifyAdmin failed:', e.message));
+};
+
 router.post('/', auth, upload.single('attachment'), async (req, res) => {
   try {
     const { project, category, drAccount, crAccount, amount, reference, date } = req.body;
@@ -156,6 +164,14 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       addedBy: req.user?.name || 'Admin',
       attachment: req.file ? `/uploads/expenses/${req.file.filename}` : '',
     });
+
+    notifyAdminOfRequest(
+      req,
+      'ExpenseRequest',
+      `New expense ${expense.reference} by ${req.user?.name || 'Staff'}: ৳${Number(expense.amount).toLocaleString()}${expense.category ? ` (${expense.category})` : ''}`.slice(0, 250),
+      'Expense',
+      expense.id,
+    );
 
     try {
       await syncExpenseVoucher(expense, req);

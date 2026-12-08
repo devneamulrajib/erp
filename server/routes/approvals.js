@@ -87,9 +87,10 @@ async function safeLog(payload) {
 }
 
 // GET /api/approvals — Fetch financial requests across all modules
-router.get('/', auth, async (req, res) => {
-  try {
-    const { status = 'pending', type } = req.query;
+// Unified approval list (also used by the Admin Live Control Center and the
+// daily report through router.listApprovals).
+async function listApprovals({ status = 'pending', type } = {}) {
+  {
     const results = [];
     const targetStatus = String(status).toLowerCase();
 
@@ -308,7 +309,14 @@ router.get('/', auth, async (req, res) => {
     // Sort newest requests first
     results.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
-    res.json(results);
+    return results;
+  }
+}
+
+router.get('/', auth, async (req, res) => {
+  try {
+    const { status = 'pending', type } = req.query;
+    res.json(await listApprovals({ status, type }));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -575,3 +583,4 @@ router.get('/accountant-metrics', auth, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.listApprovals = listApprovals;
