@@ -192,12 +192,25 @@ function buildPaySlipPdf(slip, stream) {
   y += 96 + 26;
   const { earnings, deductions, totalEarnings, totalDeduction } = slipLines(slip);
   const colW = 250;
+  // Amount column only as wide as the widest amount (min 70), so long labels such as
+  // "Lunch – Dec 2026 (monthly Tk 1000)" stay on one line; labels that still don't fit shrink a little.
+  const amountTexts = [...earnings, ...deductions].map((r) => `${r.plus ? '+ ' : ''}${n(r.amount)}`);
+  doc.font('Helvetica-Bold').fontSize(9.5);
+  const widestAmount = Math.max(0, ...amountTexts.map((t) => doc.widthOfString(t)));
+  const amtW = Math.max(70, Math.ceil(widestAmount) + 12);
+  const labelW = colW - amtW - 10;
+
+  // One label size for both columns: full size unless some label still doesn't fit.
+  const labelNeeds = [...earnings, ...deductions].map((r) => {
+    doc.font('Helvetica').fontSize(9.5);
+    return doc.widthOfString(pdfSafe(r.title));
+  });
+  const longestLabel = Math.max(0, ...labelNeeds);
+  const labelSize = longestLabel > labelW ? Math.max(8, 9.5 * labelW / longestLabel) : 9.5;
   const cols = [
     { x: 40, title: 'EARNINGS', accent: GREEN, rows: earnings, totalLabel: 'Total earnings', total: totalEarnings },
     { x: 305, title: 'DEDUCTIONS', accent: AMBER, rows: deductions, totalLabel: 'Total deductions', total: totalDeduction },
   ];
-  const amtW = 88;
-  const labelW = colW - amtW - 8;
 
   let rowsEnd = y;
   cols.forEach((c) => {
@@ -216,8 +229,10 @@ function buildPaySlipPdf(slip, stream) {
     c.rows.forEach((r) => {
       const label = pdfSafe(r.title);
       doc.font('Helvetica').fontSize(9.5);
+      doc.fontSize(labelSize);
       const h = Math.max(doc.heightOfString(label, { width: labelW }), 11);
-      doc.fillColor(BODY).text(label, c.x, ry, { width: labelW });
+      doc.fillColor(BODY).text(label, c.x, ry + (9.5 - labelSize) * 0.3, { width: labelW });
+      doc.fontSize(9.5);
       const amountText = `${r.plus ? '+ ' : ''}${n(r.amount)}`;
       doc.font(r.plus ? 'Helvetica-Bold' : 'Helvetica').fillColor(r.plus ? GREEN : INK)
         .text(amountText, c.x + colW - amtW, ry, { width: amtW, align: 'right', lineBreak: false });
@@ -302,16 +317,16 @@ function buildPayrollReportPdf(slips, meta, stream) {
   drawBand(doc, { width: W, label: 'PAYROLL REPORT', title: periodLabel, meta: filters || 'All employees' });
 
   const cols = [
-    { key: 'name', label: 'Employee', x: 40, w: 120 },
-    { key: 'code', label: 'ID', x: 160, w: 55 },
-    { key: 'dept', label: 'Dept / Designation', x: 215, w: 120 },
-    { key: 'period', label: 'Period', x: 335, w: 62 },
-    { key: 'basic', label: 'Basic', x: 397, w: 62, align: 'right' },
-    { key: 'allowances', label: 'Allowances', x: 459, w: 68, align: 'right' },
-    { key: 'deductions', label: 'Deductions', x: 527, w: 68, align: 'right' },
-    { key: 'net', label: 'Net salary', x: 595, w: 74, align: 'right' },
-    { key: 'status', label: 'Status', x: 669, w: 55, align: 'center' },
-    { key: 'paidDate', label: 'Paid date', x: 724, w: 78, align: 'right' },
+    { key: 'name', label: 'Employee', x: 40, w: 130 },
+    { key: 'code', label: 'ID', x: 170, w: 50 },
+    { key: 'dept', label: 'Dept / Designation', x: 220, w: 160 },
+    { key: 'period', label: 'Period', x: 380, w: 55 },
+    { key: 'basic', label: 'Basic', x: 435, w: 55, align: 'right' },
+    { key: 'allowances', label: 'Allowances', x: 490, w: 65, align: 'right' },
+    { key: 'deductions', label: 'Deductions', x: 555, w: 65, align: 'right' },
+    { key: 'net', label: 'Net salary', x: 620, w: 70, align: 'right' },
+    { key: 'status', label: 'Status', x: 690, w: 45, align: 'center' },
+    { key: 'paidDate', label: 'Paid date', x: 735, w: 67, align: 'right' },
   ];
 
   function drawHeaderRow(y) {
