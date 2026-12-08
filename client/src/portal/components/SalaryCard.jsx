@@ -293,6 +293,9 @@ export default function SalaryCard() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-sm font-semibold truncate">{a.type}</p>
+                        {(a.requestDate || a.createdAt) && (
+                          <p className="text-[11px] text-slate-400 mt-0.5">Requested {fmtDate(a.requestDate || a.createdAt, true)}</p>
+                        )}
                         <span className="inline-block mt-1 text-[10px] font-semibold uppercase tracking-wide bg-white/10 text-slate-300 rounded px-1.5 py-0.5">
                           {a.status}
                         </span>

@@ -4,7 +4,7 @@ const { Op } = require('sequelize');
 
 const auth = require('../middleware/auth');
 const { requireAdmin } = require('../middleware/permissions');
-const { BudgetCategory, MonthlyBudget, OfficeExpense } = require('../models/associations');
+const { BudgetCategory, MonthlyBudget, OfficeExpense, Notification } = require('../models/associations');
 const MonthlyBudgetAuditLog = require('../models/MonthlyBudgetAuditLog');
 const MonthlyBudgetCashReceipt = require('../models/MonthlyBudgetCashReceipt');
 const logActivity = require('../utils/activityLog');
@@ -377,6 +377,103 @@ router.post('/:id/reject', auth, requireAdmin, async (req, res) => {
     });
 
     res.json(budget);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Cancel a budget request that is still pending.
+// A pending request does not post a ledger entry. If it only asked for an
+// allocation (nothing approved yet), the row is removed. If someone re-requested
+// over an allocation that was already approved, cancelling puts that approved
+// amount back. An approved request is not reversed here.
+router.post('/:id/cancel', auth, async (req, res) => {
+  try {
+    const budget = await MonthlyBudget.findByPk(req.params.id);
+    if (!budget) return res.status(404).json({ message: 'Not found' });
+    if (budget.status === 'Approved') {
+      return res.status(400).json({
+        message: 'This budget is already approved. Undo is only available while the request is still pending. Change the approved amount from Office Budget.',
+      });
+    }
+    if (budget.status !== 'Pending') {
+      return res.status(400).json({ message: 'Only a pending budget request can be cancelled' });
+    }
+
+    const performedBy = req.user?.name || 'Admin';
+    const requested = Number(budget.requestedAmount) || 0;
+    const allocated = Number(budget.allocatedAmount) || 0;
+    const hadAllocation = allocated > 0 || !!budget.approvedAt;
+
+    try {
+      await Notification.update(
+        { read: true },
+        { where: { type: 'BudgetRequest', relatedType: 'MonthlyBudget', relatedId: budget.id, read: false } },
+      );
+    } catch { /* a notification problem must not block the cancel */ }
+
+    if (hadAllocation) {
+      budget.status = 'Approved';
+      await budget.save();
+
+      await MonthlyBudgetAuditLog.create({
+        monthlyBudgetId: budget.id,
+        budgetCategoryId: budget.budgetCategoryId,
+        year: budget.year,
+        month: budget.month,
+        action: 'Updated',
+        previousAmount: requested,
+        newAmount: allocated,
+        note: 'Cancelled the pending re-request and restored the approved allocation',
+        performedBy,
+      });
+
+      await logActivity({
+        module: 'Budget',
+        action: 'Updated',
+        message: `Cancelled pending budget re-request for ${budget.month}/${budget.year} and restored the approved allocation of ৳${allocated.toLocaleString()}`,
+        amount: allocated,
+        budgetCategoryId: budget.budgetCategoryId,
+        relatedType: 'MonthlyBudget',
+        relatedId: budget.id,
+        performedBy,
+      });
+
+      return res.json({ restored: true, budget });
+    }
+
+    await MonthlyBudgetAuditLog.create({
+      monthlyBudgetId: budget.id,
+      budgetCategoryId: budget.budgetCategoryId,
+      year: budget.year,
+      month: budget.month,
+      action: 'Deleted',
+      previousAmount: requested,
+      newAmount: null,
+      note: 'Cancelled pending budget request from Payroll Processing',
+      performedBy,
+    });
+
+    await logActivity({
+      module: 'Budget',
+      action: 'Deleted',
+      message: `Cancelled pending budget request of ৳${requested.toLocaleString()} for ${budget.month}/${budget.year}`,
+      amount: requested,
+      budgetCategoryId: budget.budgetCategoryId,
+      relatedType: 'MonthlyBudget',
+      relatedId: budget.id,
+      performedBy,
+    });
+
+    const payload = {
+      deleted: true,
+      id: budget.id,
+      budgetCategoryId: budget.budgetCategoryId,
+      year: budget.year,
+      month: budget.month,
+    };
+    await budget.destroy();
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

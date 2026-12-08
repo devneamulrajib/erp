@@ -15,6 +15,7 @@ const {
   ChartOfAccount,
 } = require('../models/associations');
 const { notifyEmployee } = require('../utils/notify');
+const { resolveTargetPeriod, resolveRequestDate } = require('../utils/advanceRequest');
 
 function generateCode() {
   return 'EMP' + Math.floor(100000 + Math.random() * 900000);
@@ -25,16 +26,6 @@ function parseValidDate(dateVal) {
     return null;
   }
   return dateVal;
-}
-
-// Next calendar month after "now", as { year, month } — the sensible
-// default target period for a newly requested advance when none is given.
-function nextMonth() {
-  const d = new Date();
-  const m = d.getMonth() + 2; // +1 for 1-indexed month, +1 again for "next"
-  const year = d.getFullYear() + Math.floor((m - 1) / 12);
-  const month = ((m - 1) % 12) + 1;
-  return { year, month };
 }
 
 async function generateOfficeExpRef() {
@@ -229,11 +220,18 @@ router.get('/advances/summary', auth, async (req, res) => {
           totalTaken: 0,
           totalRepaid: 0,
           requestCount: 0,
+          requests: [],
         };
       }
       byEmployee[empId].totalTaken += Number(a.amount) || 0;
       byEmployee[empId].totalRepaid += Number(a.paidAmount) || 0;
       byEmployee[empId].requestCount += 1;
+      byEmployee[empId].requests.push({
+        id: a.id,
+        type: a.type,
+        amount: Number(a.amount) || 0,
+        requestDate: a.requestDate || a.createdAt || null,
+      });
     });
 
     const rows = Object.values(byEmployee).map((r) => ({
@@ -264,32 +262,29 @@ router.get('/advances/all', auth, async (req, res) => {
 
 router.post('/advances/request', auth, async (req, res) => {
   try {
-    const { employeeId, type, amount, repaymentMonths, reason, targetMonth, targetYear } = req.body;
+    const { employeeId, type, amount, repaymentMonths, reason, targetMonth, targetYear, requestDate } = req.body;
     if (!employeeId || !amount) {
       return res.status(400).json({ message: 'Employee and Amount are required' });
     }
 
+    const period = resolveTargetPeriod(targetMonth, targetYear);
+    if (period.error) return res.status(400).json({ message: period.error });
+    const askedOn = resolveRequestDate(requestDate);
+    if (askedOn.error) return res.status(400).json({ message: askedOn.error });
+
     const months = Number(repaymentMonths) || 1;
     const deduction = Number(amount) / months;
-
-    let tMonth = targetMonth ? Number(targetMonth) : null;
-    let tYear = targetYear ? Number(targetYear) : null;
-    if (!tMonth || !tYear) {
-      const def = nextMonth();
-      tMonth = def.month;
-      tYear = def.year;
-    }
 
     const advance = await EmployeeAdvance.create({
       employeeId,
       type: type || 'Advance Salary',
       amount: Number(amount),
-      requestDate: new Date(),
+      requestDate: askedOn,
       repaymentMonths: months,
       monthlyDeduction: deduction,
       reason: reason || '',
-      targetMonth: tMonth,
-      targetYear: tYear,
+      targetMonth: period.month,
+      targetYear: period.year,
       status: 'Pending',
     });
 

@@ -4,12 +4,17 @@ import { View } from 'react-native';
 import { Send } from 'lucide-react-native';
 import { getEmployeeAdvances, requestEmployeeAdvance } from '../../portal/api/portalEmployee';
 import { Badge, Button, Card, Empty, ErrorBox, H2, Input, Loading, Row, Screen, Select, Sub, T, useAsync } from '../../components/ui';
-import { MONTHS, money, errMsg } from '../../utils/format';
+import { MONTHS, money, errMsg, ymd } from '../../utils/format';
 
 function nextMonthDefault() {
   const d = new Date();
   const m = d.getMonth() + 2;
   return { year: d.getFullYear() + Math.floor((m - 1) / 12), month: ((m - 1) % 12) + 1 };
+}
+
+function advanceYears() {
+  const y = new Date().getFullYear();
+  return [y - 1, y, y + 1, y + 2];
 }
 
 export default function AdvanceScreen() {
@@ -19,6 +24,7 @@ export default function AdvanceScreen() {
   const [amount, setAmount] = useState('');
   const [repaymentMonths, setRepaymentMonths] = useState('1');
   const [reason, setReason] = useState('');
+  const [requestDate, setRequestDate] = useState(ymd(new Date()));
   const [targetMonth, setTargetMonth] = useState(def.month);
   const [targetYear, setTargetYear] = useState(def.year);
   const [submitting, setSubmitting] = useState(false);
@@ -29,8 +35,8 @@ export default function AdvanceScreen() {
     setSubmitting(true);
     setError('');
     try {
-      await requestEmployeeAdvance({ type, amount, repaymentMonths: Number(repaymentMonths) || 1, reason, targetMonth, targetYear });
-      setAmount(''); setReason(''); setRepaymentMonths('1');
+      await requestEmployeeAdvance({ type, amount, repaymentMonths: Number(repaymentMonths) || 1, reason, requestDate, targetMonth, targetYear });
+      setAmount(''); setReason(''); setRepaymentMonths('1'); setRequestDate(ymd(new Date()));
       const d = nextMonthDefault(); setTargetMonth(d.month); setTargetYear(d.year);
       reload();
     } catch (err) {
@@ -52,8 +58,9 @@ export default function AdvanceScreen() {
         <Input label="Repayment months" value={repaymentMonths} onChangeText={setRepaymentMonths} keyboardType="numeric" />
         <Row gap={10}>
           <View style={{ flex: 1.4 }}><Select label="Deduct from" value={targetMonth} onChange={setTargetMonth} options={MONTHS.map((m, i) => ({ value: i + 1, label: m }))} /></View>
-          <View style={{ flex: 1 }}><Select label="Year" value={targetYear} onChange={setTargetYear} options={[def.year, def.year + 1]} /></View>
+          <View style={{ flex: 1 }}><Select label="Year" value={targetYear} onChange={setTargetYear} options={advanceYears()} /></View>
         </Row>
+        <Input label="Request date (YYYY-MM-DD)" value={requestDate} onChangeText={setRequestDate} placeholder="YYYY-MM-DD" />
         <Input label="Reason" value={reason} onChangeText={setReason} multiline />
         <Button title="Submit Request" icon={<Send size={15} color="#fff" />} loading={submitting} onPress={handleSubmit} />
       </Card>
@@ -63,7 +70,7 @@ export default function AdvanceScreen() {
           <Row between>
             <View style={{ flex: 1 }}>
               <T bold>{a.type} · {money(a.amount)}</T>
-              <Sub>{a.monthlyDeduction ? `${money(a.monthlyDeduction)}/month · ` : ''}{a.targetMonth ? `from ${MONTHS[a.targetMonth - 1]} ${a.targetYear}` : ''}</Sub>
+              <Sub>{a.requestDate || a.createdAt ? `${String(a.requestDate || a.createdAt).slice(0, 10)} · ` : ''}{a.monthlyDeduction ? `${money(a.monthlyDeduction)}/month · ` : ''}{a.targetMonth ? `from ${MONTHS[a.targetMonth - 1]} ${a.targetYear}` : ''}</Sub>
             </View>
             <Badge status={a.status} />
           </Row>

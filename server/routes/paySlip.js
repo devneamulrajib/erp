@@ -284,9 +284,17 @@ router.delete('/deductions/:id', auth, async (req, res) => {
     const row = await SalaryDeduction.findByPk(req.params.id);
     if (!row) return res.status(404).json({ message: 'Not found' });
     if (row.status === 'Applied') {
-      return res.status(400).json({ message: 'Cannot delete an item already applied to a paid payslip' });
+      return res.status(400).json({ message: 'Cannot delete an item already applied to a paid payslip. Undo the salary payment first.' });
     }
-    const { employeeId, year, month } = row;
+    const paidSlip = await PaySlip.findOne({
+      where: { employeeId: row.employeeId, year: row.year, month: row.month, status: 'Paid' },
+    });
+    if (paidSlip) {
+      return res.status(400).json({
+        message: 'This month is already paid. Undo the salary payment before removing an addition or deduction.',
+      });
+    }
+    const { employeeId } = row;
     await row.destroy();
 
     await syncEmployeeDrafts(employeeId, req.user?.name);

@@ -209,6 +209,7 @@ async function computeDues(emp, period = {}) {
       amount: installment, full: remaining, outstanding: remaining,
       startsFrom: startsKey ? { ...keyToYM(startsKey), label: ymLabel(adv.targetYear, adv.targetMonth) } : null,
       date: dayStr(adv.disbursementDate),
+      requestDate: dayStr(adv.requestDate) || dayStr(adv.createdAt),
       includeDefault: slipKey === null || startsKey === null || startsKey <= slipKey,
     });
   }
@@ -266,7 +267,12 @@ async function computeSlipFigures(emp, year, month, { overrides, gross } = {}) {
   const netSalary = round2(grossSalary - totalDeduction + additionTotal);
   const breakdown = settled
     .filter((l) => l.kind === 'advance' && l.deducted > 0)
-    .map((l) => ({ advanceId: l.advanceId, type: l.advanceType, deduct: l.deducted }));
+    .map((l) => ({
+      advanceId: l.advanceId,
+      type: l.advanceType,
+      deduct: l.deducted,
+      requestDate: l.requestDate || null,
+    }));
 
   return {
     grossSalary, standingRows: standing.rows, standingDeduction: standing.deductionTotal,
@@ -453,6 +459,20 @@ async function computeDuesHistory(employeeId, limit = 12) {
 
 /* ---------------- Payslip detail (view / PDF) ---------------- */
 
+// Paid slips store the installment list without the request date. Look the
+// date up so a printed payslip can tell two advances for the same person apart.
+async function attachAdvanceDates(breakdown) {
+  const rows = Array.isArray(breakdown) ? breakdown : [];
+  const ids = [...new Set(rows.map((b) => b.advanceId).filter(Boolean))];
+  if (!ids.length) return rows;
+  const advs = await EmployeeAdvance.findAll({
+    where: { id: ids },
+    attributes: ['id', 'requestDate', 'createdAt'],
+  });
+  const byId = new Map(advs.map((a) => [a.id, dayStr(a.requestDate) || dayStr(a.createdAt)]));
+  return rows.map((b) => ({ ...b, requestDate: b.requestDate || byId.get(b.advanceId) || null }));
+}
+
 async function slipDetail(slip, emp) {
   const json = slip.toJSON();
   const parse = (txt) => { try { return txt ? JSON.parse(txt) : []; } catch { return []; } };
@@ -460,7 +480,7 @@ async function slipDetail(slip, emp) {
     const rows = await SalaryDeduction.findAll({ where: { paySlipId: slip.id }, order: [['year', 'ASC'], ['month', 'ASC'], ['id', 'ASC']] });
     return {
       ...json,
-      advanceBreakdown: parse(slip.advanceBreakdown),
+      advanceBreakdown: await attachAdvanceDates(parse(slip.advanceBreakdown)),
       standingBreakdown: parse(slip.standingBreakdown),
       duesBreakdown: parse(slip.duesBreakdown),
       deductions: rows.filter((r) => r.type !== 'Addition').map((r) => r.toJSON()),

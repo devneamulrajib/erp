@@ -46,6 +46,12 @@ export async function requestMonthlyBudget(payload) {
   return res.data;
 }
 
+// Cancels a request that is still pending. An approved allocation is left as it is.
+export async function cancelMonthlyBudgetRequest(id) {
+  const res = await api.post(`/monthly-budgets/${id}/cancel`);
+  return res.data;
+}
+
 // payload: { approvedAmount?, note? } — approvedAmount lets the admin
 // adjust the figure away from what was originally requested.
 export async function approveMonthlyBudget(id, payload = {}) {

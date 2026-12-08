@@ -5,9 +5,10 @@ import api from '../api/axios';
 import {
   previewPaySlips, generatePaySlips, getPaySlips, payPaySlip, unpayPaySlip, deletePaySlip, addSalaryDeduction, getPaySlipDues, emailPaySlip,
   getStandingDeductions, createStandingDeduction, toggleStandingDeduction, deleteStandingDeduction,
+  getSalaryDeductions, deleteSalaryDeduction,
 } from '../api/paySlip';
 import { getEmployees } from '../api/employee';
-import { requestMonthlyBudget } from '../api/monthlyBudget';
+import { requestMonthlyBudget, getMonthlyBudgetSummary, cancelMonthlyBudgetRequest } from '../api/monthlyBudget';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Date(2000, i, 1).toLocaleString(undefined, { month: 'long' })
@@ -442,12 +443,30 @@ export default function PaySlipProcess() {
   const [emailingId, setEmailingId] = useState(null);
   const [emailedIds, setEmailedIds] = useState([]);
   const [standingModalOpen, setStandingModalOpen] = useState(false);
+  const [adjustments, setAdjustments] = useState([]);
+  const [removingAdjId, setRemovingAdjId] = useState(null);
+  const [salaryBudget, setSalaryBudget] = useState(null);
+  const [cancellingBudget, setCancellingBudget] = useState(false);
+
+  async function loadBudget() {
+    try {
+      const summary = await getMonthlyBudgetSummary(year, month);
+      const salary = (summary.rows || []).find((r) => (r.name || '').toLowerCase() === 'salary');
+      setSalaryBudget(salary || null);
+    } catch {
+      setSalaryBudget(null);
+    }
+  }
 
   async function load() {
     setLoading(true);
     setError('');
     try {
-      const slips = await getPaySlips({ year, month });
+      const [slips, adjs] = await Promise.all([
+        getPaySlips({ year, month }),
+        getSalaryDeductions({ year, month }).catch(() => []),
+      ]);
+      setAdjustments(Array.isArray(adjs) ? adjs.filter((a) => a.source !== 'Lunch') : []);
       if (slips.length) {
         setMode('slips');
         setRows(slips);
@@ -461,6 +480,7 @@ export default function PaySlipProcess() {
     } finally {
       setLoading(false);
     }
+    loadBudget();
   }
 
   useEffect(() => { load(); setLastGeneratedIds([]); }, [year, month]);
@@ -499,10 +519,53 @@ export default function PaySlipProcess() {
         note: `Auto-requested from Payroll Processing for ${month}/${year}`,
       });
       alert(`Budget request of ৳${totalNeeded.toLocaleString()} sent for approval.`);
+      await loadBudget();
     } catch (err) {
       setError(err.response?.data?.message || 'Could not send budget request');
     } finally {
       setRequestingBudget(false);
+    }
+  }
+
+  async function handleCancelBudget() {
+    if (!salaryBudget?.monthlyBudgetId) return;
+    const amount = Number(salaryBudget.requestedAmount || 0);
+    const ok = window.confirm(
+      `Cancel the pending salary budget request of ৳${amount.toLocaleString()} for ${MONTHS[month - 1]} ${year}? ` +
+      'A pending request has not allocated any money. If this request was made over an amount that was already approved, cancelling restores that approved amount.'
+    );
+    if (!ok) return;
+    setCancellingBudget(true);
+    setError('');
+    try {
+      const result = await cancelMonthlyBudgetRequest(salaryBudget.monthlyBudgetId);
+      await loadBudget();
+      if (result?.restored) {
+        alert('The pending request was cancelled and the previously approved salary budget was restored.');
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not cancel the budget request');
+    } finally {
+      setCancellingBudget(false);
+    }
+  }
+
+  async function handleRemoveAdjustment(item, employeeName) {
+    const kind = item.type === 'Addition' ? 'addition' : 'deduction';
+    const noteBit = item.note ? ` Note: "${item.note}".` : '';
+    const ok = window.confirm(
+      `Remove the ${kind} "${item.title}" (${fmt(item.amount)}) for ${employeeName}?${noteBit} Net salary will be recalculated.`
+    );
+    if (!ok) return;
+    setRemovingAdjId(item.id);
+    setError('');
+    try {
+      await deleteSalaryDeduction(item.id);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not remove this item');
+    } finally {
+      setRemovingAdjId(null);
     }
   }
 
@@ -609,6 +672,17 @@ export default function PaySlipProcess() {
               <Banknote size={15} /> {requestingBudget ? 'Requesting…' : 'Request Budget for This Month'}
             </button>
           )}
+          {salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Pending' && (
+            <button onClick={handleCancelBudget} disabled={cancellingBudget}
+              className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-60">
+              <Undo2 size={15} /> {cancellingBudget ? 'Cancelling…' : 'Undo Budget Request'}
+            </button>
+          )}
+          {salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Approved' && Number(salaryBudget.allocatedAmount) > 0 && (
+            <span className="text-xs text-slate-500">
+              Salary budget approved ({fmt(salaryBudget.allocatedAmount)}). An approved amount is changed on Office Budget. Only a pending request can be undone here.
+            </span>
+          )}
           {mode === 'slips' && lastGeneratedIds.length > 0 && (
             <button onClick={handleUndoGenerate} disabled={undoing}
               className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-60">
@@ -648,11 +722,43 @@ export default function PaySlipProcess() {
                 const emp = mode === 'slips'
                   ? { employeeId: r.employeeId, name: r.employee?.name, code: r.employee?.code }
                   : r;
+                const paidLocked = mode === 'slips' && r.status === 'Paid';
+                const empAdjustments = adjustments.filter((a) => String(a.employeeId) === String(emp.employeeId));
                 return (
                   <tr key={r.employeeId || r.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
                     <td className="px-4 py-2.5">
                       <p className="font-semibold text-slate-800">{emp.name}</p>
                       <p className="text-[10px] text-slate-400">{emp.code}</p>
+                      {empAdjustments.length > 0 && (
+                        <ul className="mt-1.5 space-y-1">
+                          {empAdjustments.map((item) => {
+                            const removable = !paidLocked && item.status !== 'Applied';
+                            return (
+                              <li key={item.id} className="flex items-start justify-between gap-2 rounded-md bg-slate-50 px-2 py-1">
+                                <div className="min-w-0">
+                                  <p className={`text-[11px] font-medium ${item.type === 'Addition' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                                    {item.type === 'Addition' ? 'Addition' : 'Deduction'}: {item.title} ({fmt(item.amount)})
+                                  </p>
+                                  {item.note ? <p className="text-[11px] text-slate-500">Note: {item.note}</p> : null}
+                                </div>
+                                {removable ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveAdjustment(item, emp.name)}
+                                    disabled={removingAdjId === item.id}
+                                    title="Remove this and recalculate net salary"
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                                  >
+                                    <Undo2 size={11} /> {removingAdjId === item.id ? '…' : 'Undo'}
+                                  </button>
+                                ) : (
+                                  <span className="shrink-0 text-[10px] text-slate-400" title="Undo the salary payment before changing this">Paid</span>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-right">{fmt(r.grossSalary)}</td>
                     <td className="px-3 py-2.5 text-right text-amber-600">{fmt(r.advanceDeduation || r.advanceDeduction)}</td>

@@ -59,11 +59,14 @@ function Chip({ active, onClick, children }) {
   );
 }
 
-function Line({ label, value, tone }) {
+function Line({ label, value, tone, note }) {
   const color = tone === 'plus' ? 'text-emerald-700' : tone === 'minus' ? 'text-amber-700' : 'text-slate-800';
   return (
     <div className="flex items-start justify-between gap-3 border-b border-dashed border-stone-200 py-2 text-sm last:border-0">
-      <span className="text-slate-600">{label}</span>
+      <span className="text-slate-600">
+        {label}
+        {note ? <span className="mt-0.5 block text-xs text-slate-400">{note}</span> : null}
+      </span>
       <span className={`shrink-0 font-semibold tabular-nums ${color}`}>
         {tone === 'plus' ? '+ ' : tone === 'minus' ? '- ' : ''}{fmt(value)}
       </span>
@@ -158,7 +161,7 @@ function PaySlipDrawer({ id, onClose }) {
             {Number(slip.houseRent) > 0 && <Line label="House rent" value={slip.houseRent} />}
             {Number(slip.medicalAllowance) > 0 && <Line label="Medical allowance" value={slip.medicalAllowance} />}
             {Number(slip.otherAllowance) > 0 && <Line label="Other allowance" value={slip.otherAllowance} />}
-            {(slip.additions || []).map((d) => <Line key={`a-${d.id}`} label={d.title} value={d.amount} tone="plus" />)}
+            {(slip.additions || []).map((d) => <Line key={`a-${d.id}`} label={d.title} note={d.note} value={d.amount} tone="plus" />)}
             {standing.filter((s) => s.type === 'Addition').map((s, i) => <Line key={`sa-${i}`} label={s.title} value={s.amount} tone="plus" />)}
             <div className="mt-2 flex items-center justify-between rounded-lg bg-forest-50 px-3 py-2 text-sm font-semibold text-forest">
               <span>Total earnings</span><span className="tabular-nums">{fmt(totalEarnings)}</span>
@@ -167,9 +170,9 @@ function PaySlipDrawer({ id, onClose }) {
 
           <div className={`${cardClass} p-5`}>
             <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-700">Deductions</p>
-            {advance.map((b) => <Line key={`adv-${b.advanceId}`} label={`${b.type || 'Advance'} installment (#${b.advanceId})`} value={b.deduct} tone="minus" />)}
+            {advance.map((b) => <Line key={`adv-${b.advanceId}`} label={`${b.type || 'Advance'} installment (#${b.advanceId})`} note={b.requestDate ? `Requested ${fmtDate(b.requestDate)}` : ''} value={b.deduct} tone="minus" />)}
             {standing.filter((s) => s.type !== 'Addition').map((s, i) => <Line key={`sd-${i}`} label={s.title} value={s.amount} tone="minus" />)}
-            {(slip.deductions || []).map((d) => <Line key={`d-${d.id}`} label={d.title} value={d.amount} tone="minus" />)}
+            {(slip.deductions || []).map((d) => <Line key={`d-${d.id}`} label={d.title} note={d.note} value={d.amount} tone="minus" />)}
             {Number(slip.totalDeduction) === 0 && <p className="py-2 text-sm text-slate-400">No deductions this month.</p>}
             <div className="mt-2 flex items-center justify-between rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
               <span>Total deductions</span><span className="tabular-nums">{fmt(slip.totalDeduction)}</span>

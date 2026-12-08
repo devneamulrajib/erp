@@ -143,7 +143,7 @@ export default function PortalMyRequestsPage() {
         kind: 'advance',
         id: r.id,
         title: r.type,
-        subtitle: `${fmtMoney(r.amount)} · ${r.repaymentMonths} month${r.repaymentMonths === 1 ? '' : 's'}${
+        subtitle: `${fmtMoney(r.amount)} · requested ${fmtDate(r.requestDate || r.createdAt)} · ${r.repaymentMonths} month${r.repaymentMonths === 1 ? '' : 's'}${
           r.targetMonth && r.targetYear ? ` · from ${r.targetMonth}/${r.targetYear}` : ''
         }`,
         reason: r.reason,

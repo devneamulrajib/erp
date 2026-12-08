@@ -35,6 +35,27 @@ function nextMonthDefault() {
   return { year, month };
 }
 
+// Current year, the year before it, and two years ahead. Next-month-only
+// used to hide the current year every December (2026 was missing in Dec 2026).
+function advanceYearOptions(selected) {
+  const y = new Date().getFullYear();
+  const years = [];
+  for (let i = y - 1; i <= y + 2; i += 1) years.push(i);
+  const extra = Number(selected);
+  if (extra && !years.includes(extra)) years.push(extra);
+  return years.sort((a, b) => a - b);
+}
+
+function formatAdvanceDate(value) {
+  if (!value) return '—';
+  const s = String(value).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '—';
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
 const EMPTY_EMPLOYEE = {
   name: '',
   code: '',
@@ -52,19 +73,20 @@ const EMPTY_EMPLOYEE = {
   status: 'Active',
 };
 
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
 const EMPTY_ADVANCE = {
   employeeId: '',
   type: 'Advance Salary',
   amount: '',
   repaymentMonths: 1,
   reason: '',
+  requestDate: '',
   targetMonth: nextMonthDefault().month,
   targetYear: nextMonthDefault().year,
 };
 
 const ATTENDANCE_OPTIONS = ['Present', 'Absent', 'Leave', 'Holiday'];
-
-const todayStr = () => new Date().toISOString().slice(0, 10);
 
 // Section labels used in the "type DELETE to confirm" wipe prompt.
 const WIPE_LABELS = {
@@ -288,7 +310,8 @@ export default function EmployeeListPage() {
   // ---------- Advance / Loan ----------
   function handleOpenAdvModal() {
     setError('');
-    setAdvForm(EMPTY_ADVANCE);
+    const def = nextMonthDefault();
+    setAdvForm({ ...EMPTY_ADVANCE, requestDate: todayStr(), targetMonth: def.month, targetYear: def.year });
     setAdvModalOpen(true);
   }
 
@@ -774,6 +797,7 @@ export default function EmployeeListPage() {
                     </th>
                     <th className="px-5 py-3 font-medium">Employee</th>
                     <th className="px-5 py-3 font-medium">Type</th>
+                    <th className="px-5 py-3 font-medium">Request Date</th>
                     <th className="px-5 py-3 font-medium">Amount</th>
                     <th className="px-5 py-3 font-medium">Repayment</th>
                     <th className="px-5 py-3 font-medium">Reason</th>
@@ -784,9 +808,9 @@ export default function EmployeeListPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {loading ? (
-                    <tr><td colSpan={9} className="text-center py-12 text-slate-400">Loading requests...</td></tr>
+                    <tr><td colSpan={10} className="text-center py-12 text-slate-400">Loading requests...</td></tr>
                   ) : filteredAdvances.length === 0 ? (
-                    <tr><td colSpan={9} className="text-center py-12 text-slate-400">No requests found.</td></tr>
+                    <tr><td colSpan={10} className="text-center py-12 text-slate-400">No requests found.</td></tr>
                   ) : (
                     filteredAdvances.map((adv) => (
                       <tr key={adv.id} className={`hover:bg-slate-50/70 transition ${selected.has(adv.id) ? 'bg-petrol-50/60' : ''}`}>
@@ -798,6 +822,7 @@ export default function EmployeeListPage() {
                           <div className="text-xs text-slate-400 font-mono">{adv.employee?.code}</div>
                         </td>
                         <td className="px-5 py-3.5 font-medium text-slate-700">{adv.type}</td>
+                        <td className="px-5 py-3.5 text-slate-600">{formatAdvanceDate(adv.requestDate || adv.createdAt)}</td>
                         <td className="px-5 py-3.5 font-bold text-slate-900 font-mono">৳{Number(adv.amount).toLocaleString()}</td>
                         <td className="px-5 py-3.5 text-slate-600">
                           {adv.repaymentMonths} mo. (৳{(adv.monthlyDeduction || 0).toLocaleString()}/mo)
@@ -875,6 +900,11 @@ export default function EmployeeListPage() {
                           <td className="px-5 py-3.5">
                             <div className="font-medium text-slate-800">{row.employee?.name}</div>
                             <div className="text-xs text-slate-400 font-mono">{row.employee?.code}</div>
+                            {(row.requests || []).length > 0 && (
+                              <div className="text-[11px] text-slate-400 mt-0.5">
+                                {(row.requests || []).map((req) => formatAdvanceDate(req.requestDate)).join(' · ')}
+                              </div>
+                            )}
                           </td>
                           <td className="px-5 py-3.5 text-slate-600">{row.requestCount}</td>
                           <td className="px-5 py-3.5 font-mono text-slate-800">৳{row.totalTaken.toLocaleString()}</td>
@@ -1350,6 +1380,19 @@ export default function EmployeeListPage() {
             </p>
           </div>
 
+          <div>
+            <label className="block text-xs font-medium text-slate-500 mb-1">Request Date</label>
+            <input
+              type="date"
+              required
+              max={todayStr()}
+              value={advForm.requestDate}
+              onChange={(e) => setAdvForm({ ...advForm, requestDate: e.target.value })}
+              className="w-full border rounded-lg px-3 py-2 text-sm"
+            />
+            <p className="text-xs text-slate-400 mt-1">The day this advance was asked for or given. Defaults to today.</p>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-500 mb-1">Applies From (Month)</label>
@@ -1368,7 +1411,7 @@ export default function EmployeeListPage() {
                 onChange={(e) => setAdvForm({ ...advForm, targetYear: Number(e.target.value) })}
                 className="w-full border rounded-lg px-3 py-2 text-sm bg-white"
               >
-                {[nextMonthDefault().year, nextMonthDefault().year + 1].map((y) => (
+                {advanceYearOptions(advForm.targetYear).map((y) => (
                   <option key={y} value={y}>{y}</option>
                 ))}
               </select>

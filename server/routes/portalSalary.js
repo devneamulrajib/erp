@@ -166,6 +166,7 @@ router.get('/summary', requireUnlock, async (req, res) => {
         repaymentMonths: a.repaymentMonths,
         targetMonth: a.targetMonth,
         targetYear: a.targetYear,
+        requestDate: a.requestDate || a.createdAt || null,
         takenThisMonth: String(a.disbursementDate || a.requestDate || '').slice(0, 7) === ym,
         dueThisMonth: dueMap[a.id] || 0,
       };

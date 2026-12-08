@@ -111,11 +111,15 @@ function reconcile(candidates, total, gapLabel) {
 function slipLines(slip) {
   const standing = parseList(slip.standingBreakdown);
   const advance = parseList(slip.advanceBreakdown)
-    .map((b) => ({ title: `${b.type || 'Advance'} installment${b.advanceId ? ` (#${b.advanceId})` : ''}`, amount: num(b.deduct) }));
+    .map((b) => ({
+      title: `${b.type || 'Advance'} installment${b.advanceId ? ` (#${b.advanceId})` : ''}`,
+      amount: num(b.deduct),
+      note: b.requestDate ? `Requested ${fmtDate(b.requestDate)}` : '',
+    }));
   const standingDed = standing.filter((s) => s.type !== 'Addition').map((s) => ({ title: s.title, amount: num(s.amount) }));
   const standingAdd = standing.filter((s) => s.type === 'Addition').map((s) => ({ title: s.title, amount: num(s.amount) }));
-  const other = (slip.deductions || []).map((d) => ({ title: d.title, amount: num(d.amount) }));
-  const adds = (slip.additions || []).map((d) => ({ title: d.title, amount: num(d.amount) }));
+  const other = (slip.deductions || []).map((d) => ({ title: d.title, amount: num(d.amount), note: String(d.note || '').trim() }));
+  const adds = (slip.additions || []).map((d) => ({ title: d.title, amount: num(d.amount), note: String(d.note || '').trim() }));
 
   const earnings = [{ title: 'Basic salary', amount: num(slip.basicSalary) }];
   if (num(slip.houseRent)) earnings.push({ title: 'House rent', amount: num(slip.houseRent) });
@@ -228,15 +232,22 @@ function buildPaySlipPdf(slip, stream) {
     }
     c.rows.forEach((r) => {
       const label = pdfSafe(r.title);
-      doc.font('Helvetica').fontSize(9.5);
-      doc.fontSize(labelSize);
+      doc.font('Helvetica').fontSize(labelSize);
       const h = Math.max(doc.heightOfString(label, { width: labelW }), 11);
       doc.fillColor(BODY).text(label, c.x, ry + (9.5 - labelSize) * 0.3, { width: labelW });
-      doc.fontSize(9.5);
       const amountText = `${r.plus ? '+ ' : ''}${n(r.amount)}`;
-      doc.font(r.plus ? 'Helvetica-Bold' : 'Helvetica').fillColor(r.plus ? GREEN : INK)
+      doc.font(r.plus ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5).fillColor(r.plus ? GREEN : INK)
         .text(amountText, c.x + colW - amtW, ry, { width: amtW, align: 'right', lineBreak: false });
-      ry += h + 7;
+      let block = h;
+      const note = String(r.note || '').trim();
+      if (note) {
+        const noteText = pdfSafe(note);
+        doc.font('Helvetica').fontSize(8).fillColor(MUTED);
+        const nh = doc.heightOfString(noteText, { width: labelW });
+        doc.text(noteText, c.x, ry + h + 1, { width: labelW });
+        block += nh + 2;
+      }
+      ry += block + 7;
       doc.moveTo(c.x, ry - 3.5).lineTo(c.x + colW, ry - 3.5).lineWidth(0.5).dash(1.5, { space: 2 }).strokeColor('#d6d3d1').stroke().undash();
     });
     rowsEnd = Math.max(rowsEnd, ry);

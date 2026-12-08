@@ -15,6 +15,27 @@ function nextMonthDefault() {
   return { year, month };
 }
 
+function advanceYearOptions() {
+  const y = new Date().getFullYear();
+  const years = [];
+  for (let i = y - 1; i <= y + 2; i += 1) years.push(i);
+  return years;
+}
+
+function todayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function formatAdvanceDate(value) {
+  if (!value) return '—';
+  const s = String(value).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '—';
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
 function StatusBadge({ status }) {
   const map = {
     Disbursed: 'bg-emerald-50 text-emerald-600 ring-emerald-600/10',
@@ -39,12 +60,13 @@ export default function PortalAdvanceRequestPage() {
   const [amount, setAmount] = useState('');
   const [repaymentMonths, setRepaymentMonths] = useState(1);
   const [reason, setReason] = useState('');
+  const [requestDate, setRequestDate] = useState(todayStr);
   const [targetMonth, setTargetMonth] = useState(def.month);
   const [targetYear, setTargetYear] = useState(def.year);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const years = [def.year, def.year + 1];
+  const years = advanceYearOptions();
 
   function load() {
     getEmployeeAdvances().then(setAdvances).catch(() => setAdvances([])).finally(() => setLoading(false));
@@ -57,9 +79,10 @@ export default function PortalAdvanceRequestPage() {
     setSubmitting(true);
     setError('');
     try {
-      await requestEmployeeAdvance({ type, amount, repaymentMonths, reason, targetMonth, targetYear });
+      await requestEmployeeAdvance({ type, amount, repaymentMonths, reason, requestDate, targetMonth, targetYear });
       setAmount('');
       setReason('');
+      setRequestDate(todayStr());
       setRepaymentMonths(1);
       const d = nextMonthDefault();
       setTargetMonth(d.month);
@@ -99,6 +122,12 @@ export default function PortalAdvanceRequestPage() {
           </div>
         </div>
 
+        <div className="mb-4">
+          <label className="block text-xs font-medium text-slate-500 mb-1.5">Request date</label>
+          <input type="date" required max={todayStr()} value={requestDate} onChange={(e) => setRequestDate(e.target.value)} className="w-full sm:max-w-xs border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 transition" />
+          <p className="text-xs text-slate-400 mt-1">The day this advance was asked for or given. Defaults to today.</p>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
           <div>
             <label className="block text-xs font-medium text-slate-500 mb-1.5">Which month should this apply to?</label>
@@ -136,6 +165,7 @@ export default function PortalAdvanceRequestPage() {
           <thead>
             <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
               <th className="px-4 py-3 text-left font-medium">Type</th>
+              <th className="px-4 py-3 text-left font-medium">Date</th>
               <th className="px-4 py-3 text-left font-medium">Amount</th>
               <th className="px-4 py-3 text-left font-medium">Monthly Deduction</th>
               <th className="px-4 py-3 text-left font-medium">Applies From</th>
@@ -144,12 +174,13 @@ export default function PortalAdvanceRequestPage() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {loading ? (
-              <tr><td colSpan={5} className="text-center py-10 text-slate-400 text-sm">Loading…</td></tr>
+              <tr><td colSpan={6} className="text-center py-10 text-slate-400 text-sm">Loading…</td></tr>
             ) : advances.length === 0 ? (
-              <tr><td colSpan={5} className="text-center py-10 text-slate-400 text-sm">No requests yet</td></tr>
+              <tr><td colSpan={6} className="text-center py-10 text-slate-400 text-sm">No requests yet</td></tr>
             ) : advances.map((a) => (
               <tr key={a.id} className="hover:bg-slate-50/70 transition-colors">
                 <td className="px-4 py-3 text-slate-700">{a.type}</td>
+                <td className="px-4 py-3 text-slate-700">{formatAdvanceDate(a.requestDate || a.createdAt)}</td>
                 <td className="px-4 py-3 text-slate-700">৳{Number(a.amount || 0).toLocaleString()}</td>
                 <td className="px-4 py-3 text-slate-700">৳{Number(a.monthlyDeduction || 0).toLocaleString()}</td>
                 <td className="px-4 py-3 text-slate-700">

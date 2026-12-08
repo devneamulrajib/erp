@@ -6,6 +6,7 @@ const fs = require('fs');
 const { portalAuth, requireRole } = require('../middleware/portalAuth');
 const { Employee, EmployeeAdvance, LeaveRequest, Attendance } = require('../models/associations');
 const { notifyAdmin } = require('../utils/notify');
+const { resolveTargetPeriod, resolveRequestDate } = require('../utils/advanceRequest');
 const sequelize = require('../config/db');
 const { TaskTimeLog } = require('../models/associations');
 const { stopRunningLogs } = require('../utils/taskTime');
@@ -88,16 +89,6 @@ async function buildDays(employeeId, joiningDate, from, to) {
 }
 
 const joinDay = (e) => (e?.joiningDate ? new Date(e.joiningDate).toISOString().slice(0, 10) : null);
-
-// Next calendar month after "now", as { year, month } — default target
-// period for an advance request if the employee leaves it blank.
-function nextMonth() {
-  const d = new Date();
-  const m = d.getMonth() + 2;
-  const year = d.getFullYear() + Math.floor((m - 1) / 12);
-  const month = ((m - 1) % 12) + 1;
-  return { year, month };
-}
 
 /* ---------- Photo upload ---------- */
 const photoStorage = multer.diskStorage({
@@ -312,38 +303,32 @@ router.get('/advances', async (req, res) => {
 
 router.post('/advances', async (req, res) => {
   try {
-    const { type, amount, repaymentMonths, reason, targetMonth, targetYear } = req.body;
+    const { type, amount, repaymentMonths, reason, targetMonth, targetYear, requestDate } = req.body;
     if (!amount) return res.status(400).json({ message: 'Amount is required' });
 
-    let tMonth = targetMonth ? Number(targetMonth) : null;
-    let tYear = targetYear ? Number(targetYear) : null;
-    if (tMonth && (tMonth < 1 || tMonth > 12)) {
-      return res.status(400).json({ message: 'Target month must be between 1 and 12' });
-    }
-    if (!tMonth || !tYear) {
-      const def = nextMonth();
-      tMonth = def.month;
-      tYear = def.year;
-    }
+    const period = resolveTargetPeriod(targetMonth, targetYear);
+    if (period.error) return res.status(400).json({ message: period.error });
+    const askedOn = resolveRequestDate(requestDate);
+    if (askedOn.error) return res.status(400).json({ message: askedOn.error });
 
     const months = Number(repaymentMonths) || 1;
     const advance = await EmployeeAdvance.create({
       employeeId: req.portalUser.customerId,
       type: type || 'Advance Salary',
       amount: Number(amount),
-      requestDate: new Date(),
+      requestDate: askedOn,
       repaymentMonths: months,
       monthlyDeduction: Number(amount) / months,
       reason: reason || '',
-      targetMonth: tMonth,
-      targetYear: tYear,
+      targetMonth: period.month,
+      targetYear: period.year,
       status: 'Pending',
     });
 
     const emp = await Employee.findByPk(req.portalUser.customerId, { attributes: ['name', 'code'] });
     await notifyAdmin(
       'EmployeeAdvanceRequest',
-      `${emp?.name} (${emp?.code}) requested ${advance.type}: ৳${Number(advance.amount).toLocaleString()}, starting ${tMonth}/${tYear}`,
+      `${emp?.name} (${emp?.code}) requested ${advance.type}: ৳${Number(advance.amount).toLocaleString()}, starting ${period.month}/${period.year}`,
       'EmployeeAdvance',
       advance.id,
     );
