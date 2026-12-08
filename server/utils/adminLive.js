@@ -333,4 +333,4 @@ async function buildSnapshot(dateStr, { includeApprovals = true, withMoneyRows =
   };
 }
 
-module.exports = { buildSnapshot, pendingApprovals, extraApprovals };
+module.exports = { buildSnapshot, pendingApprovals, extraApprovals, moneyBetween, expensesFor, OUT_TYPES };

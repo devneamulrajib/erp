@@ -16,6 +16,10 @@
 //   GET|POST /cron/backup?token=            cPanel cron fallback (CRON_TOKEN)
 //   GET|POST /cron/tick?token=              cPanel cron every 15 min: runs whatever is due
 //                                           (same rules as the in-app scheduler, safe to call often)
+//   GET  /office-report?from=&to=           office summary for a period (admin)
+//   GET  /office-report/pdf?from=&to=       same as A4 PDF (admin)
+//   GET  /cash-book?from=&to=               cash book with opening/closing balance (admin)
+//   GET  /cash-book/pdf?from=&to=           same as A4 PDF (admin)
 const router = require('express').Router();
 const crypto = require('crypto');
 const fs = require('fs');
@@ -23,6 +27,7 @@ const auth = require('../middleware/auth');
 const { requireAdmin } = require('../middleware/permissions');
 const { buildSnapshot } = require('../utils/adminLive');
 const { buildDailyReport, deliverDailyReport, runDailyReport, buildPdf } = require('../utils/dailyReport');
+const { buildCashBook, buildOfficeReport, cashBookPdf, officeReportPdf } = require('../utils/officeReports');
 const backup = require('../utils/dbBackup');
 const { runBackupJob, tick } = require('../utils/dailyJobs');
 const { lastRuns } = require('../utils/jobLock');
@@ -184,6 +189,47 @@ router.post('/daily-report/send', auth, requireAdmin, async (req, res) => {
     const r = await deliverDailyReport(pickDate(req.body.date), channels ? { channels } : undefined);
     safeLog({ module: 'Reports', action: 'Sent', message: `Daily report for ${r.date} sent manually`, performedBy: req.user.name || 'Admin' });
     res.json(r);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+/* ------------------------------ range reports ------------------------------ */
+const sendPdf = (res, buf, name) => {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  res.send(buf);
+};
+
+router.get('/office-report', auth, requireAdmin, async (req, res) => {
+  try {
+    res.json(await buildOfficeReport(req.query));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+router.get('/office-report/pdf', auth, requireAdmin, async (req, res) => {
+  try {
+    const r = await buildOfficeReport(req.query);
+    sendPdf(res, await officeReportPdf(r), `trikon-office-report-${r.from}-to-${r.to}.pdf`);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+router.get('/cash-book', auth, requireAdmin, async (req, res) => {
+  try {
+    res.json(await buildCashBook(req.query));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+router.get('/cash-book/pdf', auth, requireAdmin, async (req, res) => {
+  try {
+    const r = await buildCashBook(req.query);
+    sendPdf(res, await cashBookPdf(r), `trikon-cash-book-${r.from}-to-${r.to}.pdf`);
   } catch (err) {
     fail(res, err);
   }
