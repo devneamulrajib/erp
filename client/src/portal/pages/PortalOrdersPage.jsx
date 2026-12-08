@@ -150,7 +150,7 @@ export default function PortalOrdersPage() {
                       <button
                         onClick={() => setOpenId(openId === o.id ? null : o.id)}
                         disabled={busyId === o.id}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-medium shadow-sm transition-colors disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-petrol-600 hover:bg-petrol-700 text-white rounded-lg text-xs font-medium shadow-sm transition-colors disabled:opacity-50"
                       >
                         {busyId === o.id ? 'Working…' : 'Action'} <ChevronDown size={12} />
                       </button>

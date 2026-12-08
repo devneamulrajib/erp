@@ -241,7 +241,7 @@ export default function PurchaseDetailsReportPage() {
       header: 'Voucher',
       xlsxWidth: 16,
       render: (row) => (row.href && row.code
-        ? <Link to={row.href} className="font-semibold text-[#0f3d33] underline-offset-2 hover:underline" onClick={(e) => e.stopPropagation()}>{row.code}</Link>
+        ? <Link to={row.href} className="font-semibold text-[#0d5965] underline-offset-2 hover:underline" onClick={(e) => e.stopPropagation()}>{row.code}</Link>
         : (row.code || '')),
     },
     { key: 'source', header: 'Source', xlsxWidth: 22 },

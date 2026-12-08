@@ -77,7 +77,7 @@ export default function OverduePaymentModal({
         <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl">
           <div className="space-y-3 p-6 text-center">
             <CheckCircle2 className="mx-auto size-10 text-emerald-600" />
-            <h2 className="text-lg font-semibold text-[#0f3d33]">Payment recorded</h2>
+            <h2 className="text-lg font-semibold text-[#0d5965]">Payment recorded</h2>
             <p className="text-sm text-slate-600">
               ৳{Number(recorded.amount).toLocaleString('en-IN')} collected. Print or download the money receipt for the buyer.
             </p>
@@ -99,8 +99,8 @@ export default function OverduePaymentModal({
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
       <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-stone-100 px-6 py-4">
-          <h2 className="text-lg font-semibold text-[#0f3d33]">{title}</h2>
-          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-[#f6f5f0] hover:text-slate-600" aria-label="Close">
+          <h2 className="text-lg font-semibold text-[#0d5965]">{title}</h2>
+          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-[#f6f7f9] hover:text-slate-600" aria-label="Close">
             <X size={20} />
           </button>
         </div>

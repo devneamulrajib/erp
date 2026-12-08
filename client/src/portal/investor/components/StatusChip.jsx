@@ -2,9 +2,9 @@ import React from 'react';
 
 const STYLES = {
   active: { className: 'bg-emerald-50 text-emerald-800 border-emerald-200/70', label: 'Active' },
-  matured: { className: 'bg-lime-100 text-[#0f3d33] border-lime-200', label: 'Matured' },
-  completed: { className: 'bg-lime-100 text-[#0f3d33] border-lime-200', label: 'Completed' },
-  paid: { className: 'bg-lime-100 text-[#0f3d33] border-lime-200', label: 'Paid' },
+  matured: { className: 'bg-lime-100 text-[#0d5965] border-lime-200', label: 'Matured' },
+  completed: { className: 'bg-lime-100 text-[#0d5965] border-lime-200', label: 'Completed' },
+  paid: { className: 'bg-lime-100 text-[#0d5965] border-lime-200', label: 'Paid' },
   fully_returned: { className: 'bg-stone-100 text-stone-700 border-stone-200', label: 'Fully returned' },
   partially_returned: { className: 'bg-amber-50 text-amber-800 border-amber-200', label: 'Partially returned' },
   pending: { className: 'bg-amber-50 text-amber-800 border-amber-200', label: 'Pending' },

@@ -131,7 +131,7 @@ export default function LunchBillPanel({ setToast, onChanged }) {
         {editable.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-cream px-4 py-3">
             <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" className="size-4 accent-[#0f3d33]" checked={sel.length === editable.length}
+              <input type="checkbox" className="size-4 accent-[#0d5965]" checked={sel.length === editable.length}
                 onChange={(e) => setPicked(e.target.checked ? editable.map((r) => r.id) : [])} />
               {sel.length ? `${sel.length} selected · ${bdt(sel.reduce((t, r) => t + (Number(amountOf(r)) || 0), 0))}` : 'Select all'}
             </label>
@@ -168,7 +168,7 @@ export default function LunchBillPanel({ setToast, onChanged }) {
                 {rows.map((r) => (
                   <tr key={r.id} className="align-middle">
                     <td className="py-2.5">
-                      {r.status !== 'charged' && <input type="checkbox" className="size-4 accent-[#0f3d33]" checked={picked.includes(r.id)} onChange={() => setPicked((x) => (x.includes(r.id) ? x.filter((i) => i !== r.id) : [...x, r.id]))} />}
+                      {r.status !== 'charged' && <input type="checkbox" className="size-4 accent-[#0d5965]" checked={picked.includes(r.id)} onChange={() => setPicked((x) => (x.includes(r.id) ? x.filter((i) => i !== r.id) : [...x, r.id]))} />}
                     </td>
                     <td className="py-2.5">
                       <p className="font-semibold text-slate-800">{r.name}</p>

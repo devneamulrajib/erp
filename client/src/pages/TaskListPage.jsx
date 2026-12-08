@@ -47,7 +47,7 @@ export default function TaskListPage() {
             <h1 className="text-2xl font-bold text-slate-900">Tasks</h1>
             <p className="text-sm text-slate-500">Assign work with timers, subtasks, and track progress.</p>
           </div>
-          <button onClick={() => setShowForm(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800">
+          <button onClick={() => setShowForm(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-petrol-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-petrol-700">
             <Plus size={16} /> Assign task
           </button>
         </div>

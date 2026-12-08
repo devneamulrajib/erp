@@ -813,13 +813,13 @@ export default function OfficeReportPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 pb-12 print:bg-white print:pb-0">
+    <div className="min-h-screen bg-[#f6f7f9] text-slate-900 pb-12 print:bg-white print:pb-0">
       {/* Precision Print Styling */}
       <style>{`
         @media print {
           body, html {
             background-color: #ffffff !important;
-            color: #0f172a !important;
+            color: #151a22 !important;
             font-size: 10.5px !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
@@ -951,7 +951,7 @@ export default function OfficeReportPage() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-2xs transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-petrol-600 hover:bg-petrol-700 rounded-lg shadow-2xs transition"
             >
               <Printer size={13} /> Print
             </button>

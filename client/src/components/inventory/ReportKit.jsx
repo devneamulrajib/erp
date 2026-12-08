@@ -30,12 +30,12 @@ export {
   useToast,
 } from './AdjustmentKit';
 
-export const CHART_COLORS = ['#0f3d33', '#84cc16', '#2f7a63', '#f59e0b', '#a8a29e', '#be123c', '#0ea5e9'];
+export const CHART_COLORS = ['#0d5965', '#f29a0f', '#1a8291', '#f59e0b', '#838c9a', '#be123c', '#0ea5e9'];
 
 export const chartTooltip = {
   contentStyle: {
     borderRadius: 12,
-    border: '1px solid #e7e5e4',
+    border: '1px solid #e2e5ea',
     fontSize: 12,
     boxShadow: '0 8px 24px rgba(15,61,51,0.08)',
   },
@@ -95,7 +95,7 @@ export function SortTh({ label, col, sort, onSort, align = 'left' }) {
 }
 
 export function thClass() {
-  return 'border-b border-stone-200 bg-forest text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-lime-200';
+  return 'border-b border-stone-200 bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500';
 }
 
 export function isPoReceived(po) {

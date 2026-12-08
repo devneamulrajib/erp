@@ -19,6 +19,7 @@ import { getCampaigns } from '../api/campaign';
 import { getProfessions } from '../api/profession';
 import { getProjects } from '../api/project';
 import { getUsers } from '../api/user';
+import Topbar from '../components/Topbar';
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 const COUNTRY_CODES = [
@@ -440,14 +441,15 @@ export default function LeadPage() {
   }
 
   return (
-    <div>
+    <div className="min-h-screen bg-slate-50">
+      <Topbar />
 
       <div className="px-6 py-4">
         <div className="flex items-center justify-between mb-4">
           <div className="text-sm text-gray-500 flex items-center gap-1">
-            <Link to="/dashboard" className="text-indigo-600 hover:underline">Home</Link>
+            <Link to="/dashboard" className="text-slate-500 hover:text-petrol-700">Home</Link>
             <span>&gt;</span>
-            <span className="text-indigo-600 flex items-center gap-0.5">CRM Module <ChevronDown size={14} /></span>
+            <span className="text-slate-500 flex items-center gap-0.5">CRM Module <ChevronDown size={14} /></span>
             <span>&gt;</span>
             <span className="text-gray-700">Lead</span>
           </div>
@@ -489,7 +491,7 @@ export default function LeadPage() {
 
         <table className="w-full border-collapse">
           <thead>
-            <tr className="bg-indigo-500 text-white text-left text-sm">
+            <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left text-sm">
               <th className="px-3 py-2 font-medium">SL</th>
               <th className="px-3 py-2 font-medium">
                 <input type="checkbox" checked={allOnPageSelected} onChange={toggleSelectAll} />
@@ -538,9 +540,9 @@ export default function LeadPage() {
                 <td className="px-3 py-2">{lead.nextActivity ? new Date(lead.nextActivity).toLocaleDateString('en-GB') : '-'}</td>
                 <td className="px-3 py-2">
                   <div className="flex justify-end gap-2">
-                    <button onClick={() => openEditModal(lead)} className="bg-cyan-500 hover:bg-cyan-600 text-white p-1.5 rounded-md" title="Edit"><Pencil size={14} /></button>
-                    <a href={`tel:${lead.mobile}`} className="bg-violet-500 hover:bg-violet-600 text-white p-1.5 rounded-md" title="Call"><Phone size={14} /></a>
-                    <button onClick={() => handleDeleteOne(lead._id)} className="bg-red-500 hover:bg-red-600 text-white p-1.5 rounded-md" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={() => openEditModal(lead)} className="text-slate-500 hover:bg-slate-100 hover:text-slate-900 p-1.5 rounded-md" title="Edit"><Pencil size={14} /></button>
+                    <a href={`tel:${lead.mobile}`} className="text-slate-500 hover:bg-slate-100 hover:text-slate-900 p-1.5 rounded-md" title="Call"><Phone size={14} /></a>
+                    <button onClick={() => handleDeleteOne(lead._id)} className="text-rose-500 hover:bg-rose-50 hover:text-rose-700 p-1.5 rounded-md" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>
@@ -798,7 +800,7 @@ export default function LeadPage() {
 
         <table className="w-full text-sm mb-2">
           <thead>
-            <tr className="bg-indigo-500 text-white text-left">
+            <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left">
               <th className="px-3 py-2 font-medium">USER NAME</th>
               <th className="px-3 py-2 font-medium">QUANTITY</th>
               <th className="px-3 py-2 font-medium text-center w-20">
@@ -981,7 +983,7 @@ export default function LeadPage() {
 
       <style>{`
         .input { width: 100%; border: 1px solid #d1d5db; border-radius: 6px; padding: 8px 10px; font-size: 14px; }
-        .input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99,102,241,0.15); }
+        .input:focus { outline: none; border-color: #0f6e7c; box-shadow: 0 0 0 2px rgba(99,102,241,0.15); }
       `}</style>
     </div>
   );
@@ -1009,21 +1011,24 @@ function SectionHeader({ label, open, onToggle }) {
   );
 }
 
+// Design system: one primary (indigo key = petrol), destructive red outline,
+// everything else a quiet secondary button.
+const SECONDARY = 'bg-white text-slate-700 border border-slate-200 shadow-xs hover:bg-slate-50 hover:border-slate-300';
 const COLOR_MAP = {
-  indigo: 'bg-indigo-500 hover:bg-indigo-600',
-  violet: 'bg-violet-500 hover:bg-violet-600',
-  teal: 'bg-teal-500 hover:bg-teal-600',
-  emerald: 'bg-emerald-500 hover:bg-emerald-600',
-  cyan: 'bg-cyan-500 hover:bg-cyan-600',
-  orange: 'bg-orange-500 hover:bg-orange-600',
-  pink: 'bg-pink-500 hover:bg-pink-600',
-  red: 'bg-red-500 hover:bg-red-600',
-  gray: 'bg-gray-500 hover:bg-gray-600',
+  indigo: 'bg-petrol-600 text-white hover:bg-petrol-700 shadow-xs',
+  violet: SECONDARY,
+  teal: SECONDARY,
+  emerald: SECONDARY,
+  cyan: SECONDARY,
+  orange: SECONDARY,
+  pink: SECONDARY,
+  red: 'bg-white text-rose-600 border border-rose-200 hover:bg-rose-50',
+  gray: SECONDARY,
 };
 
 function ActionButton({ color, icon: Icon, onClick, children }) {
   return (
-    <button onClick={onClick} className={`${COLOR_MAP[color]} text-white text-xs font-medium px-3 py-2 rounded-md flex items-center gap-1.5 whitespace-nowrap`}>
+    <button onClick={onClick} className={`${COLOR_MAP[color]} h-9 text-xs font-semibold px-3 rounded-lg flex items-center gap-1.5 whitespace-nowrap transition-colors`}>
       {Icon && <Icon size={13} />}
       {children}
     </button>

@@ -296,7 +296,7 @@ export default function Topbar({ hideModuleNav = false }) {
             : 'flex items-center gap-2 rounded-xl p-1 transition-all hover:bg-slate-100/80'
         }
       >
-        <div className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white shadow-xs ${isAdmin ? 'bg-gradient-to-tr from-navy to-cobalt-700' : 'bg-forest'}`}>
+        <div className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white shadow-xs ${isAdmin ? 'bg-gradient-to-br from-petrol-500 to-petrol-800' : 'bg-petrol-700'}`}>
           {initial}
           <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
         </div>
@@ -408,8 +408,8 @@ export default function Topbar({ hideModuleNav = false }) {
     <>
       <header className="sticky top-0 z-[9999] w-full">
         {/* Main Bar */}
-        <div className={`relative z-20 h-16 w-full border-b bg-white/85 backdrop-blur-xl transition-[border-color,box-shadow] duration-300 ease-out motion-reduce:transition-none ${
-          navMerged ? 'border-transparent shadow-none' : 'border-slate-200/70 shadow-xs'
+        <div className={`relative z-20 h-16 w-full border-b bg-white/95 backdrop-blur-xl ${
+          hideModuleNav ? 'border-slate-200' : 'border-transparent md:border-transparent max-md:border-slate-200'
         }`}>
           <div className="mx-auto flex h-full w-full max-w-[1560px] items-center justify-between px-3 sm:px-6 lg:px-8">
 
@@ -489,7 +489,7 @@ export default function Topbar({ hideModuleNav = false }) {
                 <button
                   type="button"
                   onClick={() => navigate('/support-tickets')}
-                  className="flex h-9 items-center gap-1.5 rounded-lg bg-gold px-3 text-xs font-semibold text-navy shadow-xs transition-all hover:bg-gold-600 hover:shadow"
+                  className="flex h-9 items-center gap-1.5 rounded-lg bg-saffron-400 px-3 text-xs font-semibold text-slate-950 shadow-xs transition-all hover:bg-saffron-300"
                 >
                   <ClipboardList size={15} />
                   <span className="hidden sm:inline">Tickets</span>
@@ -646,15 +646,11 @@ export default function Topbar({ hideModuleNav = false }) {
         {/* SUB NAVIGATION (ModuleNav) - hidden on mobile, shown in drawer instead */}
         {!hideModuleNav && (
           <div
-            className={`relative z-10 -mt-[1px] hidden justify-center px-4 md:flex ${
-              mergeNav
-                ? `border-b pb-2 transition-[background-color,border-color,box-shadow] duration-300 ease-out motion-reduce:transition-none ${
-                    navMerged ? 'border-slate-200/70 bg-white/85 shadow-xs' : 'border-transparent bg-transparent shadow-none'
-                  }`
-                : ''
-            }`}
+            className={`relative z-10 -mt-px hidden border-b border-slate-200 bg-white/95 backdrop-blur-xl md:block ${navMerged ? '' : 'shadow-xs'}`}
           >
-            <ModuleNav badgeCounts={moduleCounts} itemBadgeCounts={itemCounts} merged={navMerged} />
+            <div className="mx-auto flex w-full max-w-[1560px] items-center px-3 sm:px-6 lg:px-8">
+              <ModuleNav badgeCounts={moduleCounts} itemBadgeCounts={itemCounts} merged={navMerged} />
+            </div>
           </div>
         )}
 

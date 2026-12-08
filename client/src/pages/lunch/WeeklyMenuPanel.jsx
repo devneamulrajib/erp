@@ -95,7 +95,7 @@ function WeekdayCard({ day, isToday, onSaved, setToast }) {
           />
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={255} placeholder="Note (optional)" className={`${inputClass} mt-2`} />
           <label className="mt-2 flex items-center gap-2 text-sm text-slate-600">
-            <input type="checkbox" checked={noLunch} onChange={(e) => setNoLunch(e.target.checked)} className="size-4 accent-[#0f3d33]" />
+            <input type="checkbox" checked={noLunch} onChange={(e) => setNoLunch(e.target.checked)} className="size-4 accent-[#0d5965]" />
             No lunch on this day
           </label>
           {error && <p className="mt-2 text-xs font-medium text-rose-600">{error}</p>}

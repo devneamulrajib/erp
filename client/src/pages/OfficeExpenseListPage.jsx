@@ -408,7 +408,7 @@ export default function OfficeExpenseListPage() {
   const canEditViewing = isAdmin || (!isViewingApproved && isAccountant);
 
   return (
-    <div className="min-h-screen w-full bg-[#f8fafc] text-slate-800">
+    <div className="min-h-screen w-full bg-[#f6f7f9] text-slate-800">
       <Topbar />
 
       <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5">
@@ -444,7 +444,7 @@ export default function OfficeExpenseListPage() {
             <button
               type="button"
               onClick={() => navigate('/accounts-module/office-expense')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 shadow-2xs transition active:scale-[0.98]"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-petrol-600 hover:bg-petrol-700 shadow-2xs transition active:scale-[0.98]"
             >
               <Plus size={15} strokeWidth={2.5} />
               Add Expense
@@ -898,7 +898,7 @@ export default function OfficeExpenseListPage() {
                       setViewing(null);
                       navigate(`/accounts-module/office-expense/${id}`);
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 transition"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-petrol-600 hover:bg-petrol-700 transition"
                   >
                     <Pencil size={13} />
                     Edit Record
@@ -950,18 +950,18 @@ function TrendChart({ data }) {
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-24 overflow-visible">
         <defs>
           <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#2563eb" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#2563eb" stopOpacity="0.0" />
+            <stop offset="0%" stopColor="#0f6e7c" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#0f6e7c" stopOpacity="0.0" />
           </linearGradient>
         </defs>
 
-        <line x1="0" y1={height / 2} x2={width} y2={height / 2} stroke="#f1f5f9" strokeWidth="1" strokeDasharray="3 3" />
+        <line x1="0" y1={height / 2} x2={width} y2={height / 2} stroke="#eef0f3" strokeWidth="1" strokeDasharray="3 3" />
 
         <path d={areaD} fill="url(#chartGradient)" />
-        <path d={pathD} fill="none" stroke="#2563eb" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={pathD} fill="none" stroke="#0f6e7c" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
 
         {points.map((p) => (
-          <circle key={p.key} cx={p.x} cy={p.y} r="3.5" fill="#ffffff" stroke="#2563eb" strokeWidth="2" />
+          <circle key={p.key} cx={p.x} cy={p.y} r="3.5" fill="#ffffff" stroke="#0f6e7c" strokeWidth="2" />
         ))}
       </svg>
 

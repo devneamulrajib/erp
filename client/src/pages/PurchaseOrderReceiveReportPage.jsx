@@ -159,7 +159,7 @@ export default function PurchaseOrderReceiveReportPage() {
       key: 'code',
       header: 'PO',
       render: (row) => (row.href
-        ? <Link to={row.href} className="font-semibold text-[#0f3d33] underline-offset-2 hover:underline" onClick={(e) => e.stopPropagation()}>{row.code}</Link>
+        ? <Link to={row.href} className="font-semibold text-[#0d5965] underline-offset-2 hover:underline" onClick={(e) => e.stopPropagation()}>{row.code}</Link>
         : row.code),
     },
     { key: 'project', header: 'Project' },

@@ -9,15 +9,15 @@ import Breadcrumb from '../components/Breadcrumb';
 
 // ---- Palette tokens (shared with the Work Order redesign) ----
 const C = {
-  page: 'bg-[#F6F3EC]',
+  page: 'bg-[#f6f7f9]',
   surface: 'bg-white',
-  border: 'border-[#E4DFCF]',
-  ink: 'text-[#1E2A22]',
-  inkMuted: 'text-[#6B7268]',
-  forest: 'text-[#1F5D42]',
-  forestBg: 'bg-[#1F5D42]',
-  forestBgHover: 'hover:bg-[#173F2D]',
-  forestSoft: 'bg-[#E7F0EA]',
+  border: 'border-[#e2e5ea]',
+  ink: 'text-[#222833]',
+  inkMuted: 'text-[#5f6979]',
+  forest: 'text-[#0f6e7c]',
+  forestBg: 'bg-[#0f6e7c]',
+  forestBgHover: 'hover:bg-[#0c4851]',
+  forestSoft: 'bg-[#edf7f8]',
   gold: 'text-[#946B1B]',
   goldSoft: 'bg-[#F7ECD2]',
   danger: 'text-[#A6402A]',
@@ -127,13 +127,13 @@ export default function ReceivableReportPage() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => navigate(-1)}
-              className={`inline-flex items-center gap-2 bg-white hover:bg-[#FBF9F4] ${C.ink} border ${C.border} text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm transition-colors`}
+              className={`inline-flex items-center gap-2 bg-white hover:bg-[#fafbfc] ${C.ink} border ${C.border} text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm transition-colors`}
             >
               <ArrowLeft size={16} /> Back
             </button>
             <button
               onClick={handleSendSmsToDue}
-              className={`inline-flex items-center gap-2 ${C.forestBg} ${C.forestBgHover} text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-[#1F5D42]/20 transition-colors`}
+              className={`inline-flex items-center gap-2 ${C.forestBg} ${C.forestBgHover} text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-[#0f6e7c]/20 transition-colors`}
             >
               <Send size={16} /> Send SMS to Due Customers
             </button>
@@ -142,7 +142,7 @@ export default function ReceivableReportPage() {
 
         {/* Metrics strip */}
         <div className={`grid grid-cols-1 sm:grid-cols-3 rounded-xl overflow-hidden border ${C.border} mb-6`}>
-          <Metric icon={Users} label="Customers Listed" value={rows.length.toLocaleString()} accentBorder="border-t-[#1F5D42]" iconColor={C.forest} valueColor={C.ink} />
+          <Metric icon={Users} label="Customers Listed" value={rows.length.toLocaleString()} accentBorder="border-t-[#0f6e7c]" iconColor={C.forest} valueColor={C.ink} />
           <Metric icon={Wallet} label="Total Balance" value={formatMoney(totals.balance)} accentBorder="border-t-[#946B1B]" iconColor={C.gold} valueColor={C.gold} />
           <Metric icon={TrendingDown} label="Customers With Dues" value={dueCount.toLocaleString()} accentBorder="border-t-[#A6402A]" iconColor={C.danger} valueColor={C.ink} />
         </div>
@@ -157,7 +157,7 @@ export default function ReceivableReportPage() {
                 type="date"
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
-                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#FBF9F4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25 focus:border-[#1F5D42] transition`}
+                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#fafbfc] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25 focus:border-[#0f6e7c] transition`}
               />
             </div>
             <div>
@@ -166,7 +166,7 @@ export default function ReceivableReportPage() {
                 type="date"
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
-                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#FBF9F4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25 focus:border-[#1F5D42] transition`}
+                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#fafbfc] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25 focus:border-[#0f6e7c] transition`}
               />
             </div>
             <div>
@@ -174,7 +174,7 @@ export default function ReceivableReportPage() {
               <select
                 value={contactId}
                 onChange={(e) => setContactId(e.target.value)}
-                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#FBF9F4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25 focus:border-[#1F5D42] transition`}
+                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#fafbfc] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25 focus:border-[#0f6e7c] transition`}
               >
                 <option value="">All Customers</option>
                 {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -185,7 +185,7 @@ export default function ReceivableReportPage() {
               <select
                 value={projectId}
                 onChange={(e) => setProjectId(e.target.value)}
-                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#FBF9F4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25 focus:border-[#1F5D42] transition`}
+                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#fafbfc] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25 focus:border-[#0f6e7c] transition`}
               >
                 <option value="">All Projects</option>
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -194,16 +194,16 @@ export default function ReceivableReportPage() {
           </div>
 
           {/* Export actions */}
-          <div className={`px-5 py-3 border-b ${C.border} flex items-center gap-2 bg-[#FBF9F4]`}>
+          <div className={`px-5 py-3 border-b ${C.border} flex items-center gap-2 bg-[#fafbfc]`}>
             <button
               onClick={() => window.print()}
-              className={`inline-flex items-center gap-1.5 bg-white hover:bg-[#F6F3EC] ${C.danger} border border-[#EFC9BB] text-xs font-medium px-3 py-1.5 rounded-lg transition-colors`}
+              className={`inline-flex items-center gap-1.5 bg-white hover:bg-[#f6f7f9] ${C.danger} border border-[#EFC9BB] text-xs font-medium px-3 py-1.5 rounded-lg transition-colors`}
             >
               <FileDown size={13} /> PDF
             </button>
             <button
               onClick={exportCsv}
-              className={`inline-flex items-center gap-1.5 bg-white hover:bg-[#F6F3EC] ${C.forest} border border-[#BFD9CB] text-xs font-medium px-3 py-1.5 rounded-lg transition-colors`}
+              className={`inline-flex items-center gap-1.5 bg-white hover:bg-[#f6f7f9] ${C.forest} border border-[#a8d8de] text-xs font-medium px-3 py-1.5 rounded-lg transition-colors`}
             >
               <FileSpreadsheet size={13} /> Excel
             </button>
@@ -228,7 +228,7 @@ export default function ReceivableReportPage() {
                 ) : rows.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="text-center py-14">
-                      <Users size={28} className="mx-auto text-[#C7C1AE] mb-2" />
+                      <Users size={28} className="mx-auto text-[#cbd0d8] mb-2" />
                       <p className={`${C.ink} text-sm font-medium`}>No customers found</p>
                       <p className={`${C.inkMuted} text-xs mt-0.5`}>Try adjusting your filters or date range</p>
                     </td>
@@ -237,9 +237,9 @@ export default function ReceivableReportPage() {
                   rows.map((r, i) => (
                     <tr
                       key={r.id}
-                      className={`whitespace-nowrap transition-colors hover:bg-[#F6F3EC] ${i % 2 === 1 ? 'bg-[#FBF9F4]' : 'bg-white'}`}
+                      className={`whitespace-nowrap transition-colors hover:bg-[#f6f7f9] ${i % 2 === 1 ? 'bg-[#fafbfc]' : 'bg-white'}`}
                     >
-                      <td className="px-4 py-3 text-[#9AA098]">{i + 1}</td>
+                      <td className="px-4 py-3 text-[#838c9a]">{i + 1}</td>
                       <td className={`px-4 py-3 ${C.forest} font-medium`}>{r.name}</td>
                       <td className={`px-4 py-3 text-right ${C.ink} tabular-nums`}>{formatMoney(r.openingBalance)}</td>
                       <td className={`px-4 py-3 text-right ${C.ink} tabular-nums`}>{formatMoney(r.debit)}</td>
@@ -252,7 +252,7 @@ export default function ReceivableReportPage() {
               </tbody>
               {rows.length > 0 && (
                 <tfoot>
-                  <tr className={`border-t-2 border-[#1F5D42] font-semibold ${C.goldSoft}`}>
+                  <tr className={`border-t-2 border-[#0f6e7c] font-semibold ${C.goldSoft}`}>
                     <td colSpan={2} className={`px-4 py-3 text-center ${C.ink}`}>Total</td>
                     <td className={`px-4 py-3 text-right ${C.ink} tabular-nums`}>{formatMoney(totals.opening)}</td>
                     <td className={`px-4 py-3 text-right ${C.ink} tabular-nums`}>{formatMoney(totals.debit)}</td>
@@ -272,8 +272,8 @@ export default function ReceivableReportPage() {
 
 function Metric({ icon: Icon, label, value, accentBorder, iconColor, valueColor }) {
   return (
-    <div className={`bg-white border-t-[3px] ${accentBorder} px-5 py-4 flex items-center gap-3.5 border-r border-[#E4DFCF] last:border-r-0`}>
-      <div className="w-9 h-9 rounded-lg bg-[#E7F0EA] flex items-center justify-center shrink-0">
+    <div className={`bg-white border-t-[3px] ${accentBorder} px-5 py-4 flex items-center gap-3.5 border-r border-[#e2e5ea] last:border-r-0`}>
+      <div className="w-9 h-9 rounded-lg bg-[#edf7f8] flex items-center justify-center shrink-0">
         <Icon size={16} className={iconColor} />
       </div>
       <div>

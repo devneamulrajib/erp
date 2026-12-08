@@ -93,7 +93,7 @@ export default function ModuleNav({ badgeCounts = {}, itemBadgeCounts = {}, mobi
         onClick={() => setHiddenSaved(false)}
         title="Show menu"
         aria-label="Show menu"
-        className="relative z-[99999] mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-[11px] font-semibold text-slate-600 shadow-[0_6px_18px_rgba(0,0,0,0.10)] transition hover:text-slate-900"
+        className="relative z-[99999] my-1.5 inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-xs transition hover:text-slate-900"
       >
         <LayoutGrid size={13} /> Menu <ChevronDown size={13} />
       </button>
@@ -104,11 +104,8 @@ export default function ModuleNav({ badgeCounts = {}, itemBadgeCounts = {}, mobi
     <nav
       ref={wrapperRef}
       role="menubar"
-      className={`relative z-[99999] flex w-fit max-w-[calc(100vw-24px)] items-center overflow-visible rounded-[24px] border px-1.5 py-1.5 transition-[background-color,border-color,box-shadow] duration-300 ease-out motion-reduce:transition-none ${
-        merged
-          ? 'border-stone-200/70 bg-stone-50 shadow-none'
-          : 'border-black/[0.08] bg-white shadow-[0_10px_30px_rgba(0,0,0,0.12)]'
-      }`}
+      data-merged={merged ? 'true' : 'false'}
+      className="relative z-[99999] flex w-full items-center overflow-visible"
     >
       <div
         key={resetKey}
@@ -129,7 +126,7 @@ export default function ModuleNav({ badgeCounts = {}, itemBadgeCounts = {}, mobi
             itemBadgeCounts={itemBadgeCounts}
           />
         ))}
-        <span className="mx-1 h-6 w-px shrink-0 bg-black/[0.08]" aria-hidden="true" />
+        <span className="ml-auto" aria-hidden="true" />
         <button
           type="button"
           onClick={() => {
@@ -138,7 +135,7 @@ export default function ModuleNav({ badgeCounts = {}, itemBadgeCounts = {}, mobi
           }}
           title="Hide menu"
           aria-label="Hide menu"
-          className="flex size-[34px] shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-[#f2f2f2] hover:text-slate-900"
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-900"
         >
           <ChevronUp size={16} />
         </button>

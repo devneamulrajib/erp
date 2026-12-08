@@ -14,7 +14,7 @@ export default function WorkingFinancialChart({ data }) {
             <Tooltip />
             <Legend />
             <Bar dataKey="runningProgress" fill="#f59e0b" name="Running Progress (%)" />
-            <Bar dataKey="financialProgress" fill="#3b82f6" name="Financial Progress (%)" />
+            <Bar dataKey="financialProgress" fill="#0f6e7c" name="Financial Progress (%)" />
           </BarChart>
         </ResponsiveContainer>
       )}

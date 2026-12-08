@@ -115,7 +115,7 @@ function DayCard({ day, isToday, onSaved, onHeadcount, setToast }) {
       />
       <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={255} placeholder="Note (optional), e.g. Special: birthday sweets" className={`${inputClass} mt-2`} />
       <label className="mt-2 flex items-center gap-2 text-sm text-slate-600">
-        <input type="checkbox" checked={noLunch} onChange={(e) => setNoLunch(e.target.checked)} className="size-4 accent-[#0f3d33]" />
+        <input type="checkbox" checked={noLunch} onChange={(e) => setNoLunch(e.target.checked)} className="size-4 accent-[#0d5965]" />
         No lunch this day
       </label>
       {error && <p className="mt-2 text-xs font-medium text-rose-600">{error}</p>}
@@ -190,7 +190,7 @@ function SettingsCard({ settings, onSaved, setToast }) {
       <p className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-900"><Settings2 className="size-4 text-forest" /> Lunch settings</p>
       <div className="grid gap-4 sm:grid-cols-3">
         <label className="flex items-center gap-2 text-sm text-slate-700">
-          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="size-4 accent-[#0f3d33]" />
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="size-4 accent-[#0d5965]" />
           Employees can book lunch
         </label>
         <div>

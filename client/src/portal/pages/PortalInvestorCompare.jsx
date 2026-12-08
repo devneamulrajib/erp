@@ -45,9 +45,9 @@ const H = 300;
 const PAD = { l: 52, r: 16, t: 16, b: 32 };
 
 const LINES = [
-  { key: 'invested', label: 'Invested', color: '#94A3B8', dash: '' },
-  { key: 'expectedValue', label: 'Expected value', color: '#3347B8', dash: '' },
-  { key: 'received', label: 'Received', color: '#12B886', dash: '' },
+  { key: 'invested', label: 'Invested', color: '#838c9a', dash: '' },
+  { key: 'expectedValue', label: 'Expected value', color: '#0f6e7c', dash: '' },
+  { key: 'received', label: 'Received', color: '#16a473', dash: '' },
 ];
 
 function GrowthChart({ series, asOf }) {
@@ -122,9 +122,9 @@ function GrowthChart({ series, asOf }) {
       >
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="#E3E8F2" strokeWidth="1" />
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="#e2e5ea" strokeWidth="1" />
             {!isMasked && (
-              <text x={PAD.l - 8} y={y(t) + 3} textAnchor="end" fontSize="10" fill="#94A3B8">
+              <text x={PAD.l - 8} y={y(t) + 3} textAnchor="end" fontSize="10" fill="#838c9a">
                 {compact(t)}
               </text>
             )}
@@ -132,15 +132,15 @@ function GrowthChart({ series, asOf }) {
         ))}
 
         {labelIdx.map((i) => (
-          <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="10" fill="#94A3B8">
+          <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="10" fill="#838c9a">
             {new Date(series[i].date).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' })}
           </text>
         ))}
 
         {todayIdx >= 0 && (
           <g>
-            <line x1={x(todayIdx)} x2={x(todayIdx)} y1={PAD.t} y2={H - PAD.b} stroke="#F59F00" strokeWidth="1" strokeDasharray="4 4" />
-            <text x={x(todayIdx)} y={PAD.t - 4} textAnchor="middle" fontSize="10" fontWeight="700" fill="#F59F00">
+            <line x1={x(todayIdx)} x2={x(todayIdx)} y1={PAD.t} y2={H - PAD.b} stroke="#f29a0f" strokeWidth="1" strokeDasharray="4 4" />
+            <text x={x(todayIdx)} y={PAD.t - 4} textAnchor="middle" fontSize="10" fontWeight="700" fill="#f29a0f">
               Today
             </text>
           </g>
@@ -158,7 +158,7 @@ function GrowthChart({ series, asOf }) {
           />
         ))}
 
-        <line x1={x(activeIdx)} x2={x(activeIdx)} y1={PAD.t} y2={H - PAD.b} stroke="#CBD5E1" strokeWidth="1" />
+        <line x1={x(activeIdx)} x2={x(activeIdx)} y1={PAD.t} y2={H - PAD.b} stroke="#cbd0d8" strokeWidth="1" />
         {LINES.map((l) =>
           active[l.key] != null ? (
             <circle key={l.key} cx={x(activeIdx)} cy={y(active[l.key])} r="4" fill="#fff" stroke={l.color} strokeWidth="2" />
@@ -228,7 +228,7 @@ const PortalInvestorCompare = () => {
   const periodLabel = PERIODS.find(([k]) => k === period)?.[1];
 
   return (
-    <div id="printable-statement" className="space-y-6 text-[#0B1530]">
+    <div id="printable-statement" className="space-y-6 text-[#151a22]">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link
@@ -241,14 +241,14 @@ const PortalInvestorCompare = () => {
           <p className="text-xs text-slate-500">What you invested versus what you can expect to receive</p>
         </div>
 
-        <div className="no-print flex gap-1 rounded-xl border border-[#E3E8F2] bg-white p-1 shadow-sm">
+        <div className="no-print flex gap-1 rounded-xl border border-[#e2e5ea] bg-white p-1 shadow-sm">
           {PERIODS.map(([key, label]) => (
             <button
               key={key}
               type="button"
               onClick={() => setPeriod(key)}
               className={`flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:flex-none ${
-                period === key ? 'bg-[#3347B8] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+                period === key ? 'bg-[#0f6e7c] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
               {label}
@@ -267,7 +267,7 @@ const PortalInvestorCompare = () => {
         <>
           {/* Headline numbers */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-2xl border border-[#E3E8F2] bg-white p-4 shadow-sm">
+            <div className="rounded-2xl border border-[#e2e5ea] bg-white p-4 shadow-sm">
               <p className="text-[11px] font-medium text-slate-500">You invested</p>
               <AmountText amount={s.invested} className="mt-1 block font-wealth-display text-lg font-bold sm:text-xl" />
               <p className="mt-1 text-[11px] text-slate-400">{items.length} agreement{items.length === 1 ? '' : 's'}</p>
@@ -279,12 +279,12 @@ const PortalInvestorCompare = () => {
               <AmountText amount={s.expectedValueAtHorizon} className="mt-1 block font-wealth-display text-lg font-bold text-indigo-800 sm:text-xl" />
               <p className="mt-1 text-[11px] text-indigo-600/70">by {formatDate(data.horizonDate)}</p>
             </div>
-            <div className="rounded-2xl border border-[#E3E8F2] bg-white p-4 shadow-sm">
+            <div className="rounded-2xl border border-[#e2e5ea] bg-white p-4 shadow-sm">
               <p className="text-[11px] font-medium text-slate-500">Expected profit</p>
               <AmountText amount={s.expectedProfitAtHorizon} className="mt-1 block font-wealth-display text-lg font-bold text-emerald-600 sm:text-xl" />
               <p className="mt-1 text-[11px] text-slate-400">over this period</p>
             </div>
-            <div className="rounded-2xl border border-[#E3E8F2] bg-white p-4 shadow-sm">
+            <div className="rounded-2xl border border-[#e2e5ea] bg-white p-4 shadow-sm">
               <p className="text-[11px] font-medium text-slate-500">Received so far</p>
               <AmountText amount={s.receivedToDate} className="mt-1 block font-wealth-display text-lg font-bold sm:text-xl" />
               <p className="mt-1 text-[11px] text-slate-400">of full-term return</p>
@@ -292,13 +292,13 @@ const PortalInvestorCompare = () => {
           </div>
 
           {/* Chart */}
-          <section className="rounded-2xl border border-[#E3E8F2] bg-white p-5 shadow-sm sm:p-6">
+          <section className="rounded-2xl border border-[#e2e5ea] bg-white p-5 shadow-sm sm:p-6">
             <h3 className="mb-4 font-wealth-display text-[15px] font-semibold">Invested vs. expected value</h3>
             <GrowthChart series={data.series} asOf={data.asOf} />
           </section>
 
           {/* All horizons */}
-          <section className="rounded-2xl border border-[#E3E8F2] bg-white p-5 shadow-sm sm:p-6">
+          <section className="rounded-2xl border border-[#e2e5ea] bg-white p-5 shadow-sm sm:p-6">
             <h3 className="font-wealth-display text-[15px] font-semibold">Value by time period</h3>
             <p className="mb-4 text-xs text-slate-500">Total expected value of all your agreements</p>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -322,7 +322,7 @@ const PortalInvestorCompare = () => {
           </section>
 
           {/* Per agreement */}
-          <section className="overflow-hidden rounded-2xl border border-[#E3E8F2] bg-white shadow-sm">
+          <section className="overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white shadow-sm">
             <div className="border-b border-slate-100 px-5 py-4 sm:px-6">
               <h3 className="font-wealth-display text-[15px] font-semibold">By agreement</h3>
               <p className="mt-0.5 text-xs text-slate-500">

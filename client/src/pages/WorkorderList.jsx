@@ -9,15 +9,15 @@ import {
 } from 'lucide-react';
 
 const C = {
-  page: 'bg-[#F6F3EC]',
+  page: 'bg-[#f6f7f9]',
   surface: 'bg-white',
-  border: 'border-[#E4DFCF]',
-  ink: 'text-[#1E2A22]',
-  inkMuted: 'text-[#6B7268]',
-  forest: 'text-[#1F5D42]',
-  forestBg: 'bg-[#1F5D42]',
-  forestBgHover: 'hover:bg-[#173F2D]',
-  forestSoft: 'bg-[#E7F0EA]',
+  border: 'border-[#e2e5ea]',
+  ink: 'text-[#222833]',
+  inkMuted: 'text-[#5f6979]',
+  forest: 'text-[#0f6e7c]',
+  forestBg: 'bg-[#0f6e7c]',
+  forestBgHover: 'hover:bg-[#0c4851]',
+  forestSoft: 'bg-[#edf7f8]',
   gold: 'text-[#946B1B]',
   goldSoft: 'bg-[#F7ECD2]',
   danger: 'text-[#A6402A]',
@@ -107,7 +107,7 @@ export default function WorkorderList() {
           </div>
           <button
             onClick={() => navigate('/billing/workorder')}
-            className={`inline-flex items-center gap-2 ${C.forestBg} ${C.forestBgHover} text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-[#1F5D42]/20 transition-colors`}
+            className={`inline-flex items-center gap-2 ${C.forestBg} ${C.forestBgHover} text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-[#0f6e7c]/20 transition-colors`}
           >
             <PlusCircle size={16} /> New Work Order
           </button>
@@ -121,9 +121,9 @@ export default function WorkorderList() {
 
         {/* Metrics strip */}
         <div className={`grid grid-cols-1 sm:grid-cols-3 rounded-xl overflow-hidden border ${C.border} mb-6`}>
-          <Metric icon={ClipboardList} label="Total Work Orders" value={filtered.length.toLocaleString()} accentBorder="border-t-[#1F5D42]" iconColor={C.forest} valueColor={C.ink} />
+          <Metric icon={ClipboardList} label="Total Work Orders" value={filtered.length.toLocaleString()} accentBorder="border-t-[#0f6e7c]" iconColor={C.forest} valueColor={C.ink} />
           <Metric icon={Wallet} label="Grand Total" value={grandTotal.toLocaleString()} accentBorder="border-t-[#946B1B]" iconColor={C.gold} valueColor={C.gold} />
-          <Metric icon={TrendingUp} label="Average Order Value" value={avgOrder ? avgOrder.toLocaleString(undefined, { maximumFractionDigits: 0 }) : '-'} accentBorder="border-t-[#1F5D42]" iconColor={C.forest} valueColor={C.ink} />
+          <Metric icon={TrendingUp} label="Average Order Value" value={avgOrder ? avgOrder.toLocaleString(undefined, { maximumFractionDigits: 0 }) : '-'} accentBorder="border-t-[#0f6e7c]" iconColor={C.forest} valueColor={C.ink} />
         </div>
 
         {/* Workspace */}
@@ -131,24 +131,24 @@ export default function WorkorderList() {
           {/* Toolbar */}
           <div className={`px-5 py-4 border-b ${C.border} flex flex-wrap items-center gap-3`}>
             <div className="relative flex-1 min-w-[220px]">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9AA098]" />
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#838c9a]" />
               <input
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                 placeholder="Search by code, customer, or project..."
-                className={`w-full border ${C.border} rounded-lg pl-9 pr-3 py-2 text-sm bg-[#FBF9F4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25 focus:border-[#1F5D42] transition`}
+                className={`w-full border ${C.border} rounded-lg pl-9 pr-3 py-2 text-sm bg-[#fafbfc] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25 focus:border-[#0f6e7c] transition`}
               />
             </div>
 
-            <div className={`flex items-center gap-2 border ${C.border} rounded-lg px-2.5 py-1.5 bg-[#FBF9F4]`}>
-              <CalendarRange size={14} className="text-[#9AA098] shrink-0" />
+            <div className={`flex items-center gap-2 border ${C.border} rounded-lg px-2.5 py-1.5 bg-[#fafbfc]`}>
+              <CalendarRange size={14} className="text-[#838c9a] shrink-0" />
               <input
                 type="date"
                 value={from}
                 onChange={(e) => { setFrom(e.target.value); setPage(1); }}
                 className={`text-sm bg-transparent focus:outline-none w-[124px] ${C.ink}`}
               />
-              <span className="text-[#C7C1AE]">–</span>
+              <span className="text-[#cbd0d8]">–</span>
               <input
                 type="date"
                 value={to}
@@ -159,7 +159,7 @@ export default function WorkorderList() {
                 <button
                   onClick={() => { setFrom(''); setTo(''); setPage(1); }}
                   title="Clear date filter"
-                  className="text-[#9AA098] hover:text-[#1E2A22] transition-colors"
+                  className="text-[#838c9a] hover:text-[#222833] transition-colors"
                 >
                   <X size={14} />
                 </button>
@@ -171,7 +171,7 @@ export default function WorkorderList() {
               <select
                 value={pageSize}
                 onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
-                className={`border ${C.border} rounded-lg px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25`}
+                className={`border ${C.border} rounded-lg px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25`}
               >
                 {[10, 25, 50].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
@@ -198,7 +198,7 @@ export default function WorkorderList() {
                 ) : paged.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="text-center py-14">
-                      <ClipboardList size={28} className="mx-auto text-[#C7C1AE] mb-2" />
+                      <ClipboardList size={28} className="mx-auto text-[#cbd0d8] mb-2" />
                       <p className={`${C.ink} text-sm font-medium`}>No work orders found</p>
                       <p className={`${C.inkMuted} text-xs mt-0.5`}>Try adjusting your search or date range</p>
                     </td>
@@ -207,15 +207,15 @@ export default function WorkorderList() {
                   paged.map((row, i) => (
                     <tr
                       key={row.id}
-                      className={`whitespace-nowrap align-top transition-colors hover:bg-[#F6F3EC] ${i % 2 === 1 ? 'bg-[#FBF9F4]' : 'bg-white'}`}
+                      className={`whitespace-nowrap align-top transition-colors hover:bg-[#f6f7f9] ${i % 2 === 1 ? 'bg-[#fafbfc]' : 'bg-white'}`}
                     >
-                      <td className={`px-4 py-3.5 text-[#9AA098]`}>{(page - 1) * pageSize + i + 1}</td>
+                      <td className={`px-4 py-3.5 text-[#838c9a]`}>{(page - 1) * pageSize + i + 1}</td>
                       <td className="px-4 py-3.5">
                         <span className={`inline-block ${C.forestSoft} ${C.forest} text-xs font-semibold px-2.5 py-1 rounded-md font-mono tracking-tight`}>{row.code}</span>
                       </td>
-                      <td className={`px-4 py-3.5 ${C.ink}`}>{row.project?.name || <span className="text-[#C7C1AE]">-</span>}</td>
-                      <td className={`px-4 py-3.5 ${C.ink} font-medium`}>{row.customer?.name || <span className="text-[#C7C1AE] font-normal">-</span>}</td>
-                      <td className={`px-4 py-3.5 ${C.inkMuted}`}>{row.clientOrderNo || <span className="text-[#C7C1AE]">-</span>}</td>
+                      <td className={`px-4 py-3.5 ${C.ink}`}>{row.project?.name || <span className="text-[#cbd0d8]">-</span>}</td>
+                      <td className={`px-4 py-3.5 ${C.ink} font-medium`}>{row.customer?.name || <span className="text-[#cbd0d8] font-normal">-</span>}</td>
+                      <td className={`px-4 py-3.5 ${C.inkMuted}`}>{row.clientOrderNo || <span className="text-[#cbd0d8]">-</span>}</td>
                       <td className={`px-4 py-3.5 ${C.inkMuted}`}>{fmtDate(row.date)}</td>
                       <td className={`px-4 py-3.5 text-right font-semibold ${C.gold} tabular-nums`}>{num(row.grandTotal).toLocaleString()}</td>
                       <td className={`px-4 py-3.5 ${C.inkMuted}`}>{row.addedBy || 'Admin'}</td>
@@ -244,7 +244,7 @@ export default function WorkorderList() {
               </tbody>
               {filtered.length > 0 && (
                 <tfoot>
-                  <tr className={`border-t-2 border-[#1F5D42] font-semibold ${C.goldSoft}`}>
+                  <tr className={`border-t-2 border-[#0f6e7c] font-semibold ${C.goldSoft}`}>
                     <td colSpan={6} className={`px-4 py-3 text-right ${C.ink}`}>Total</td>
                     <td className={`px-4 py-3 text-right ${C.gold} tabular-nums`}>{grandTotal.toLocaleString()}</td>
                     <td colSpan={2}></td>
@@ -265,7 +265,7 @@ export default function WorkorderList() {
               <button
                 disabled={page === 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className={`px-3 py-1.5 rounded-lg text-sm bg-white border ${C.border} ${C.inkMuted} hover:bg-[#FBF9F4] disabled:opacity-40 disabled:hover:bg-white transition-colors`}
+                className={`px-3 py-1.5 rounded-lg text-sm bg-white border ${C.border} ${C.inkMuted} hover:bg-[#fafbfc] disabled:opacity-40 disabled:hover:bg-white transition-colors`}
               >
                 Previous
               </button>
@@ -273,7 +273,7 @@ export default function WorkorderList() {
               <button
                 disabled={page === totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className={`px-3 py-1.5 rounded-lg text-sm bg-white border ${C.border} ${C.inkMuted} hover:bg-[#FBF9F4] disabled:opacity-40 disabled:hover:bg-white transition-colors`}
+                className={`px-3 py-1.5 rounded-lg text-sm bg-white border ${C.border} ${C.inkMuted} hover:bg-[#fafbfc] disabled:opacity-40 disabled:hover:bg-white transition-colors`}
               >
                 Next
               </button>
@@ -303,7 +303,7 @@ function ActionIcon({ title, onClick, children, variant = 'default' }) {
   const base = 'w-8 h-8 flex items-center justify-center rounded-lg border transition-colors';
   const styles = variant === 'danger'
     ? `${C.border} ${C.inkMuted} hover:${C.dangerSoft} hover:border-[#EFC9BB] hover:${C.danger}`
-    : `${C.border} ${C.inkMuted} hover:${C.forestSoft} hover:border-[#BFD9CB] hover:${C.forest}`;
+    : `${C.border} ${C.inkMuted} hover:${C.forestSoft} hover:border-[#a8d8de] hover:${C.forest}`;
   return (
     <button type="button" title={title} aria-label={title} onClick={onClick} className={`${base} ${styles}`}>
       {children}

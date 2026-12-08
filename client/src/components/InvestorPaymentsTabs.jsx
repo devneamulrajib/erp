@@ -15,9 +15,9 @@ const errMsg = (err) => err.response?.data?.message || err.message || 'Something
 
 const panelCls = 'rounded-xl border border-[#EEF0F4] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]';
 const inputCls =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 transition placeholder:text-slate-400 focus:border-[#F6B01E] focus:outline-none focus:ring-2 focus:ring-[#F6B01E]/25';
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 transition placeholder:text-slate-400 focus:border-[#f29a0f] focus:outline-none focus:ring-2 focus:ring-[#f29a0f]/25';
 const btnPrimary =
-  'rounded-lg bg-[#F6B01E] px-4 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#e9a30f] focus:outline-none focus:ring-2 focus:ring-[#F6B01E]/60 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
+  'rounded-lg bg-[#f29a0f] px-4 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#f29a0f] focus:outline-none focus:ring-2 focus:ring-[#f29a0f]/60 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 const btnOutline =
   'rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50';
 const btnGhost =
@@ -134,7 +134,7 @@ export function PaymentsTab({ investorId, investorName, onChanged, autoOpen, onA
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-collapse text-left text-[13px]">
               <thead>
-                <tr className="bg-[#F7F8FB] text-xs text-slate-500">
+                <tr className="bg-[#f6f7f9] text-xs text-slate-500">
                   <th className="px-3 py-2.5 font-medium">Code</th>
                   <th className="px-3 py-2.5 font-medium">Date</th>
                   <th className="px-3 py-2.5 font-medium">Investment</th>
@@ -145,7 +145,7 @@ export function PaymentsTab({ investorId, investorName, onChanged, autoOpen, onA
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {money.payouts.map((p) => (
-                  <tr key={p.id} className="align-top hover:bg-[#FAFBFD]">
+                  <tr key={p.id} className="align-top hover:bg-[#fafbfc]">
                     <td className="px-3 py-3 font-semibold text-slate-800">{p.paymentCode}</td>
                     <td className="whitespace-nowrap px-3 py-3 text-slate-600">{fmtDate(p.paymentDate)}</td>
                     <td className="px-3 py-3 font-mono text-xs text-slate-600">{p.investmentCode || '—'}</td>
@@ -178,7 +178,7 @@ export function PaymentsTab({ investorId, investorName, onChanged, autoOpen, onA
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] border-collapse text-left text-[13px]">
               <thead>
-                <tr className="bg-[#F7F8FB] text-xs text-slate-500">
+                <tr className="bg-[#f6f7f9] text-xs text-slate-500">
                   <th className="px-3 py-2.5 font-medium">Code</th>
                   <th className="px-3 py-2.5 font-medium">Date</th>
                   <th className="px-3 py-2.5 font-medium">Investment</th>
@@ -188,7 +188,7 @@ export function PaymentsTab({ investorId, investorName, onChanged, autoOpen, onA
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {money.receipts.map((r) => (
-                  <tr key={r.id} className="align-top hover:bg-[#FAFBFD]">
+                  <tr key={r.id} className="align-top hover:bg-[#fafbfc]">
                     <td className="px-3 py-3 font-semibold text-slate-800">{r.receiptCode}</td>
                     <td className="whitespace-nowrap px-3 py-3 text-slate-600">{fmtDate(r.receiptDate)}</td>
                     <td className="px-3 py-3 font-mono text-xs text-slate-600">{r.investmentCode || '—'}</td>
@@ -334,7 +334,7 @@ export function BankAccountsTab({ investorId }) {
               type="checkbox"
               checked={form.isDefault}
               onChange={(e) => setForm((f) => ({ ...f, isDefault: e.target.checked }))}
-              className="h-4 w-4 rounded border-slate-300 accent-[#F6B01E]"
+              className="h-4 w-4 rounded border-slate-300 accent-[#f29a0f]"
             />
             Use as the default account
           </label>
@@ -364,7 +364,7 @@ export function BankAccountsTab({ investorId }) {
         ) : (
           <ul className="space-y-3">
             {accounts.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-slate-100 bg-[#FAFBFD] p-4">
+              <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-slate-100 bg-[#fafbfc] p-4">
                 <div>
                   <p className="text-sm font-semibold text-slate-900">
                     {a.bankName}

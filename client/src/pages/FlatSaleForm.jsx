@@ -278,7 +278,7 @@ export default function FlatSaleForm() {
             </div>
           </div>
           {visibleUnits.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-stone-200 bg-[#f6f5f0] px-4 py-6 text-sm text-slate-500">
+            <p className="rounded-lg border border-dashed border-stone-200 bg-[#f6f7f9] px-4 py-6 text-sm text-slate-500">
               No available units{project ? ' in this project' : ''}. Add a unit first, or clear the filters.
             </p>
           ) : (
@@ -291,7 +291,7 @@ export default function FlatSaleForm() {
                     type="button"
                     onClick={() => pickUnit(f)}
                     className={`rounded-xl border p-3 text-left transition ${
-                      active ? 'border-[#0f3d33] bg-[#f6f5f0] ring-2 ring-[#0f3d33]/20' : 'border-stone-200 bg-white hover:border-[#0f3d33]/40'
+                      active ? 'border-[#0d5965] bg-[#f6f7f9] ring-2 ring-[#0d5965]/20' : 'border-stone-200 bg-white hover:border-[#0d5965]/40'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -301,7 +301,7 @@ export default function FlatSaleForm() {
                       </div>
                       <StatusBadge status={f.status} />
                     </div>
-                    <p className="mt-2 text-sm font-semibold tabular-nums text-[#0f3d33]">{formatBdt(f.grandTotal)}</p>
+                    <p className="mt-2 text-sm font-semibold tabular-nums text-[#0d5965]">{formatBdt(f.grandTotal)}</p>
                     {f.size ? <p className="text-xs text-slate-400">{f.size} {unitType(f) === 'Land' ? 'units' : 'sqft'}</p> : null}
                   </button>
                 );
@@ -322,7 +322,7 @@ export default function FlatSaleForm() {
             </button>
           </div>
           {visibleCustomers.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-stone-200 bg-[#f6f5f0] px-4 py-6 text-sm text-slate-500">
+            <p className="rounded-lg border border-dashed border-stone-200 bg-[#f6f7f9] px-4 py-6 text-sm text-slate-500">
               No customers found. Add one to continue.
             </p>
           ) : (
@@ -335,14 +335,14 @@ export default function FlatSaleForm() {
                     type="button"
                     onClick={() => setCustomerId(eid(c))}
                     className={`flex w-full items-center justify-between gap-3 border-b border-stone-100 px-4 py-2.5 text-left last:border-0 ${
-                      active ? 'bg-[#f6f5f0]' : 'bg-white hover:bg-[#f6f5f0]/60'
+                      active ? 'bg-[#f6f7f9]' : 'bg-white hover:bg-[#f6f7f9]/60'
                     }`}
                   >
                     <span>
                       <span className="font-medium text-slate-900">{namedSafe(c)}</span>
                       {c.mobile || c.phone ? <span className="ml-2 text-xs text-slate-400">{c.mobile || c.phone}</span> : null}
                     </span>
-                    {active ? <span className="text-[11px] font-semibold text-[#0f3d33]">Selected</span> : null}
+                    {active ? <span className="text-[11px] font-semibold text-[#0d5965]">Selected</span> : null}
                   </button>
                 );
               })}
@@ -385,7 +385,7 @@ export default function FlatSaleForm() {
                 <input value={chequeReceiptNo} onChange={(e) => setChequeReceiptNo(e.target.value)} className={inputClass} />
               </Field>
             ) : null}
-            <div className={`${cardClass} bg-[#f6f5f0] p-4 sm:col-span-2`}>
+            <div className={`${cardClass} bg-[#f6f7f9] p-4 sm:col-span-2`}>
               <div className="grid grid-cols-3 gap-3 text-sm">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Subtotal</p>
@@ -393,7 +393,7 @@ export default function FlatSaleForm() {
                 </div>
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Grand total</p>
-                  <p className="mt-1 text-lg font-bold tabular-nums text-[#0f3d33]">{formatBdt(grandTotal)}</p>
+                  <p className="mt-1 text-lg font-bold tabular-nums text-[#0d5965]">{formatBdt(grandTotal)}</p>
                 </div>
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Still to schedule</p>
@@ -448,7 +448,7 @@ export default function FlatSaleForm() {
           </div>
           <div className="mt-4 overflow-hidden rounded-xl border border-stone-200">
             <table className="min-w-full text-sm">
-              <thead className="bg-[#f6f5f0] text-slate-600">
+              <thead className="bg-[#f6f7f9] text-slate-600">
                 <tr>
                   <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">#</th>
                   <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">Date</th>
@@ -491,7 +491,7 @@ export default function FlatSaleForm() {
           <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
             <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Unit</dt><dd className="font-medium">{selectedFlat ? `${unitNo(selectedFlat)} · ${projectName(selectedFlat, projects)}` : '—'}</dd></div>
             <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Customer</dt><dd className="font-medium">{selectedCustomer ? namedSafe(selectedCustomer) : '—'}</dd></div>
-            <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Grand total</dt><dd className="font-semibold text-[#0f3d33]">{formatBdt(grandTotal)}</dd></div>
+            <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Grand total</dt><dd className="font-semibold text-[#0d5965]">{formatBdt(grandTotal)}</dd></div>
             <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Down payment</dt><dd>{formatBdt(bookingMoney)} · {ifCheque ? 'Cheque' : 'Cash'}</dd></div>
             <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Installments</dt><dd>{installments.length} · {formatBdt(installmentTotal)}</dd></div>
             <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Sale date</dt><dd>{date || '—'}</dd></div>
@@ -499,7 +499,7 @@ export default function FlatSaleForm() {
         </StepCard>
 
         <StickyFormBar
-          summary={<>Total <span className="font-semibold text-[#0f3d33]">{formatBdt(grandTotal)}</span> · due {formatBdt(dueAmount)}</>}
+          summary={<>Total <span className="font-semibold text-[#0d5965]">{formatBdt(grandTotal)}</span> · due {formatBdt(dueAmount)}</>}
         >
           <button type="button" onClick={() => navigate('/inventory-module/flat-sale')} className={btnOutline}>Cancel</button>
           <button type="submit" disabled={submitting} className={btnPrimary}>{submitting ? 'Saving…' : (isEdit ? 'Save changes' : 'Save sale')}</button>

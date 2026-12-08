@@ -62,9 +62,9 @@ export const NAV_UI_CONFIG = {
     hoverScale: 1.015,
   },
   active: {
-    background: 'linear-gradient(135deg, #111827 0%, #1f2937 100%)',
-    color: '#ffffff',
-    boxShadow: '0 5px 16px rgba(15, 23, 42, 0.18)',
+    background: '#edf7f8',
+    color: '#0c4851',
+    boxShadow: 'none',
     borderRadius: 15,
   },
   dropdown: {
@@ -80,7 +80,7 @@ export const NAV_UI_CONFIG = {
   nested: {
     borderRadius: 14,
     padding: 7,
-    background: '#f8fafc',
+    background: '#f6f7f9',
     itemHeight: 40,
     hoverBackground: '#eef2f7',
     activeBackground: '#e9eef5',
@@ -95,14 +95,14 @@ export const NAV_UI_CONFIG = {
 };
 
 export const NAV_ACCENTS = {
-  slate:   { color: '#334155', background: '#f1f5f9' },
-  blue:    { color: '#2563eb', background: '#eff6ff' },
-  emerald: { color: '#059669', background: '#ecfdf5' },
-  amber:   { color: '#d97706', background: '#fffbeb' },
-  indigo:  { color: '#4f46e5', background: '#eef2ff' },
-  violet:  { color: '#7c3aed', background: '#f5f3ff' },
-  rose:    { color: '#e11d48', background: '#fff1f2' },
-  cyan:    { color: '#0891b2', background: '#ecfeff' },
+  slate:   { color: '#343c49', background: '#eef0f3' },
+  blue:    { color: '#0d5965', background: '#edf7f8' },
+  emerald: { color: '#0b6a4c', background: '#ecfbf4' },
+  amber:   { color: '#b15e0b', background: '#fff8eb' },
+  indigo:  { color: '#0d5965', background: '#edf7f8' },
+  violet:  { color: '#0d5965', background: '#edf7f8' },
+  rose:    { color: '#be123c', background: '#fff1f2' },
+  cyan:    { color: '#0d5965', background: '#edf7f8' },
 };
 
 /* ============================================================

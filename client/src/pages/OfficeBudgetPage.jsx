@@ -1325,7 +1325,7 @@ export default function OfficeBudgetPage() {
   });
 
   return (
-    <div className="min-h-screen w-full bg-[#f8fafc] text-slate-800 flex flex-col font-sans">
+    <div className="min-h-screen w-full bg-[#f6f7f9] text-slate-800 flex flex-col font-sans">
       <Topbar />
 
       <main className="mx-auto w-full max-w-[1440px] min-w-0 flex-1 px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-3.5">
@@ -1457,7 +1457,7 @@ export default function OfficeBudgetPage() {
             <button
               type="button"
               onClick={() => setEditingRow({})}
-              className="inline-flex flex-1 items-center justify-center gap-1 px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition sm:flex-none sm:py-1"
+              className="inline-flex flex-1 items-center justify-center gap-1 px-3 py-1.5 rounded-md bg-petrol-600 hover:bg-petrol-700 text-white text-xs font-semibold transition sm:flex-none sm:py-1"
             >
               <Plus size={13} />
               Set Budget

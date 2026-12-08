@@ -540,7 +540,7 @@ export default function EmployeeListPage() {
             {activeTab === 'employees' ? (
               <button
                 onClick={() => handleOpenEmpModal()}
-                className="inline-flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-rose-600/20 transition-colors"
+                className="inline-flex items-center gap-2 bg-petrol-600 hover:bg-petrol-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-petrol-600/20 transition-colors"
               >
                 <Plus size={16} strokeWidth={2.5} />
                 Add Employee
@@ -548,7 +548,7 @@ export default function EmployeeListPage() {
             ) : activeTab === 'advances' ? (
               <button
                 onClick={handleOpenAdvModal}
-                className="inline-flex items-center gap-2 bg-[#0f3d33] hover:bg-[#0b2e26] text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-[#0f3d33]/20 transition-colors"
+                className="inline-flex items-center gap-2 bg-[#0d5965] hover:bg-[#0b3b43] text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-[#0d5965]/20 transition-colors"
               >
                 <Plus size={16} strokeWidth={2.5} />
                 Request Advance / Loan
@@ -565,11 +565,11 @@ export default function EmployeeListPage() {
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4">
             <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Monthly Payroll Budget</div>
-            <div className="text-2xl font-bold text-rose-600">৳{totalMonthlyPayroll.toLocaleString()}</div>
+            <div className="text-2xl font-bold text-slate-950">৳{totalMonthlyPayroll.toLocaleString()}</div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4">
             <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Disbursed Advances / Loans</div>
-            <div className="text-2xl font-bold text-[#0f3d33]">৳{totalDisbursedAdvances.toLocaleString()}</div>
+            <div className="text-2xl font-bold text-[#0d5965]">৳{totalDisbursedAdvances.toLocaleString()}</div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4">
             <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Outstanding Balance</div>
@@ -579,17 +579,17 @@ export default function EmployeeListPage() {
 
         {/* Tabs */}
         <div className="flex items-center gap-6 border-b border-slate-200 mb-6 overflow-x-auto whitespace-nowrap">
-          <button onClick={() => setActiveTab('employees')} className={tabClass('employees', 'border-rose-600 text-rose-600')}>
+          <button onClick={() => setActiveTab('employees')} className={tabClass('employees', 'border-petrol-600 text-petrol-700')}>
             Employee Directory ({employees.length})
           </button>
-          <button onClick={() => setActiveTab('advances')} className={tabClass('advances', 'border-[#0f3d33] text-[#0f3d33]')}>
+          <button onClick={() => setActiveTab('advances')} className={tabClass('advances', 'border-[#0d5965] text-[#0d5965]')}>
             Advance Salary & Loans ({advances.length})
           </button>
           <button onClick={() => setActiveTab('summary')} className={tabClass('summary', 'border-amber-600 text-amber-600')}>
             <TrendingDown size={14} />
             Advance Summary ({summary.length})
           </button>
-          <button onClick={() => setActiveTab('dues')} className={tabClass('dues', 'border-[#0f3d33] text-[#0f3d33]')}>
+          <button onClick={() => setActiveTab('dues')} className={tabClass('dues', 'border-[#0d5965] text-[#0d5965]')}>
             <HandCoins size={14} />
             Dues & Salary Pending
           </button>
@@ -618,7 +618,7 @@ export default function EmployeeListPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-petrol-500/20"
               />
             </div>
 
@@ -701,7 +701,7 @@ export default function EmployeeListPage() {
                     <tr><td colSpan={9} className="text-center py-12 text-slate-400">No employees found.</td></tr>
                   ) : (
                     filteredEmployees.map((emp) => (
-                      <tr key={emp.id} className={`hover:bg-slate-50/70 transition ${selected.has(emp.id) ? 'bg-rose-50/40' : ''}`}>
+                      <tr key={emp.id} className={`hover:bg-slate-50/70 transition ${selected.has(emp.id) ? 'bg-petrol-50/60' : ''}`}>
                         <td className="px-5 py-3.5">
                           <input type="checkbox" checked={selected.has(emp.id)} onChange={() => toggleSelect(emp.id)} />
                         </td>
@@ -712,7 +712,7 @@ export default function EmployeeListPage() {
                           <div className="text-xs text-slate-400">{emp.department}</div>
                         </td>
                         <td className="px-5 py-3.5 text-slate-600 font-mono">৳{(emp.basicSalary || 0).toLocaleString()}</td>
-                        <td className="px-5 py-3.5 font-semibold text-rose-600 font-mono">৳{(emp.grossSalary || 0).toLocaleString()}</td>
+                        <td className="px-5 py-3.5 font-semibold text-slate-900 font-mono">৳{(emp.grossSalary || 0).toLocaleString()}</td>
                         <td className="px-5 py-3.5">
                           {emp.createUser ? (
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
@@ -742,7 +742,7 @@ export default function EmployeeListPage() {
                             </button>
                             <button
                               onClick={() => handleOpenEmpModal(emp)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-[#0f3d33] hover:bg-lime-50"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-[#0d5965] hover:bg-lime-50"
                               title="Edit Employee & Salary"
                             >
                               <Pencil size={15} />
@@ -789,7 +789,7 @@ export default function EmployeeListPage() {
                     <tr><td colSpan={9} className="text-center py-12 text-slate-400">No requests found.</td></tr>
                   ) : (
                     filteredAdvances.map((adv) => (
-                      <tr key={adv.id} className={`hover:bg-slate-50/70 transition ${selected.has(adv.id) ? 'bg-rose-50/40' : ''}`}>
+                      <tr key={adv.id} className={`hover:bg-slate-50/70 transition ${selected.has(adv.id) ? 'bg-petrol-50/60' : ''}`}>
                         <td className="px-5 py-3.5">
                           <input type="checkbox" checked={selected.has(adv.id)} onChange={() => toggleSelect(adv.id)} />
                         </td>
@@ -923,7 +923,7 @@ export default function EmployeeListPage() {
                     <tr><td colSpan={7} className="text-center py-12 text-slate-400">No leave requests yet.</td></tr>
                   ) : (
                     filteredLeaves.map((r) => (
-                      <tr key={r.id} className={`hover:bg-slate-50/70 transition ${selected.has(r.id) ? 'bg-rose-50/40' : ''}`}>
+                      <tr key={r.id} className={`hover:bg-slate-50/70 transition ${selected.has(r.id) ? 'bg-petrol-50/60' : ''}`}>
                         <td className="px-5 py-3.5">
                           <input type="checkbox" checked={selected.has(r.id)} onChange={() => toggleSelect(r.id)} />
                         </td>
@@ -990,7 +990,7 @@ export default function EmployeeListPage() {
                     <tr><td colSpan={5} className="text-center py-12 text-slate-400">No active employees found.</td></tr>
                   ) : (
                     filteredAttendanceEmployees.map((emp) => (
-                      <tr key={emp.id} className={`hover:bg-slate-50/70 transition ${selected.has(emp.id) ? 'bg-rose-50/40' : ''}`}>
+                      <tr key={emp.id} className={`hover:bg-slate-50/70 transition ${selected.has(emp.id) ? 'bg-petrol-50/60' : ''}`}>
                         <td className="px-5 py-3.5">
                           <input type="checkbox" checked={selected.has(emp.id)} onChange={() => toggleSelect(emp.id)} />
                         </td>
@@ -1181,7 +1181,7 @@ export default function EmployeeListPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 text-sm bg-rose-600 hover:bg-rose-700 text-white rounded-lg"
+              className="px-4 py-2 text-sm bg-petrol-600 hover:bg-petrol-700 text-white rounded-lg"
             >
               {submitting ? 'Saving...' : 'Save Employee'}
             </button>
@@ -1203,7 +1203,7 @@ export default function EmployeeListPage() {
               <button
                 type="button"
                 onClick={() => { const emp = accessEmp; closeAccessModal(); handleOpenEmpModal(emp); }}
-                className="px-4 py-2 text-sm bg-rose-600 hover:bg-rose-700 text-white rounded-lg"
+                className="px-4 py-2 text-sm bg-petrol-600 hover:bg-petrol-700 text-white rounded-lg"
               >
                 Add Email Now
               </button>
@@ -1396,7 +1396,7 @@ export default function EmployeeListPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 text-sm bg-[#0f3d33] hover:bg-[#0b2e26] text-white rounded-lg"
+              className="px-4 py-2 text-sm bg-[#0d5965] hover:bg-[#0b3b43] text-white rounded-lg"
             >
               {submitting ? 'Submitting...' : 'Submit Request'}
             </button>
@@ -1407,7 +1407,7 @@ export default function EmployeeListPage() {
       {/* Disburse Modal */}
       <Modal open={disburseModalOpen} title="Approve & Disburse (Post to Office Budget & Accounts)" onClose={() => setDisburseModalOpen(false)}>
         <form onSubmit={handleDisburse} className="space-y-4">
-          <div className="p-3 bg-lime-50 text-[#0f3d33] rounded-lg text-xs flex gap-2">
+          <div className="p-3 bg-lime-50 text-[#0d5965] rounded-lg text-xs flex gap-2">
             <AlertCircle size={16} className="shrink-0" />
             <div>
               Disbursing <strong>৳{Number(selectedAdvance?.amount).toLocaleString()}</strong> for{' '}

@@ -33,22 +33,22 @@ function instStatus(row, today) {
 }
 
 const PRINT_CSS = `
-  .inv-rpt { --forest: #0f3d33; --cream: #f6f5f0; --lime: #d9f99d; }
+  .inv-rpt { --forest: #0d5965; --cream: #f6f7f9; --lime: #fddb91; }
   .inv-paper {
     width: 210mm; max-width: 100%; margin: 0 auto; background: #fff;
-    color: #1c1917; box-shadow: 0 18px 50px rgba(15,61,51,.10);
-    border: 1px solid #e7e5e4; padding: 14mm 14mm 16mm;
+    color: #151a22; box-shadow: 0 18px 50px rgba(15,61,51,.10);
+    border: 1px solid #e2e5ea; padding: 14mm 14mm 16mm;
   }
   .inv-paper table { width: 100%; border-collapse: collapse; }
   .inv-paper thead th {
-    background: #0f3d33; color: #d9f99d; font-size: 9px; font-weight: 700;
+    background: #0d5965; color: #fddb91; font-size: 9px; font-weight: 700;
     letter-spacing: .06em; text-transform: uppercase; padding: 6px 6px;
-    border: 1px solid #0f3d33;
+    border: 1px solid #0d5965;
   }
-  .inv-paper td { border: 1px solid #e7e5e4; padding: 5px 6px; font-size: 11px; vertical-align: middle; }
-  .inv-paper .grp td { background: #0f3d33; color: #d9f99d; font-weight: 700; letter-spacing: .05em; font-size: 10px; text-transform: uppercase; border-color: #0f3d33; }
-  .inv-paper .sub td { background: #f6f5f0; color: #0f3d33; font-weight: 700; border-top: 1px solid #0f3d33; }
-  .inv-paper .grand td { background: #0f3d33; color: #d9f99d; font-weight: 700; border-color: #0f3d33; }
+  .inv-paper td { border: 1px solid #e2e5ea; padding: 5px 6px; font-size: 11px; vertical-align: middle; }
+  .inv-paper .grp td { background: #0d5965; color: #fddb91; font-weight: 700; letter-spacing: .05em; font-size: 10px; text-transform: uppercase; border-color: #0d5965; }
+  .inv-paper .sub td { background: #f6f7f9; color: #0d5965; font-weight: 700; border-top: 1px solid #0d5965; }
+  .inv-paper .grand td { background: #0d5965; color: #fddb91; font-weight: 700; border-color: #0d5965; }
   .inv-paper .alert td { background: #fff1f2; color: #9f1239; }
   .inv-paper .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .inv-paper-host {
@@ -392,29 +392,29 @@ export default function InstallmentReport() {
 
       <div className="inv-paper-host" aria-hidden="true">
         <article ref={paperRef} className="inv-paper" aria-label="Installment Report">
-          <header className="flex items-start justify-between gap-6 border-b-2 border-[#0f3d33] pb-4">
+          <header className="flex items-start justify-between gap-6 border-b-2 border-[#0d5965] pb-4">
             <div className="flex items-center gap-3">
               <img src={logo} alt="Trikon Holdings" className="h-12 w-auto object-contain" />
               <div>
-                <div className="text-lg font-bold tracking-tight text-[#0f3d33]">{COMPANY}</div>
+                <div className="text-lg font-bold tracking-tight text-[#0d5965]">{COMPANY}</div>
                 <div className="text-[11px] text-stone-500">{COMPANY_SUB}</div>
               </div>
             </div>
             <div className="text-right">
               <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-500">Official report</div>
-              <h1 className="text-xl font-bold text-[#0f3d33]">Installment Report</h1>
+              <h1 className="text-xl font-bold text-[#0d5965]">Installment Report</h1>
               <div className="mt-1 text-[11px] text-stone-600">
                 Period: <strong>{period}</strong>
                 <span className="mx-1.5 text-stone-300">·</span>
                 Generated: {generatedAt}
               </div>
               <div className="text-[11px] text-stone-500">
-                Report no. <span className="font-mono font-semibold text-[#0f3d33]">{number}</span>
+                Report no. <span className="font-mono font-semibold text-[#0d5965]">{number}</span>
               </div>
             </div>
           </header>
           <p className="mt-3 text-[11px] text-stone-500">Filters applied: <span className="text-stone-700">{filterSummary}</span></p>
-          <section className="mt-5 grid grid-cols-4 gap-px overflow-hidden rounded border border-[#0f3d33] bg-[#0f3d33]">
+          <section className="mt-5 grid grid-cols-4 gap-px overflow-hidden rounded border border-[#0d5965] bg-[#0d5965]">
             {[
               ['Receivable', kpis.receivable],
               ['Collected', kpis.collected],
@@ -423,7 +423,7 @@ export default function InstallmentReport() {
             ].map(([label, value]) => (
               <div key={label} className="bg-white px-3 py-3">
                 <div className="text-[9px] font-bold uppercase tracking-[0.1em] text-stone-500">{label}</div>
-                <div className="mt-1 text-lg font-bold tabular-nums text-[#0f3d33]">{formatBdt(value)}</div>
+                <div className="mt-1 text-lg font-bold tabular-nums text-[#0d5965]">{formatBdt(value)}</div>
               </div>
             ))}
           </section>

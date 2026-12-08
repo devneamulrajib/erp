@@ -134,7 +134,7 @@ export default function PortalPurchaseOrderView() {
             <button
               onClick={handleConfirm}
               disabled={busy}
-              className="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-5 py-2.5 rounded-lg shadow-sm disabled:opacity-50 mb-5"
+              className="inline-flex items-center gap-2 bg-petrol-600 hover:bg-petrol-700 text-white text-sm font-semibold px-5 py-2.5 rounded-lg shadow-sm disabled:opacity-50 mb-5"
             >
               <CheckCircle2 size={14} />
               Confirm Order
@@ -189,7 +189,7 @@ export default function PortalPurchaseOrderView() {
               <button
                 onClick={handleDownloadInvoice}
                 disabled={busy}
-                className="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
+                className="inline-flex items-center gap-2 bg-petrol-600 hover:bg-petrol-700 text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
               >
                 <Download size={14} /> Download Invoice
               </button>

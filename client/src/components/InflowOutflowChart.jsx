@@ -13,20 +13,20 @@ export default function InflowOutflowChart({ labels, inflow, outflow }) {
 
       <ResponsiveContainer width="100%" height={260}>
         <BarChart data={data} barGap={4}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-          <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef0f3" />
+          <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#838c9a' }} axisLine={false} tickLine={false} />
           <YAxis
-            tick={{ fontSize: 11, fill: '#94a3b8' }}
+            tick={{ fontSize: 11, fill: '#838c9a' }}
             axisLine={false}
             tickLine={false}
             tickFormatter={(v) => (v >= 1000 ? `${v / 1000}k` : v)}
           />
           <Tooltip
             formatter={(v) => `$${Number(v).toLocaleString()}`}
-            contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 12 }}
+            contentStyle={{ borderRadius: 10, border: '1px solid #e2e5ea', fontSize: 12 }}
           />
           <Bar dataKey="In" fill="#f59e0b" name="In Flow" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="Out" fill="#2563eb" name="Out Flow" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="Out" fill="#0f6e7c" name="Out Flow" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
 

@@ -308,7 +308,7 @@ export default function SaleList() {
             <div className={`${cardClass} overflow-hidden`}>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
-                  <thead className="bg-[#0f3d33] text-[#d9f99d]">
+                  <thead className="bg-[#0d5965] text-[#fddb91]">
                     <tr>
                       {['Sale', 'Date', 'Customer', 'Project / work', 'Value', 'Collection', 'Status', ''].map((h) => (
                         <th key={h} className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide">{h}</th>
@@ -317,7 +317,7 @@ export default function SaleList() {
                   </thead>
                   <tbody>
                     {pageRows.map((row) => (
-                      <tr key={eid(row)} className="border-t border-stone-100 hover:bg-[#f6f5f0]">
+                      <tr key={eid(row)} className="border-t border-stone-100 hover:bg-[#f6f7f9]">
                         <td className="px-4 py-3 font-medium text-slate-900">{row.code || '—'}</td>
                         <td className="px-4 py-3 text-slate-600">{formatDate(row.date)}</td>
                         <td className="px-4 py-3 text-slate-800">{customerName(row)}</td>

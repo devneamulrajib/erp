@@ -166,7 +166,7 @@ export default function PortalDashboard() {
               <div className="flex items-center gap-2">
                 <Link
                   to="/portal/invoices"
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl py-2.5 transition-colors"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 bg-petrol-600 hover:bg-petrol-700 text-white text-sm font-semibold rounded-xl py-2.5 transition-colors"
                 >
                   View Invoices <ArrowRight size={14} />
                 </Link>

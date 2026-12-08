@@ -200,7 +200,7 @@ export default function SalaryCard() {
   return (
     <>
       <div
-        className="rounded-3xl bg-gradient-to-br from-[#0f3d33] via-[#0f3d33] to-[#0a2d25] text-white p-4 sm:p-5 shadow-lg shadow-slate-900/10"
+        className="rounded-3xl bg-gradient-to-br from-[#0d5965] via-[#0d5965] to-[#0b3b43] text-white p-4 sm:p-5 shadow-lg shadow-slate-900/10"
         onPointerDown={() => revealed && setSecondsLeft(AUTO_HIDE_SECONDS)}
       >
         {/* Header */}

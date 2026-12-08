@@ -70,12 +70,12 @@ const STATUS_STYLES = {
   fully_returned: 'bg-slate-100 text-slate-700 ring-slate-500/20',
 };
 
-const ALLOC_COLORS = ['#3B82F6', '#22C08A', '#F6B01E', '#8B5CF6', '#EF6B6B'];
+const ALLOC_COLORS = ['#0f6e7c', '#22C08A', '#f29a0f', '#1a8291', '#EF6B6B'];
 
 const TONES = {
   amber: { box: 'bg-[#FEF6E6] border-[#FBE8C0]', icon: 'bg-[#FCE3A6] text-[#9A6A08]' },
   green: { box: 'bg-[#EAF7F1] border-[#CFEBDD]', icon: 'bg-[#C9EEDC] text-[#1B7F5A]' },
-  blue: { box: 'bg-[#EAF2FE] border-[#CFE0FB]', icon: 'bg-[#CBDDFB] text-[#2563C9]' },
+  blue: { box: 'bg-[#EAF2FE] border-[#CFE0FB]', icon: 'bg-[#CBDDFB] text-[#0f6e7c]' },
   purple: { box: 'bg-[#F2EEFC] border-[#E0D7F8]', icon: 'bg-[#DDD2F7] text-[#6D3FD0]' },
 };
 
@@ -486,7 +486,7 @@ export default function InvestorProfilePage() {
           <button
             type="button"
             onClick={() => navigate(ROUTES.list)}
-            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#F6B01E] px-5 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#e9a30f]"
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#f29a0f] px-5 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#f29a0f]"
           >
             <Icon name="arrowLeft" />
             Back to list
@@ -502,7 +502,7 @@ export default function InvestorProfilePage() {
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-[13px]">
         <thead>
-          <tr className="bg-[#F7F8FB] text-xs text-slate-500">
+          <tr className="bg-[#f6f7f9] text-xs text-slate-500">
             <th className="px-3 py-2.5 font-medium">Date</th>
             <th className="px-3 py-2.5 font-medium">Project</th>
             <th className="px-3 py-2.5 font-medium">Investment type</th>
@@ -519,7 +519,7 @@ export default function InvestorProfilePage() {
             </tr>
           ) : (
             rows.map((inv) => (
-              <tr key={inv.id || inv.code || inv.investmentCode} className="hover:bg-[#FAFBFD]">
+              <tr key={inv.id || inv.code || inv.investmentCode} className="hover:bg-[#fafbfc]">
                 <td className="whitespace-nowrap px-3 py-3 text-slate-600">
                   {formatDate(inv.investmentDate || inv.date)}
                 </td>
@@ -545,7 +545,7 @@ export default function InvestorProfilePage() {
 
   const notesBody = (
     <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-      <div className="min-h-[64px] rounded-lg border border-slate-200 bg-[#FAFBFD] px-4 py-3 text-sm leading-relaxed text-slate-700">
+      <div className="min-h-[64px] rounded-lg border border-slate-200 bg-[#fafbfc] px-4 py-3 text-sm leading-relaxed text-slate-700">
         {investor?.notes ? (
           <p className="whitespace-pre-wrap">{investor.notes}</p>
         ) : (
@@ -583,7 +583,7 @@ export default function InvestorProfilePage() {
         <button
           type="button"
           onClick={openInvestmentDrawer}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#F6B01E] px-3.5 py-2 text-[13px] font-semibold text-slate-900 transition hover:bg-[#e9a30f] focus:outline-none focus:ring-2 focus:ring-[#F6B01E]/60"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#f29a0f] px-3.5 py-2 text-[13px] font-semibold text-slate-900 transition hover:bg-[#f29a0f] focus:outline-none focus:ring-2 focus:ring-[#f29a0f]/60"
         >
           <Icon name="plus" />
           Add Investment
@@ -645,7 +645,7 @@ export default function InvestorProfilePage() {
             <button
               type="button"
               onClick={() => navigate(ROUTES.list)}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#F6B01E]/40"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#f29a0f]/40"
             >
               <Icon name="arrowLeft" />
               Back to List
@@ -653,7 +653,7 @@ export default function InvestorProfilePage() {
             <button
               type="button"
               onClick={() => navigate(ROUTES.edit(investorId))}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#F6B01E]/40"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#f29a0f]/40"
             >
               <Icon name="pencil" />
               Edit
@@ -661,7 +661,7 @@ export default function InvestorProfilePage() {
             <button
               type="button"
               onClick={openInvestmentDrawer}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#F6B01E] px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:bg-[#e9a30f] focus:outline-none focus:ring-2 focus:ring-[#F6B01E]/60 focus:ring-offset-2"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#f29a0f] px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:bg-[#f29a0f] focus:outline-none focus:ring-2 focus:ring-[#f29a0f]/60 focus:ring-offset-2"
             >
               <Icon name="plus" />
               New Investment
@@ -691,14 +691,14 @@ export default function InvestorProfilePage() {
                       className="h-full w-full rounded-full object-cover ring-4 ring-slate-100"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br from-[#FCD777] to-[#F6B01E] text-3xl font-bold text-slate-900 ring-4 ring-slate-100">
+                    <div className="flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br from-[#FCD777] to-[#f29a0f] text-3xl font-bold text-slate-900 ring-4 ring-slate-100">
                       {initialLoading ? '' : (investor?.name?.trim()?.[0] || '?').toUpperCase()}
                     </div>
                   )}
 
                   {photoBusy && (
                     <div className="absolute inset-0 flex items-center justify-center rounded-full bg-white/70">
-                      <span className="h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-[#F6B01E]" />
+                      <span className="h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-[#f29a0f]" />
                     </div>
                   )}
 
@@ -709,7 +709,7 @@ export default function InvestorProfilePage() {
                         onClick={() => fileRef.current?.click()}
                         disabled={photoBusy}
                         title={photoUrl ? 'Change photo' : 'Upload photo'}
-                        className="no-print absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#F6B01E] text-slate-900 shadow-md transition hover:scale-105 hover:bg-[#e9a30f] focus:outline-none focus:ring-2 focus:ring-[#F6B01E]/60 disabled:opacity-60"
+                        className="no-print absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#f29a0f] text-slate-900 shadow-md transition hover:scale-105 hover:bg-[#f29a0f] focus:outline-none focus:ring-2 focus:ring-[#f29a0f]/60 disabled:opacity-60"
                       >
                         <Icon name="camera" className="h-4 w-4" />
                       </button>
@@ -779,7 +779,7 @@ export default function InvestorProfilePage() {
                       )}
                     </ul>
                     {typeLabel && (
-                      <span className="mt-3 inline-block rounded-full bg-[#E6F0FE] px-3 py-1 text-xs font-medium text-[#2563C9]">
+                      <span className="mt-3 inline-block rounded-full bg-[#E6F0FE] px-3 py-1 text-xs font-medium text-[#0f6e7c]">
                         {typeLabel}
                       </span>
                     )}
@@ -853,7 +853,7 @@ export default function InvestorProfilePage() {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveTab(key)}
-                  className={`group relative inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-semibold transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F6B01E] ${
+                  className={`group relative inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-semibold transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f29a0f] ${
                     selected
                       ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/80 font-bold'
                       : 'text-slate-600 hover:bg-slate-200/50 hover:text-slate-900'
@@ -862,12 +862,12 @@ export default function InvestorProfilePage() {
                   <Icon
                     name={icon}
                     className={`h-4 w-4 transition-colors ${
-                      selected ? 'text-[#F6B01E]' : 'text-slate-400 group-hover:text-slate-600'
+                      selected ? 'text-[#f29a0f]' : 'text-slate-400 group-hover:text-slate-600'
                     }`}
                   />
                   <span>{label}</span>
                   {selected && (
-                    <span className="absolute inset-x-3 -bottom-1 h-0.5 rounded-full bg-[#F6B01E]" />
+                    <span className="absolute inset-x-3 -bottom-1 h-0.5 rounded-full bg-[#f29a0f]" />
                   )}
                 </button>
               );
@@ -1001,7 +1001,7 @@ export default function InvestorProfilePage() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('history')}
-                      className="no-print text-xs font-medium text-[#2563C9] hover:underline"
+                      className="no-print text-xs font-medium text-[#0f6e7c] hover:underline"
                     >
                       View All
                     </button>
@@ -1033,7 +1033,7 @@ export default function InvestorProfilePage() {
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-[13px]">
                       <thead>
-                        <tr className="bg-[#F7F8FB] text-xs text-slate-500">
+                        <tr className="bg-[#f6f7f9] text-xs text-slate-500">
                           <th className="px-3 py-2.5 font-medium">Project</th>
                           <th className="px-3 py-2.5 font-medium">Total Amount</th>
                           <th className="px-3 py-2.5 font-medium">Paid</th>
@@ -1050,7 +1050,7 @@ export default function InvestorProfilePage() {
                           </tr>
                         ) : (
                           scheduleRows.map((r) => (
-                            <tr key={r.project} className="hover:bg-[#FAFBFD]">
+                            <tr key={r.project} className="hover:bg-[#fafbfc]">
                               <td className="px-3 py-3 font-medium text-slate-800">{r.project}</td>
                               <td className="whitespace-nowrap px-3 py-3 tabular-nums text-slate-700">
                                 {r.total === null ? '—' : formatBDT(r.total)}
@@ -1086,7 +1086,7 @@ export default function InvestorProfilePage() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('notes')}
-                    className="no-print text-xs font-medium text-[#2563C9] hover:underline"
+                    className="no-print text-xs font-medium text-[#0f6e7c] hover:underline"
                   >
                     All notes
                   </button>

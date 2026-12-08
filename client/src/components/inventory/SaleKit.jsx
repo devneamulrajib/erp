@@ -60,20 +60,20 @@ export function SaleStatusBadge({ status }) {
 }
 
 export const INVOICE_PRINT_CSS = `
-  .sale-inv { --forest: #0f3d33; --cream: #f6f5f0; --lime: #d9f99d; }
+  .sale-inv { --forest: #0d5965; --cream: #f6f7f9; --lime: #fddb91; }
   .sale-paper {
     width: 210mm; max-width: 100%; margin: 0 auto; background: #fff;
-    color: #1c1917; box-shadow: 0 18px 50px rgba(15,61,51,.10);
-    border: 1px solid #e7e5e4; padding: 14mm 14mm 16mm;
+    color: #151a22; box-shadow: 0 18px 50px rgba(15,61,51,.10);
+    border: 1px solid #e2e5ea; padding: 14mm 14mm 16mm;
   }
   .sale-paper table { width: 100%; border-collapse: collapse; }
   .sale-paper thead th {
-    background: #0f3d33; color: #d9f99d; font-size: 9px; font-weight: 700;
+    background: #0d5965; color: #fddb91; font-size: 9px; font-weight: 700;
     letter-spacing: .06em; text-transform: uppercase; padding: 6px 6px;
-    border: 1px solid #0f3d33;
+    border: 1px solid #0d5965;
   }
-  .sale-paper td { border: 1px solid #e7e5e4; padding: 5px 6px; font-size: 11px; vertical-align: middle; }
-  .sale-paper .grand td { background: #0f3d33; color: #d9f99d; font-weight: 700; border-color: #0f3d33; }
+  .sale-paper td { border: 1px solid #e2e5ea; padding: 5px 6px; font-size: 11px; vertical-align: middle; }
+  .sale-paper .grand td { background: #0d5965; color: #fddb91; font-weight: 700; border-color: #0d5965; }
   .sale-paper .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .sale-paper-host {
     position: fixed; left: -10000px; top: 0; width: 210mm; min-height: 1px;
@@ -98,17 +98,17 @@ export function InvoicePaper({ sale, projects = [], logo, company, companySub, p
   const payments = salePayments(sale);
   return (
     <article ref={paperRef} className="sale-paper" aria-label={`Invoice ${sale.code || ''}`}>
-      <header className="flex items-start justify-between gap-6 border-b-2 border-[#0f3d33] pb-4">
+      <header className="flex items-start justify-between gap-6 border-b-2 border-[#0d5965] pb-4">
         <div className="flex items-center gap-3">
           {logo ? <img src={logo} alt={company || 'Company'} className="h-12 w-auto object-contain" /> : null}
           <div>
-            <div className="text-lg font-bold tracking-tight text-[#0f3d33]">{company}</div>
+            <div className="text-lg font-bold tracking-tight text-[#0d5965]">{company}</div>
             <div className="text-[11px] text-stone-500">{companySub}</div>
           </div>
         </div>
         <div className="text-right">
           <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-500">Invoice</div>
-          <h1 className="text-xl font-bold text-[#0f3d33]">{sale.code || 'Sale'}</h1>
+          <h1 className="text-xl font-bold text-[#0d5965]">{sale.code || 'Sale'}</h1>
           <div className="mt-1 text-[11px] text-stone-600">Date: <strong>{sale.date || '—'}</strong></div>
           {sale.refWoNo ? <div className="text-[11px] text-stone-500">Ref. {sale.refWoNo}</div> : null}
         </div>

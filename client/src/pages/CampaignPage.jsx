@@ -6,6 +6,7 @@ import {
   getCampaigns, createCampaign, updateCampaign, deleteCampaign,
 } from '../api/campaign';
 import { getLeadSources } from '../api/leadSource';
+import Topbar from '../components/Topbar';
 
 const STATUS_OPTIONS = ['Active', 'Inactive'];
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
@@ -102,14 +103,15 @@ export default function CampaignPage() {
   }
 
   return (
-    <div>
+    <div className="min-h-screen bg-slate-50">
+      <Topbar />
 
       <div className="px-6 py-4">
         <div className="flex items-center justify-between mb-4">
           <div className="text-sm text-gray-500 flex items-center gap-1">
-            <Link to="/dashboard" className="text-indigo-600 hover:underline">Home</Link>
+            <Link to="/dashboard" className="text-slate-500 hover:text-petrol-700">Home</Link>
             <span>&gt;</span>
-            <span className="text-indigo-600 flex items-center gap-0.5">
+            <span className="text-slate-500 flex items-center gap-0.5">
               Leads Management <ChevronDown size={14} />
             </span>
             <span>&gt;</span>
@@ -147,7 +149,7 @@ export default function CampaignPage() {
 
         <table className="w-full border-collapse">
           <thead>
-            <tr className="bg-indigo-500 text-white text-left text-sm">
+            <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left text-sm">
               <th className="px-3 py-2 font-medium">SL</th>
               <th className="px-3 py-2 font-medium">SOURCE</th>
               <th className="px-3 py-2 font-medium">NAME</th>

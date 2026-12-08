@@ -8,10 +8,10 @@ import { canOpenLink, readStoredUser } from '../../config/permissions';
 // Hero gradients per module, all built on the app's palette.
 const HERO_TONES = {
   emerald: 'from-[#0c2a1e] via-[#174d36] to-[#2a9d8f]',
-  indigo: 'from-[#1e1b4b] via-[#3730a3] to-[#6366f1]',
-  blue: 'from-[#0b1f44] via-[#1d4ed8] to-[#0ea5e9]',
+  indigo: 'from-[#1e1b4b] via-[#3730a3] to-[#0f6e7c]',
+  blue: 'from-[#0b1f44] via-[#0d5965] to-[#0ea5e9]',
   violet: 'from-[#2e1065] via-[#6d28d9] to-[#a855f7]',
-  slate: 'from-[#0f172a] via-[#1e293b] to-[#334155]',
+  slate: 'from-[#151a22] via-[#222833] to-[#343c49]',
 };
 
 // Icon bubble and accent colours for KPI cards.

@@ -1,6 +1,6 @@
 import { PieChart, Pie, Cell, Tooltip } from 'recharts';
 
-const PALETTE = ['#2563eb', '#7c3aed', '#0ea5e9', '#a855f7', '#6366f1', '#0891b2'];
+const PALETTE = ['#0f6e7c', '#0d5965', '#0ea5e9', '#a855f7', '#0f6e7c', '#0891b2'];
 
 export default function ExpenseDonut({ data }) {
   const total = data.reduce((sum, d) => sum + (Number(d.total) || 0), 0);

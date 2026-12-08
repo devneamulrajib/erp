@@ -141,7 +141,7 @@ function DuesChecklist({ slipId, onChange }) {
   const carried = wanted - taken;
 
   return (
-    <div className="rounded-xl border border-stone-200 bg-[#f6f5f0] p-3">
+    <div className="rounded-xl border border-stone-200 bg-[#f6f7f9] p-3">
       <p className="text-xs font-semibold text-slate-700">Dues to clear with this salary</p>
       {lines.length === 0 ? (
         <p className="mt-1 text-[11px] text-slate-500">No pending dues.</p>
@@ -149,7 +149,7 @@ function DuesChecklist({ slipId, onChange }) {
         <ul className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">
           {lines.map((l) => (
             <li key={l.key} className="flex items-center gap-2 rounded-lg bg-white px-2 py-1.5">
-              <input type="checkbox" checked={l.checked} onChange={(e) => update(l.key, { checked: e.target.checked })} className="size-4 accent-[#0f3d33]" />
+              <input type="checkbox" checked={l.checked} onChange={(e) => update(l.key, { checked: e.target.checked })} className="size-4 accent-[#0d5965]" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-slate-800" title={l.title}>{l.title}</p>
                 <p className="text-[10px] text-slate-400">
@@ -160,7 +160,7 @@ function DuesChecklist({ slipId, onChange }) {
               </div>
               <input type="number" min="0" max={l.full} step="0.01" value={l.value} disabled={!l.checked}
                 onChange={(e) => update(l.key, { value: e.target.value })}
-                className="h-8 w-24 rounded-md border border-stone-200 px-2 text-right text-xs outline-none focus:border-[#0f3d33]/50 disabled:bg-stone-50 disabled:text-slate-300" />
+                className="h-8 w-24 rounded-md border border-stone-200 px-2 text-right text-xs outline-none focus:border-[#0d5965]/50 disabled:bg-stone-50 disabled:text-slate-300" />
             </li>
           ))}
         </ul>
@@ -253,12 +253,12 @@ function PayModal({ title, slip, onClose, onConfirm }) {
           {slip ? (
             <DuesChecklist slipId={slip.id} onChange={setDueLines} />
           ) : (
-            <p className="rounded-lg bg-[#f6f5f0] px-3 py-2 text-[11px] text-slate-500">
+            <p className="rounded-lg bg-[#f6f7f9] px-3 py-2 text-[11px] text-slate-500">
               Each employee&apos;s pending dues up to this month (advance / loan installment, bills, lunch) are taken from their salary. To change one, pay that employee on their own.
             </p>
           )}
           <button onClick={confirm} disabled={busy}
-            className="w-full rounded-lg bg-[#0f3d33] py-2.5 text-sm font-semibold text-white hover:bg-[#0a2d25] disabled:opacity-60">
+            className="w-full rounded-lg bg-[#0d5965] py-2.5 text-sm font-semibold text-white hover:bg-[#0b3b43] disabled:opacity-60">
             {busy ? 'Processing…' : 'Confirm Payment'}
           </button>
         </div>
@@ -383,7 +383,7 @@ function StandingDeductionsModal({ onClose, onChanged }) {
             </div>
           )}
           <button type="submit" disabled={saving}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#0f3d33] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0b2e26] disabled:opacity-60">
+            className="inline-flex items-center gap-2 rounded-lg bg-[#0d5965] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0b3b43] disabled:opacity-60">
             <Plus size={14} /> {saving ? 'Saving…' : 'Add Standing Item'}
           </button>
         </form>
@@ -599,13 +599,13 @@ export default function PaySlipProcess() {
         <div className="mb-4 flex flex-wrap items-center gap-2">
           {mode === 'preview' && (
             <button onClick={handleGenerate} disabled={generating}
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
+              className="inline-flex items-center gap-2 rounded-lg bg-petrol-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-petrol-700 disabled:opacity-60">
               <Wallet size={15} /> {generating ? 'Generating…' : 'Generate Draft Payslips'}
             </button>
           )}
           {rows.length > 0 && (
             <button onClick={handleRequestBudget} disabled={requestingBudget}
-              className="inline-flex items-center gap-2 rounded-lg border border-lime-200 bg-lime-50 px-4 py-2.5 text-sm font-semibold text-[#0f3d33] hover:bg-lime-100 disabled:opacity-60">
+              className="inline-flex items-center gap-2 rounded-lg border border-lime-200 bg-lime-50 px-4 py-2.5 text-sm font-semibold text-[#0d5965] hover:bg-lime-100 disabled:opacity-60">
               <Banknote size={15} /> {requestingBudget ? 'Requesting…' : 'Request Budget for This Month'}
             </button>
           )}

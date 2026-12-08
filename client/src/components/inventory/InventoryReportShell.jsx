@@ -37,42 +37,42 @@ export const PROJECT_REPORT_TABS = [
   { to: '/project-module/reports/amount-usage', label: 'Amount Usage', short: 'Usage' },
 ];
 
-const CHART_COLORS = ['#0f3d33', '#2f7a63', '#84cc16', '#f59e0b', '#78716c', '#a8a29e', '#365c51', '#d6d3d1'];
+const CHART_COLORS = ['#0d5965', '#1a8291', '#f29a0f', '#f59e0b', '#5f6979', '#838c9a', '#365c51', '#cbd0d8'];
 const CARD = 'rounded-2xl border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]';
 const KPI_TILES = [
-  'bg-[#0f3d33] text-[#d9f99d]',
-  'bg-lime-100 text-[#0f3d33]',
+  'bg-[#0d5965] text-[#fddb91]',
+  'bg-lime-100 text-[#0d5965]',
   'bg-amber-50 text-amber-800',
-  'bg-stone-100 text-[#0f3d33]',
+  'bg-stone-100 text-[#0d5965]',
 ];
 
 const PRINT_CSS = `
-  .inv-rpt { --forest: #0f3d33; --cream: #f6f5f0; --lime: #d9f99d; --ink: #1c1917; --rule: #d6d3d1; }
+  .inv-rpt { --forest: #0d5965; --cream: #f6f7f9; --lime: #fddb91; --ink: #151a22; --rule: #cbd0d8; }
   .inv-rpt input[type="date"], .inv-rpt input[type="search"], .inv-rpt input[type="text"], .inv-rpt select {
-    height: 34px; border: 1px solid #e7e5e4; background: #fff; border-radius: 6px;
-    padding: 0 10px; font-size: 12px; color: #1c1917; outline: none;
+    height: 34px; border: 1px solid #e2e5ea; background: #fff; border-radius: 6px;
+    padding: 0 10px; font-size: 12px; color: #151a22; outline: none;
   }
-  .inv-rpt input:focus, .inv-rpt select:focus { border-color: #0f3d33; box-shadow: 0 0 0 3px rgba(15,61,51,.12); }
+  .inv-rpt input:focus, .inv-rpt select:focus { border-color: #0d5965; box-shadow: 0 0 0 3px rgba(15,61,51,.12); }
   .inv-paper {
     width: 210mm; max-width: 100%; margin: 0 auto; background: #fff;
-    color: #1c1917; box-shadow: 0 18px 50px rgba(15,61,51,.10);
-    border: 1px solid #e7e5e4; padding: 14mm 14mm 16mm;
+    color: #151a22; box-shadow: 0 18px 50px rgba(15,61,51,.10);
+    border: 1px solid #e2e5ea; padding: 14mm 14mm 16mm;
   }
   .inv-paper table { width: 100%; border-collapse: collapse; }
   .inv-paper thead th {
-    background: #0f3d33; color: #d9f99d; font-size: 9px; font-weight: 700;
+    background: #0d5965; color: #fddb91; font-size: 9px; font-weight: 700;
     letter-spacing: .06em; text-transform: uppercase; padding: 6px 6px;
-    border: 1px solid #0f3d33;
+    border: 1px solid #0d5965;
   }
-  .inv-paper td { border: 1px solid #e7e5e4; padding: 5px 6px; font-size: 11px; vertical-align: middle; }
-  .inv-paper .grp td { background: #0f3d33; color: #d9f99d; font-weight: 700; letter-spacing: .05em; font-size: 10px; text-transform: uppercase; border-color: #0f3d33; }
-  .inv-paper .sub td { background: #f6f5f0; color: #0f3d33; font-weight: 700; border-top: 1px solid #0f3d33; }
-  .inv-paper .grand td { background: #0f3d33; color: #d9f99d; font-weight: 700; border-color: #0f3d33; }
+  .inv-paper td { border: 1px solid #e2e5ea; padding: 5px 6px; font-size: 11px; vertical-align: middle; }
+  .inv-paper .grp td { background: #0d5965; color: #fddb91; font-weight: 700; letter-spacing: .05em; font-size: 10px; text-transform: uppercase; border-color: #0d5965; }
+  .inv-paper .sub td { background: #f6f7f9; color: #0d5965; font-weight: 700; border-top: 1px solid #0d5965; }
+  .inv-paper .grand td { background: #0d5965; color: #fddb91; font-weight: 700; border-color: #0d5965; }
   .inv-paper .alert td { background: #fff1f2; color: #9f1239; }
   .inv-paper .lead td { font-weight: 700; }
   .inv-paper .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .inv-bar { height: 7px; background: #e7e5e4; border-radius: 99px; overflow: hidden; }
-  .inv-bar > span { display: block; height: 100%; background: #0f3d33; border-radius: 99px; }
+  .inv-bar { height: 7px; background: #e2e5ea; border-radius: 99px; overflow: hidden; }
+  .inv-bar > span { display: block; height: 100%; background: #0d5965; border-radius: 99px; }
   /* Off-screen A4 host: laid out at a fixed 210mm width so html2canvas never sees 0×0.
      Never use display:none or visibility:hidden on this node. */
   .inv-paper-host {
@@ -100,18 +100,18 @@ const PRINT_CSS = `
   .inv-dash table { width: 100%; border-collapse: collapse; }
   .inv-dash thead th {
     position: sticky; top: 0; z-index: 1;
-    background: #0f3d33; color: #d9f99d; font-size: 11px; font-weight: 700;
+    background: #0d5965; color: #fddb91; font-size: 11px; font-weight: 700;
     letter-spacing: .04em; text-transform: uppercase; padding: 10px 12px;
     text-align: left; white-space: nowrap;
   }
   .inv-dash thead th.num, .inv-dash td.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .inv-dash td { padding: 9px 12px; font-size: 13px; border-bottom: 1px solid #f5f5f4; vertical-align: middle; color: #1c1917; }
-  .inv-dash tr.grp td { background: #0f3d33; color: #d9f99d; font-weight: 700; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; border-bottom: 0; }
-  .inv-dash tr.sub td { background: #f6f5f0; color: #0f3d33; font-weight: 700; border-top: 1px solid #e7e5e4; border-bottom: 1px solid #e7e5e4; }
-  .inv-dash tr.grand td { background: #0f3d33; color: #d9f99d; font-weight: 700; border: 0; }
+  .inv-dash td { padding: 9px 12px; font-size: 13px; border-bottom: 1px solid #f6f7f9; vertical-align: middle; color: #151a22; }
+  .inv-dash tr.grp td { background: #0d5965; color: #fddb91; font-weight: 700; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; border-bottom: 0; }
+  .inv-dash tr.sub td { background: #f6f7f9; color: #0d5965; font-weight: 700; border-top: 1px solid #e2e5ea; border-bottom: 1px solid #e2e5ea; }
+  .inv-dash tr.grand td { background: #0d5965; color: #fddb91; font-weight: 700; border: 0; }
   .inv-dash tr.alert td { background: #fff1f2; color: #9f1239; }
   .inv-dash tr.lead td { font-weight: 700; }
-  .inv-dash tbody tr.data:hover td { background: #f6f5f0; }
+  .inv-dash tbody tr.data:hover td { background: #f6f7f9; }
   @media print {
     @page { size: A4 portrait; margin: 10mm 10mm 12mm; }
     html, body { background: #fff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -166,7 +166,7 @@ function DownloadMenu({ onAction, busy }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         disabled={busy}
-        className="inline-flex h-9 items-center gap-2 rounded-md bg-[#0f3d33] px-3.5 text-sm font-semibold text-[#d9f99d] shadow-sm transition hover:bg-[#0a2c25] disabled:opacity-60"
+        className="inline-flex h-9 items-center gap-2 rounded-md bg-[#0d5965] px-3.5 text-sm font-semibold text-[#fddb91] shadow-sm transition hover:bg-[#0a2c25] disabled:opacity-60"
       >
         {busy ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
         Download
@@ -178,10 +178,10 @@ function DownloadMenu({ onAction, busy }) {
             <button
               key={it.id}
               type="button"
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-stone-700 hover:bg-[#f6f5f0]"
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-stone-700 hover:bg-[#f6f7f9]"
               onClick={() => { setOpen(false); onAction(it.id); }}
             >
-              <it.icon className="size-4 text-[#0f3d33]" />
+              <it.icon className="size-4 text-[#0d5965]" />
               {it.label}
             </button>
           ))}
@@ -197,7 +197,7 @@ function MiniBars({ title, items, money }) {
   if (!list.length) return null;
   return (
     <div>
-      <h3 className="mb-2 text-[10px] font-bold uppercase tracking-[0.1em] text-[#0f3d33]">{title}</h3>
+      <h3 className="mb-2 text-[10px] font-bold uppercase tracking-[0.1em] text-[#0d5965]">{title}</h3>
       <ul className="space-y-1.5">
         {list.map((it) => (
           <li key={it.name} className="grid grid-cols-[1fr_90px_72px] items-center gap-2">
@@ -205,7 +205,7 @@ function MiniBars({ title, items, money }) {
             <div className="inv-bar">
               <span style={{ width: `${(Math.abs(Number(it.value) || 0) / max) * 100}%` }} />
             </div>
-            <span className="text-right text-[11px] font-semibold tabular-nums text-[#0f3d33]">
+            <span className="text-right text-[11px] font-semibold tabular-nums text-[#0d5965]">
               {money ? formatBdt(it.value) : formatQty(it.value)}
             </span>
           </li>
@@ -268,7 +268,7 @@ function LedgerSection({ sec, cols, onRowClick }) {
       {(sec.rows || []).map((row, i) => (
         <tr
           key={row.__id || i}
-          className={`${row.__alert ? 'alert' : ''} ${row.__lead ? 'lead' : ''} ${onRowClick ? 'cursor-pointer hover:bg-[#f6f5f0]' : ''}`}
+          className={`${row.__alert ? 'alert' : ''} ${row.__lead ? 'lead' : ''} ${onRowClick ? 'cursor-pointer hover:bg-[#f6f7f9]' : ''}`}
           onClick={onRowClick ? () => onRowClick(row) : undefined}
         >
           {cols.map((c) => (
@@ -298,24 +298,24 @@ function ReportPaper({
 }) {
   return (
     <article ref={paperRef} className="inv-paper" aria-label={title}>
-      <header className="flex items-start justify-between gap-6 border-b-2 border-[#0f3d33] pb-4">
+      <header className="flex items-start justify-between gap-6 border-b-2 border-[#0d5965] pb-4">
         <div className="flex items-center gap-3">
           <img src={logo} alt="Trikon Holdings" className="h-12 w-auto object-contain" />
           <div>
-            <div className="text-lg font-bold tracking-tight text-[#0f3d33]">{COMPANY}</div>
+            <div className="text-lg font-bold tracking-tight text-[#0d5965]">{COMPANY}</div>
             <div className="text-[11px] text-stone-500">{companySub}</div>
           </div>
         </div>
         <div className="text-right">
           <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-500">Official report</div>
-          <h1 className="text-xl font-bold text-[#0f3d33]">{title}</h1>
+          <h1 className="text-xl font-bold text-[#0d5965]">{title}</h1>
           <div className="mt-1 text-[11px] text-stone-600">
             Period: <strong>{period || 'All dates'}</strong>
             <span className="mx-1.5 text-stone-300">·</span>
             Generated: {generatedAt}
           </div>
           <div className="text-[11px] text-stone-500">
-            Report no. <span className="font-mono font-semibold text-[#0f3d33]">{reportNo}</span>
+            Report no. <span className="font-mono font-semibold text-[#0d5965]">{reportNo}</span>
           </div>
         </div>
       </header>
@@ -327,11 +327,11 @@ function ReportPaper({
       ) : null}
 
       {summary?.length ? (
-        <section className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded border border-[#0f3d33] bg-[#0f3d33] sm:grid-cols-4">
+        <section className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded border border-[#0d5965] bg-[#0d5965] sm:grid-cols-4">
           {summary.map((k) => (
             <div key={k.label} className="bg-white px-3 py-3">
               <div className="text-[9px] font-bold uppercase tracking-[0.1em] text-stone-500">{k.label}</div>
-              <div className="mt-1 text-lg font-bold tabular-nums text-[#0f3d33]">{k.value}</div>
+              <div className="mt-1 text-lg font-bold tabular-nums text-[#0d5965]">{k.value}</div>
               {k.hint ? <div className="text-[10px] text-stone-500">{k.hint}</div> : null}
             </div>
           ))}
@@ -380,7 +380,7 @@ function ChartTooltip({ active, payload, label, money }) {
     <div className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs shadow-md">
       <p className="mb-1 font-medium text-stone-700">{label || payload[0]?.name}</p>
       {payload.map((p) => (
-        <p key={p.dataKey || p.name} className="tabular-nums text-[#0f3d33]">
+        <p key={p.dataKey || p.name} className="tabular-nums text-[#0d5965]">
           {p.name ? `${p.name}: ` : ''}{money ? formatBdt(p.value) : formatQty(p.value)}
         </p>
       ))}
@@ -403,7 +403,7 @@ function DashChart({ chart }) {
   const pie = looksLikePie(chart, items);
   return (
     <div className={`${CARD} p-5`}>
-      <h3 className="mb-4 text-sm font-semibold text-[#0f3d33]">{chart.title}</h3>
+      <h3 className="mb-4 text-sm font-semibold text-[#0d5965]">{chart.title}</h3>
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           {pie ? (
@@ -427,9 +427,9 @@ function DashChart({ chart }) {
             </PieChart>
           ) : (
             <BarChart data={items} margin={{ top: 4, right: 8, left: 4, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" vertical={false} />
-              <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#57534e' }} interval={0} angle={items.length > 5 ? -25 : 0} height={items.length > 5 ? 56 : 28} />
-              <YAxis tick={{ fontSize: 11, fill: '#57534e' }} tickFormatter={(v) => (chart.money ? formatBdt(v).replace('৳', '') : formatQty(v))} width={72} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e5ea" vertical={false} />
+              <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475160' }} interval={0} angle={items.length > 5 ? -25 : 0} height={items.length > 5 ? 56 : 28} />
+              <YAxis tick={{ fontSize: 11, fill: '#475160' }} tickFormatter={(v) => (chart.money ? formatBdt(v).replace('৳', '') : formatQty(v))} width={72} />
               <Tooltip content={<ChartTooltip money={chart.money} />} />
               <Bar dataKey="value" name={chart.title} radius={[4, 4, 0, 0]} maxBarSize={36}>
                 {items.map((_, i) => (
@@ -529,12 +529,12 @@ function DashTable({ columns, sections, grandTotal, emptyText, onRowClick }) {
   return (
     <div className={`${CARD} overflow-hidden`}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-5 py-3">
-        <h3 className="text-sm font-semibold text-[#0f3d33]">Detailed report</h3>
+        <h3 className="text-sm font-semibold text-[#0d5965]">Detailed report</h3>
         {hasGroups ? (
           <div className="flex gap-2">
-            <button type="button" onClick={() => setAll(true)} className="text-xs font-medium text-[#0f3d33] hover:underline">Expand all</button>
+            <button type="button" onClick={() => setAll(true)} className="text-xs font-medium text-[#0d5965] hover:underline">Expand all</button>
             <span className="text-stone-300">·</span>
-            <button type="button" onClick={() => setAll(false)} className="text-xs font-medium text-[#0f3d33] hover:underline">Collapse all</button>
+            <button type="button" onClick={() => setAll(false)} className="text-xs font-medium text-[#0d5965] hover:underline">Collapse all</button>
           </div>
         ) : null}
       </div>
@@ -553,7 +553,7 @@ function DashTable({ columns, sections, grandTotal, emptyText, onRowClick }) {
                       className="inline-flex items-center gap-1 uppercase"
                     >
                       {c.header}
-                      <span className={`text-[10px] ${active ? 'text-[#d9f99d]' : 'opacity-40'}`}>
+                      <span className={`text-[10px] ${active ? 'text-[#fddb91]' : 'opacity-40'}`}>
                         {active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}
                       </span>
                     </button>
@@ -663,18 +663,18 @@ function PreviewModal({ title, onClose, children }) {
     <div className="inv-preview fixed inset-0 z-50 flex flex-col bg-stone-900/50">
       <div className="inv-print-hide flex items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-3">
         <div>
-          <p className="text-sm font-semibold text-[#0f3d33]">Report preview</p>
+          <p className="text-sm font-semibold text-[#0d5965]">Report preview</p>
           <p className="text-xs text-stone-500">{title} — this is the document that PDF, Excel, CSV and Print will use.</p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-stone-200 bg-white px-3 text-sm font-medium text-stone-700 hover:bg-[#f6f5f0]"
+          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-stone-200 bg-white px-3 text-sm font-medium text-stone-700 hover:bg-[#f6f7f9]"
         >
           <X className="size-4" /> Close
         </button>
       </div>
-      <div className="flex-1 overflow-auto bg-[#f6f5f0] px-3 py-6 sm:px-6">
+      <div className="flex-1 overflow-auto bg-[#f6f7f9] px-3 py-6 sm:px-6">
         {children}
       </div>
     </div>
@@ -739,7 +739,7 @@ export default function InventoryReportShell({
   }
 
   return (
-    <div className="inv-rpt min-h-screen bg-[#f6f5f0] text-stone-800">
+    <div className="inv-rpt min-h-screen bg-[#f6f7f9] text-stone-800">
       <style>{PRINT_CSS}</style>
       <div className="inv-print-hide">
         <Topbar />
@@ -755,8 +755,8 @@ export default function InventoryReportShell({
                   to={t.to}
                   className={() => `whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                     location.pathname === t.to
-                      ? 'bg-[#0f3d33] text-[#d9f99d]'
-                      : 'text-stone-600 hover:bg-[#f6f5f0]'
+                      ? 'bg-[#0d5965] text-[#fddb91]'
+                      : 'text-stone-600 hover:bg-[#f6f7f9]'
                   }`}
                 >
                   <span className="sm:hidden">{t.short || t.label}</span>
@@ -767,7 +767,7 @@ export default function InventoryReportShell({
             <button
               type="button"
               onClick={() => setPreview(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-stone-200 bg-white px-3 text-sm font-medium text-[#0f3d33] hover:bg-[#f6f5f0]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-stone-200 bg-white px-3 text-sm font-medium text-[#0d5965] hover:bg-[#f6f7f9]"
             >
               <Eye className="size-4" />
               <span className="hidden sm:inline">Preview report</span>
@@ -775,7 +775,7 @@ export default function InventoryReportShell({
             </button>
             <DownloadMenu onAction={onAction} busy={busy} />
           </div>
-          <div className="border-t border-stone-100 bg-[#f6f5f0]/70">
+          <div className="border-t border-stone-100 bg-[#f6f7f9]/70">
             <div className="mx-auto flex max-w-6xl flex-wrap items-end gap-3 px-3 py-3 sm:px-6">
               {filters}
               {hasFilters && onReset ? (
@@ -799,7 +799,7 @@ export default function InventoryReportShell({
               <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-500">
                 <LayoutDashboard className="size-3.5" /> {moduleLabel}
               </p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#0f3d33]">{title}</h1>
+              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#0d5965]">{title}</h1>
               <p className="mt-1 text-sm text-stone-500">
                 {period ? <>Period: <span className="font-medium text-stone-700">{period}</span></> : 'All dates'}
                 {generatedAt ? <><span className="mx-1.5 text-stone-300">·</span>Generated {generatedAt}</> : null}

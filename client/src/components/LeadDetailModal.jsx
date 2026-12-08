@@ -348,7 +348,7 @@ function RequirementsTab({ lead, areas, refreshAfter }) {
 
       <table className="w-full text-sm">
         <thead>
-          <tr className="bg-indigo-500 text-white text-left">
+          <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left">
             <th className="px-3 py-2">PRICE</th>
             <th className="px-3 py-2">DESCRIPTION</th>
             <th className="px-3 py-2">SIZE</th>
@@ -427,7 +427,7 @@ function DealNegotiationTab({ lead, refreshAfter }) {
 
       <table className="w-full text-sm">
         <thead>
-          <tr className="bg-indigo-500 text-white text-left">
+          <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left">
             <th className="px-3 py-2">#</th>
             <th className="px-3 py-2">FLAT/LAND</th>
             <th className="px-3 py-2">ACTIVITY TYPE</th>
@@ -533,7 +533,7 @@ function PropertyTab({ lead, refreshAfter }) {
       <h5 className="text-sm font-semibold text-gray-600 mb-2">Assigned to this lead</h5>
       <table className="w-full text-sm">
         <thead>
-          <tr className="bg-indigo-500 text-white text-left">
+          <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left">
             <th className="px-3 py-2">ID</th>
             <th className="px-3 py-2">PROJECT</th>
             <th className="px-3 py-2">FLAT NO</th>
@@ -574,7 +574,7 @@ function FollowUpTab({ lead }) {
   return (
     <table className="w-full text-sm">
       <thead>
-        <tr className="bg-indigo-500 text-white text-left">
+        <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left">
           <th className="px-3 py-2">DATE</th>
           <th className="px-3 py-2">FOLLOW-UP DATE</th>
           <th className="px-3 py-2">NOTE</th>
@@ -606,7 +606,7 @@ function VisitsTab({ lead }) {
   return (
     <table className="w-full text-sm">
       <thead>
-        <tr className="bg-indigo-500 text-white text-left">
+        <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left">
           <th className="px-3 py-2">DATE</th>
           <th className="px-3 py-2">NOTE</th>
           <th className="px-3 py-2">COMMENT</th>
@@ -653,7 +653,7 @@ function NoteTab({ lead, refreshAfter }) {
       </div>
       <table className="w-full text-sm">
         <thead>
-          <tr className="bg-indigo-500 text-white text-left">
+          <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left">
             <th className="px-3 py-2 w-16">SL</th>
             <th className="px-3 py-2">DATE</th>
             <th className="px-3 py-2">NOTE</th>

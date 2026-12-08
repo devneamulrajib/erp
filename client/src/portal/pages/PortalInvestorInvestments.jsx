@@ -47,7 +47,7 @@ const PortalInvestorInvestments = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-[#0B1530] font-wealth-display">Your Investments</h1>
+          <h1 className="text-xl md:text-2xl font-bold text-[#151a22] font-wealth-display">Your Investments</h1>
           <p className="text-xs text-slate-500">Agreements, return terms and maturity lifecycles</p>
         </div>
         <div className="flex gap-2">
@@ -59,7 +59,7 @@ const PortalInvestorInvestments = () => {
           </Link>
           <Link
             to="/portal/investor/compare"
-            className="rounded-xl bg-[#3347B8] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#263691]"
+            className="rounded-xl bg-[#0f6e7c] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0d5965]"
           >
             Compare returns
           </Link>
@@ -75,7 +75,7 @@ const PortalInvestorInvestments = () => {
               onClick={() => setFilterStatus(key)}
               className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
                 filterStatus === key
-                  ? 'bg-[#3347B8] text-white shadow-xs'
+                  ? 'bg-[#0f6e7c] text-white shadow-xs'
                   : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
               }`}
             >
@@ -106,12 +106,12 @@ const PortalInvestorInvestments = () => {
             <Link
               key={inv.id}
               to={`/portal/investor/investments/${inv.id}`}
-              className="rounded-2xl border border-[#E3E8F2] bg-white p-5 shadow-xs hover:border-indigo-300 hover:shadow-md transition-all group flex flex-col justify-between"
+              className="rounded-2xl border border-[#e2e5ea] bg-white p-5 shadow-xs hover:border-indigo-300 hover:shadow-md transition-all group flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div>
-                    <h3 className="text-sm font-bold text-[#0B1530] font-wealth-display group-hover:text-indigo-600 transition-colors">
+                    <h3 className="text-sm font-bold text-[#151a22] font-wealth-display group-hover:text-indigo-600 transition-colors">
                       {inv.projectName}
                     </h3>
                     <span className="text-[11px] text-slate-400 font-mono">{inv.agreementRef}</span>
@@ -126,7 +126,7 @@ const PortalInvestorInvestments = () => {
 
                 <div className="my-3">
                   <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Principal Invested</span>
-                  <AmountText amount={inv.amount} className="text-xl font-bold text-[#0B1530] font-wealth-display" />
+                  <AmountText amount={inv.amount} className="text-xl font-bold text-[#151a22] font-wealth-display" />
                 </div>
 
                 <div className="my-3">

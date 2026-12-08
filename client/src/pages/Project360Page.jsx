@@ -71,11 +71,11 @@ const STATUS_PILL = {
 };
 
 const COST_BREAKDOWN = [
-  { key: 'material', label: 'Material', color: '#0f3d33' },
-  { key: 'contractor', label: 'Contractor & services', color: '#2f7a63' },
-  { key: 'labour', label: 'Labour', color: '#84cc16' },
+  { key: 'material', label: 'Material', color: '#0d5965' },
+  { key: 'contractor', label: 'Contractor & services', color: '#1a8291' },
+  { key: 'labour', label: 'Labour', color: '#f29a0f' },
   { key: 'site', label: 'Field cash', color: '#f59e0b' },
-  { key: 'other', label: 'Other expenses', color: '#a8a29e' },
+  { key: 'other', label: 'Other expenses', color: '#838c9a' },
 ];
 
 function Pill({ status }) {
@@ -304,15 +304,15 @@ export default function Project360Page() {
                     <div className="mt-4 h-64">
                       <ResponsiveContainer width="100%" height="100%">
                         <AreaChart data={monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                          <CartesianGrid stroke="#e7e5e4" strokeDasharray="3 3" />
-                          <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#78716c' }} axisLine={false} tickLine={false} />
-                          <YAxis tick={{ fontSize: 11, fill: '#78716c' }} axisLine={false} tickLine={false} tickFormatter={(v) => Number(v).toLocaleString('en-BD')} />
+                          <CartesianGrid stroke="#e2e5ea" strokeDasharray="3 3" />
+                          <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#5f6979' }} axisLine={false} tickLine={false} />
+                          <YAxis tick={{ fontSize: 11, fill: '#5f6979' }} axisLine={false} tickLine={false} tickFormatter={(v) => Number(v).toLocaleString('en-BD')} />
                           <Tooltip
                             formatter={(v, name) => [money(v), name === 'cost' ? 'Cost' : 'Revenue']}
-                            contentStyle={{ borderRadius: 12, borderColor: '#e7e5e4' }}
+                            contentStyle={{ borderRadius: 12, borderColor: '#e2e5ea' }}
                           />
-                          <Area type="monotone" dataKey="cost" name="cost" stroke="#0f3d33" fill="#0f3d33" fillOpacity={0.18} strokeWidth={2} />
-                          <Area type="monotone" dataKey="revenue" name="revenue" stroke="#84cc16" fill="#84cc16" fillOpacity={0.25} strokeWidth={2} />
+                          <Area type="monotone" dataKey="cost" name="cost" stroke="#0d5965" fill="#0d5965" fillOpacity={0.18} strokeWidth={2} />
+                          <Area type="monotone" dataKey="revenue" name="revenue" stroke="#f29a0f" fill="#f29a0f" fillOpacity={0.25} strokeWidth={2} />
                         </AreaChart>
                       </ResponsiveContainer>
                     </div>

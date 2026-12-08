@@ -426,7 +426,7 @@ export default function PortalMaterialRequisitionView() {
           {req.convertedToPurchaseOrder && (
             <Link
               to={`/portal/orders/${req.convertedToPurchaseOrder.id}`}
-              className="flex items-center justify-between bg-slate-900 text-white rounded-2xl px-4 py-3.5 hover:bg-slate-800 transition-colors"
+              className="flex items-center justify-between bg-petrol-600 text-white rounded-2xl px-4 py-3.5 hover:bg-petrol-700 transition-colors"
             >
               <div>
                 <p className="text-xs text-slate-400 mb-0.5">Converted to Purchase Order</p>

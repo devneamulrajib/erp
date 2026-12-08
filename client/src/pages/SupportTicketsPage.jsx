@@ -478,7 +478,7 @@ function TicketDetail({ id, statusLabel, agents, onClose, onSaved }) {
                       <button
                         onClick={saveStatus}
                         disabled={busy}
-                        className="h-9 rounded-xl bg-slate-900 px-5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                        className="h-9 rounded-xl bg-petrol-600 px-5 text-xs font-semibold text-white hover:bg-petrol-700 disabled:opacity-60"
                       >
                         {busy ? 'Saving…' : 'Update status'}
                       </button>
@@ -508,7 +508,7 @@ function TicketDetail({ id, statusLabel, agents, onClose, onSaved }) {
                       <button
                         onClick={saveAssignee}
                         disabled={busy}
-                        className="h-9 rounded-xl bg-slate-900 px-5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                        className="h-9 rounded-xl bg-petrol-600 px-5 text-xs font-semibold text-white hover:bg-petrol-700 disabled:opacity-60"
                       >
                         {busy ? 'Saving…' : 'Update assignee'}
                       </button>
@@ -574,7 +574,7 @@ function TicketDetail({ id, statusLabel, agents, onClose, onSaved }) {
                     <button
                       onClick={sendMessage}
                       disabled={busy || !reply.trim()}
-                      className="h-9 rounded-xl bg-slate-900 px-5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                      className="h-9 rounded-xl bg-petrol-600 px-5 text-xs font-semibold text-white hover:bg-petrol-700 disabled:opacity-60"
                     >
                       {busy ? 'Sending…' : kind === 'note' ? 'Add note' : 'Send reply'}
                     </button>

@@ -5,7 +5,7 @@ export default function CommentsTable({ comments }) {
       <div className="bg-white rounded-lg overflow-hidden border border-gray-200">
         <table className="w-full text-sm text-left">
           <thead>
-            <tr className="bg-indigo-500 text-white">
+            <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
               <th className="py-2 px-3 font-semibold">USER</th>
               <th className="py-2 px-3 font-semibold">TITLE</th>
               <th className="py-2 px-3 font-semibold">COMMENTS</th>

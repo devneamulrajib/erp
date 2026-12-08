@@ -110,7 +110,7 @@ const PortalInvestorHistory = () => {
   const hasFilters = type !== 'all' || investmentId !== 'all' || from || to;
 
   return (
-    <div id="printable-statement" className="space-y-6 text-[#0B1530]">
+    <div id="printable-statement" className="space-y-6 text-[#151a22]">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link
@@ -134,7 +134,7 @@ const PortalInvestorHistory = () => {
           <button
             type="button"
             onClick={() => window.print()}
-            className="rounded-xl bg-[#3347B8] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#263691]"
+            className="rounded-xl bg-[#0f6e7c] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0d5965]"
           >
             Print
           </button>
@@ -142,7 +142,7 @@ const PortalInvestorHistory = () => {
       </div>
 
       {/* Filters */}
-      <div className="no-print space-y-3 rounded-2xl border border-[#E3E8F2] bg-white p-4 shadow-sm">
+      <div className="no-print space-y-3 rounded-2xl border border-[#e2e5ea] bg-white p-4 shadow-sm">
         <div className="flex gap-1.5 overflow-x-auto">
           {TYPE_TABS.map(([key, label]) => (
             <button
@@ -150,7 +150,7 @@ const PortalInvestorHistory = () => {
               type="button"
               onClick={() => setType(key)}
               className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                type === key ? 'bg-[#3347B8] text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                type === key ? 'bg-[#0f6e7c] text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
               {label}
@@ -195,15 +195,15 @@ const PortalInvestorHistory = () => {
       {/* Summary */}
       {data && (
         <div className="grid grid-cols-3 gap-3">
-          <div className="rounded-2xl border border-[#E3E8F2] bg-white p-4 shadow-sm">
+          <div className="rounded-2xl border border-[#e2e5ea] bg-white p-4 shadow-sm">
             <p className="text-[11px] font-medium text-slate-500">Invested</p>
             <AmountText amount={data.summary.totalInvested} className="mt-1 block font-wealth-display text-base font-bold sm:text-xl" />
           </div>
-          <div className="rounded-2xl border border-[#E3E8F2] bg-white p-4 shadow-sm">
+          <div className="rounded-2xl border border-[#e2e5ea] bg-white p-4 shadow-sm">
             <p className="text-[11px] font-medium text-slate-500">Received</p>
             <AmountText amount={data.summary.totalReceived} className="mt-1 block font-wealth-display text-base font-bold text-emerald-600 sm:text-xl" />
           </div>
-          <div className="rounded-2xl border border-[#E3E8F2] bg-white p-4 shadow-sm">
+          <div className="rounded-2xl border border-[#e2e5ea] bg-white p-4 shadow-sm">
             <p className="text-[11px] font-medium text-slate-500">Entries</p>
             <span className="mt-1 block font-wealth-display text-base font-bold sm:text-xl">{data.summary.eventsCount}</span>
           </div>
@@ -222,7 +222,7 @@ const PortalInvestorHistory = () => {
           {grouped.map((group) => (
             <section key={group.label}>
               <h2 className="mb-2 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">{group.label}</h2>
-              <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-[#E3E8F2] bg-white shadow-sm">
+              <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white shadow-sm">
                 {group.items.map((ev) => {
                   const s = STYLE[ev.type];
                   return (
@@ -269,7 +269,7 @@ const PortalInvestorHistory = () => {
                       </div>
                       <AmountText
                         amount={ev.amount}
-                        className={`shrink-0 text-sm font-bold ${ev.type === 'payment' ? 'text-emerald-600' : 'text-[#0B1530]'}`}
+                        className={`shrink-0 text-sm font-bold ${ev.type === 'payment' ? 'text-emerald-600' : 'text-[#151a22]'}`}
                       />
                     </li>
                   );

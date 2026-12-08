@@ -264,7 +264,7 @@ export default function MaterialUsageList() {
             <div className="hidden overflow-x-auto md:block">
               <table className="min-w-full text-sm">
                 <thead>
-                  <tr className="border-b border-stone-200 bg-forest text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-lime-200">
+                  <tr className="border-b border-stone-200 bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                     {['Code', 'Date', 'Project', 'Work / Staff', 'Items', 'Value', 'Approval', ''].map((h, i) => (
                       <th key={i} className="whitespace-nowrap px-3 py-2.5 font-semibold">{h || <span className="sr-only">Actions</span>}</th>
                     ))}

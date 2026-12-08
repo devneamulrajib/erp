@@ -35,9 +35,9 @@ const errMsg = (err) => err.response?.data?.message || err.message || 'Something
 
 const panelCls = 'rounded-xl border border-[#EEF0F4] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]';
 const inputCls =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 transition placeholder:text-slate-400 focus:border-[#F6B01E] focus:outline-none focus:ring-2 focus:ring-[#F6B01E]/25';
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 transition placeholder:text-slate-400 focus:border-[#f29a0f] focus:outline-none focus:ring-2 focus:ring-[#f29a0f]/25';
 const btnPrimary =
-  'rounded-lg bg-[#F6B01E] px-4 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#e9a30f] focus:outline-none focus:ring-2 focus:ring-[#F6B01E]/60 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
+  'rounded-lg bg-[#f29a0f] px-4 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#f29a0f] focus:outline-none focus:ring-2 focus:ring-[#f29a0f]/60 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 const btnGhost =
   'rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50';
 
@@ -230,7 +230,7 @@ export function DocumentsTab({ investorId, investments = [] }) {
             </select>
           </Label>
           <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
-            <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} className="h-4 w-4 rounded border-slate-300 accent-[#F6B01E]" />
+            <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} className="h-4 w-4 rounded border-slate-300 accent-[#f29a0f]" />
             Visible to the investor in their portal
           </label>
           {error && (
@@ -255,7 +255,7 @@ export function DocumentsTab({ investorId, investments = [] }) {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-collapse text-left text-[13px]">
               <thead>
-                <tr className="bg-[#F7F8FB] text-xs text-slate-500">
+                <tr className="bg-[#f6f7f9] text-xs text-slate-500">
                   <th className="px-3 py-2.5 font-medium">Document</th>
                   <th className="px-3 py-2.5 font-medium">Category</th>
                   <th className="px-3 py-2.5 font-medium">Investment</th>
@@ -267,7 +267,7 @@ export function DocumentsTab({ investorId, investments = [] }) {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {docs.map((d) => (
-                  <tr key={d.id} className="hover:bg-[#FAFBFD]">
+                  <tr key={d.id} className="hover:bg-[#fafbfc]">
                     <td className="px-3 py-3">
                       <p className="font-medium text-slate-800">{d.title}</p>
                       <p className="max-w-[220px] truncate text-xs text-slate-500">{d.originalName}</p>
@@ -427,7 +427,7 @@ export function CommunicationTab({ investorId }) {
         ) : (
           <ul className="space-y-3">
             {items.map((m) => (
-              <li key={m.id} className="rounded-lg border border-slate-100 bg-[#FAFBFD] p-4">
+              <li key={m.id} className="rounded-lg border border-slate-100 bg-[#fafbfc] p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <Pill tone={m.channel === 'portal' ? 'blue' : 'slate'}>{channelLabel(m.channel)}</Pill>
                   <span className="text-xs text-slate-500">{directionLabel(m)}</span>
@@ -550,7 +550,7 @@ export function NotesTab({ investorId, legacyNotes = '' }) {
         ) : (
           <ul className="space-y-3">
             {notes.map((n) => (
-              <li key={n.id} className="rounded-lg border border-slate-100 bg-[#FAFBFD] p-4">
+              <li key={n.id} className="rounded-lg border border-slate-100 bg-[#fafbfc] p-4">
                 <p className="whitespace-pre-wrap text-sm text-slate-800">{n.body}</p>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-slate-400">

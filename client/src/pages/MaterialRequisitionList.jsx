@@ -421,49 +421,22 @@ function ActionBtn({ icon: Icon, label, onClick, tone = 'slate', badge, title })
 
 /* Colorful summary stat card */
 function StatCard({ icon: Icon, label, value, theme }) {
-  const themes = {
-    indigo: {
-      wrap: 'bg-gradient-to-br from-indigo-500 to-indigo-600',
-      ring: 'ring-1 ring-indigo-400/40',
-      iconWrap: 'bg-white/15 text-white',
-      label: 'text-indigo-100',
-      value: 'text-white',
-    },
-    sky: {
-      wrap: 'bg-gradient-to-br from-sky-500 to-blue-600',
-      ring: 'ring-1 ring-sky-400/40',
-      iconWrap: 'bg-white/15 text-white',
-      label: 'text-sky-100',
-      value: 'text-white',
-    },
-    amber: {
-      wrap: 'bg-gradient-to-br from-amber-400 to-orange-500',
-      ring: 'ring-1 ring-amber-300/40',
-      iconWrap: 'bg-white/20 text-white',
-      label: 'text-amber-50',
-      value: 'text-white',
-    },
-    emerald: {
-      wrap: 'bg-gradient-to-br from-emerald-500 to-teal-600',
-      ring: 'ring-1 ring-emerald-400/40',
-      iconWrap: 'bg-white/15 text-white',
-      label: 'text-emerald-100',
-      value: 'text-white',
-    },
+  const tones = {
+    indigo: 'bg-petrol-50 text-petrol-700 ring-petrol-100',
+    violet: 'bg-petrol-50 text-petrol-700 ring-petrol-100',
+    sky: 'bg-sky-50 text-sky-700 ring-sky-100',
+    amber: 'bg-amber-50 text-amber-700 ring-amber-100',
+    rose: 'bg-rose-50 text-rose-700 ring-rose-100',
+    emerald: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
   };
-  const t = themes[theme] || themes.indigo;
   return (
-    <div className={`relative overflow-hidden rounded-2xl ${t.wrap} ${t.ring} px-4 py-3.5 shadow-sm`}>
-      <div className="absolute -right-4 -top-4 w-20 h-20 rounded-full bg-white/10" />
-      <div className="absolute -right-1 -bottom-6 w-16 h-16 rounded-full bg-white/10" />
-      <div className="relative flex items-center gap-3">
-        <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${t.iconWrap}`}>
-          <Icon size={18} strokeWidth={2.25} />
-        </div>
-        <div>
-          <div className={`text-[11px] font-medium uppercase tracking-wide ${t.label}`}>{label}</div>
-          <div className={`text-xl font-semibold leading-tight ${t.value}`}>{value}</div>
-        </div>
+    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-xs">
+      <div className={`flex size-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ${tones[theme] || tones.indigo}`}>
+        <Icon size={17} strokeWidth={2} />
+      </div>
+      <div className="min-w-0">
+        <div className="truncate text-xs font-medium text-slate-500">{label}</div>
+        <div className="text-xl font-semibold leading-tight tracking-tight text-slate-950 tabular-nums">{value}</div>
       </div>
     </div>
   );

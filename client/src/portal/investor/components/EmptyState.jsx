@@ -8,7 +8,7 @@ const EmptyState = ({ title = 'No data available', description, actionLabel, onA
           <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
         </svg>
       </div>
-      <h4 className="text-sm font-semibold text-[#0B1530] font-wealth-display">{title}</h4>
+      <h4 className="text-sm font-semibold text-[#151a22] font-wealth-display">{title}</h4>
       {description && <p className="mt-1 text-xs text-slate-500 max-w-sm mx-auto font-wealth-body">{description}</p>}
       {actionLabel && (
         <button

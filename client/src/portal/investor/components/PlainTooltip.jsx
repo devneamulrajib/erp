@@ -18,7 +18,7 @@ const PlainTooltip = ({ term, explanation }) => {
 
       {visible && (
         <span className="absolute bottom-full left-1/2 z-40 mb-2 -translate-x-1/2 whitespace-normal rounded-xl border border-slate-200 bg-white p-3 text-xs font-normal text-slate-700 shadow-xl max-w-xs w-64 leading-relaxed font-wealth-body animate-fadeIn">
-          <strong className="block font-semibold text-[#0B1530] mb-1">{term}</strong>
+          <strong className="block font-semibold text-[#151a22] mb-1">{term}</strong>
           {explanation}
         </span>
       )}

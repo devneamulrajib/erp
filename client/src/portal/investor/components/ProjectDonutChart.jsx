@@ -1,12 +1,12 @@
 import React from 'react';
 import AmountText from './AmountText';
 
-const PALETTE = ['#0f3d33', '#65a30d', '#c5a44e', '#1d6b5c', '#78716c'];
+const PALETTE = ['#0d5965', '#d67c08', '#c5a44e', '#1d6b5c', '#5f6979'];
 
 const ProjectDonutChart = ({ allocation = [] }) => {
   if (!allocation || allocation.length === 0) {
     return (
-      <div className="rounded-2xl border border-stone-200 bg-[#f6f5f0] p-6 text-center text-xs text-stone-500">
+      <div className="rounded-2xl border border-stone-200 bg-[#f6f7f9] p-6 text-center text-xs text-stone-500">
         No active capital distribution.
       </div>
     );
@@ -28,7 +28,7 @@ const ProjectDonutChart = ({ allocation = [] }) => {
             cy={size / 2}
             r={radius}
             fill="transparent"
-            stroke="#F1F5F9"
+            stroke="#eef0f3"
             strokeWidth={strokeWidth}
           />
           {allocation.map((item, idx) => {
@@ -56,7 +56,7 @@ const ProjectDonutChart = ({ allocation = [] }) => {
         </svg>
         <div className="absolute text-center">
           <span className="block text-[11px] text-slate-400 font-medium uppercase tracking-wider">Spread</span>
-          <span className="block text-lg font-bold text-[#0f3d33] font-wealth-display">{allocation.length} Projects</span>
+          <span className="block text-lg font-bold text-[#0d5965] font-wealth-display">{allocation.length} Projects</span>
         </div>
       </div>
 

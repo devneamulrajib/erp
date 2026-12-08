@@ -7,7 +7,7 @@ export function PageLoader() {
     <div className="min-h-screen w-full bg-slate-50 p-4 sm:p-6" role="status" aria-live="polite">
       <span className="sr-only">Loading…</span>
       <div className="mx-auto max-w-7xl space-y-4">
-        <Skeleton className="h-28 w-full rounded-3xl" />
+        <Skeleton className="h-16 w-full rounded-2xl" />
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Skeleton className="h-20" />
           <Skeleton className="h-20" />

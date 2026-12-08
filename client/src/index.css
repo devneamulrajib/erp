@@ -1,90 +1,354 @@
 @import "tailwindcss";
 
-/* Cobalt Sky theme: the one set of ERP brand colours. Tailwind v4 turns each
-   --color-* below into utilities (bg-navy, text-cobalt, ring-cobalt/10,
-   bg-gold, hover:bg-gold-600 ...) and CSS variables (var(--color-navy)).
-   navy  = primary dark (sidebar, active menu items, dark tiles)
-   cobalt = links, focus rings, secondary accents, info badges
-   gold  = Trikon logo amber: primary buttons + active sidebar item (navy text)
-   Green/red stay Tailwind's emerald/rose/green/red for money in/out + status. */
+/* ==========================================================================
+   TRIKON ERP DESIGN SYSTEM  ("Petrol & Saffron", Dec 2026)
+   One identity for admin, role workspaces and portals.
+   - Graphite: cool neutrals for text, surfaces and borders
+   - Petrol:   brand / primary actions / focus / active navigation
+   - Saffron:  accent from the Trikon logo (highlights, badges, attention)
+   - Mint / Rose / Amber: success / danger / warning
+   Legacy colour names (slate, indigo, forest, navy, cobalt, gold, lime ...)
+   are remapped below so every existing page picks up the new identity.
+   Light theme only (no dark mode by design).
+   ========================================================================== */
 @theme {
-  --color-navy: #0b1f3a;
-  --color-navy-50: #eef2f8;
-  --color-navy-100: #d6deea;
-  --color-navy-200: #cbd5e1;
-  --color-navy-300: #94a3b8;
-  --color-navy-600: #2b4468;
-  --color-navy-700: #1e3354;
-  --color-navy-800: #13294b;
-  --color-navy-900: #0b1f3a;
-  --color-navy-950: #050b16; /* near-black: sidebar sub-menu panels */
+  --font-sans: 'Geist', 'Hind Siliguri', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  --font-display: 'Geist', 'Hind Siliguri', ui-sans-serif, system-ui, sans-serif;
 
-  --color-cobalt: #1d4ed8;
-  --color-cobalt-50: #eef3ff;
-  --color-cobalt-100: #dce6fe;
-  --color-cobalt-200: #bacdfc;
-  --color-cobalt-300: #8aa9f7;
-  --color-cobalt-400: #5a82ee;
-  --color-cobalt-500: #3563e3;
-  --color-cobalt-600: #1d4ed8;
-  --color-cobalt-700: #1a40b0;
-  --color-cobalt-800: #17358c;
-  --color-cobalt-900: #142c6e;
+  /* Neutrals: one cool "graphite" scale for every grey family */
+  --color-slate-50: #f6f7f9;
+  --color-slate-100: #eef0f3;
+  --color-slate-200: #e2e5ea;
+  --color-slate-300: #cbd0d8;
+  --color-slate-400: #838c9a;
+  --color-slate-500: #5f6979;
+  --color-slate-600: #475160;
+  --color-slate-700: #343c49;
+  --color-slate-800: #222833;
+  --color-slate-900: #151a22;
+  --color-slate-950: #0c1016;
+  --color-gray-50: #f6f7f9;
+  --color-gray-100: #eef0f3;
+  --color-gray-200: #e2e5ea;
+  --color-gray-300: #cbd0d8;
+  --color-gray-400: #838c9a;
+  --color-gray-500: #5f6979;
+  --color-gray-600: #475160;
+  --color-gray-700: #343c49;
+  --color-gray-800: #222833;
+  --color-gray-900: #151a22;
+  --color-gray-950: #0c1016;
+  --color-zinc-50: #f6f7f9;
+  --color-zinc-100: #eef0f3;
+  --color-zinc-200: #e2e5ea;
+  --color-zinc-300: #cbd0d8;
+  --color-zinc-400: #838c9a;
+  --color-zinc-500: #5f6979;
+  --color-zinc-600: #475160;
+  --color-zinc-700: #343c49;
+  --color-zinc-800: #222833;
+  --color-zinc-900: #151a22;
+  --color-zinc-950: #0c1016;
+  --color-neutral-50: #f6f7f9;
+  --color-neutral-100: #eef0f3;
+  --color-neutral-200: #e2e5ea;
+  --color-neutral-300: #cbd0d8;
+  --color-neutral-400: #838c9a;
+  --color-neutral-500: #5f6979;
+  --color-neutral-600: #475160;
+  --color-neutral-700: #343c49;
+  --color-neutral-800: #222833;
+  --color-neutral-900: #151a22;
+  --color-neutral-950: #0c1016;
+  --color-stone-50: #f6f7f9;
+  --color-stone-100: #eef0f3;
+  --color-stone-200: #e2e5ea;
+  --color-stone-300: #cbd0d8;
+  --color-stone-400: #838c9a;
+  --color-stone-500: #5f6979;
+  --color-stone-600: #475160;
+  --color-stone-700: #343c49;
+  --color-stone-800: #222833;
+  --color-stone-900: #151a22;
+  --color-stone-950: #0c1016;
+  --color-graphite: #151a22;
+  --color-graphite-50: #f6f7f9;
+  --color-graphite-100: #eef0f3;
+  --color-graphite-200: #e2e5ea;
+  --color-graphite-300: #cbd0d8;
+  --color-graphite-400: #838c9a;
+  --color-graphite-500: #5f6979;
+  --color-graphite-600: #475160;
+  --color-graphite-700: #343c49;
+  --color-graphite-800: #222833;
+  --color-graphite-900: #151a22;
+  --color-graphite-950: #0c1016;
 
-  --color-gold: #f2a92e;
-  --color-gold-50: #fef7ea;
-  --color-gold-100: #fcebcb;
-  --color-gold-200: #f9d9a0;
-  --color-gold-300: #f6c56c;
-  --color-gold-500: #f2a92e;
-  --color-gold-600: #db9216;
-  --color-gold-700: #b47510;
+  /* Brand: Petrol (all legacy indigo / violet / blue / cyan / teal map here) */
+  --color-indigo-50: #edf7f8;
+  --color-indigo-100: #d3ecef;
+  --color-indigo-200: #a8d8de;
+  --color-indigo-300: #72bcc6;
+  --color-indigo-400: #3c9caa;
+  --color-indigo-500: #1a8291;
+  --color-indigo-600: #0f6e7c;
+  --color-indigo-700: #0d5965;
+  --color-indigo-800: #0c4851;
+  --color-indigo-900: #0b3b43;
+  --color-indigo-950: #06252a;
+  --color-violet-50: #edf7f8;
+  --color-violet-100: #d3ecef;
+  --color-violet-200: #a8d8de;
+  --color-violet-300: #72bcc6;
+  --color-violet-400: #3c9caa;
+  --color-violet-500: #1a8291;
+  --color-violet-600: #0f6e7c;
+  --color-violet-700: #0d5965;
+  --color-violet-800: #0c4851;
+  --color-violet-900: #0b3b43;
+  --color-violet-950: #06252a;
+  --color-purple-50: #edf7f8;
+  --color-purple-100: #d3ecef;
+  --color-purple-200: #a8d8de;
+  --color-purple-300: #72bcc6;
+  --color-purple-400: #3c9caa;
+  --color-purple-500: #1a8291;
+  --color-purple-600: #0f6e7c;
+  --color-purple-700: #0d5965;
+  --color-purple-800: #0c4851;
+  --color-purple-900: #0b3b43;
+  --color-purple-950: #06252a;
+  --color-blue-50: #edf7f8;
+  --color-blue-100: #d3ecef;
+  --color-blue-200: #a8d8de;
+  --color-blue-300: #72bcc6;
+  --color-blue-400: #3c9caa;
+  --color-blue-500: #1a8291;
+  --color-blue-600: #0f6e7c;
+  --color-blue-700: #0d5965;
+  --color-blue-800: #0c4851;
+  --color-blue-900: #0b3b43;
+  --color-blue-950: #06252a;
+  --color-teal-50: #edf7f8;
+  --color-teal-100: #d3ecef;
+  --color-teal-200: #a8d8de;
+  --color-teal-300: #72bcc6;
+  --color-teal-400: #3c9caa;
+  --color-teal-500: #1a8291;
+  --color-teal-600: #0f6e7c;
+  --color-teal-700: #0d5965;
+  --color-teal-800: #0c4851;
+  --color-teal-900: #0b3b43;
+  --color-teal-950: #06252a;
+  --color-cyan-50: #edf7f8;
+  --color-cyan-100: #d3ecef;
+  --color-cyan-200: #a8d8de;
+  --color-cyan-300: #72bcc6;
+  --color-cyan-400: #3c9caa;
+  --color-cyan-500: #1a8291;
+  --color-cyan-600: #0f6e7c;
+  --color-cyan-700: #0d5965;
+  --color-cyan-800: #0c4851;
+  --color-cyan-900: #0b3b43;
+  --color-cyan-950: #06252a;
+  --color-petrol-50: #edf7f8;
+  --color-petrol-100: #d3ecef;
+  --color-petrol-200: #a8d8de;
+  --color-petrol-300: #72bcc6;
+  --color-petrol-400: #3c9caa;
+  --color-petrol-500: #1a8291;
+  --color-petrol-600: #0f6e7c;
+  --color-petrol-700: #0d5965;
+  --color-petrol-800: #0c4851;
+  --color-petrol-900: #0b3b43;
+  --color-petrol-950: #06252a;
+  --color-petrol: #0f6e7c;
 
-  /* Workspace theme for role users (accountant etc.): light cards on a cream
-     page, forest-green primary, lime accent (Tailwind's lime-200 #d9f99d).
-     Admin screens keep the navy/cobalt/gold tokens above. */
-  --color-forest: #0f3d33;
-  --color-forest-50: #eef5f2;
-  --color-forest-100: #d5e8e0;
-  --color-forest-200: #a9cfc0;
-  --color-forest-600: #1a5446;
-  --color-forest-700: #144a3d;
-  --color-forest-800: #0f3d33;
-  --color-forest-900: #0a2d25;
-  --color-cream: #f6f5f0;
+  /* Accent: Saffron (from the Trikon logo amber) */
+  --color-lime-50: #fff8eb;
+  --color-lime-100: #feedc8;
+  --color-lime-200: #fddb91;
+  --color-lime-300: #fbc55a;
+  --color-lime-400: #f9af2e;
+  --color-lime-500: #f29a0f;
+  --color-lime-600: #d67c08;
+  --color-lime-700: #b15e0b;
+  --color-lime-800: #8f4a10;
+  --color-lime-900: #763e11;
+  --color-lime-950: #441f06;
+  --color-saffron-50: #fff8eb;
+  --color-saffron-100: #feedc8;
+  --color-saffron-200: #fddb91;
+  --color-saffron-300: #fbc55a;
+  --color-saffron-400: #f9af2e;
+  --color-saffron-500: #f29a0f;
+  --color-saffron-600: #d67c08;
+  --color-saffron-700: #b15e0b;
+  --color-saffron-800: #8f4a10;
+  --color-saffron-900: #763e11;
+  --color-saffron-950: #441f06;
+  --color-yellow-50: #fff8eb;
+  --color-yellow-100: #feedc8;
+  --color-yellow-200: #fddb91;
+  --color-yellow-300: #fbc55a;
+  --color-yellow-400: #f9af2e;
+  --color-yellow-500: #f29a0f;
+  --color-yellow-600: #d67c08;
+  --color-yellow-700: #b15e0b;
+  --color-yellow-800: #8f4a10;
+  --color-yellow-900: #763e11;
+  --color-yellow-950: #441f06;
+
+  /* Success: Mint */
+  --color-emerald-50: #ecfbf4;
+  --color-emerald-100: #d2f5e5;
+  --color-emerald-200: #a6eacd;
+  --color-emerald-300: #6fd8af;
+  --color-emerald-400: #38bf8d;
+  --color-emerald-500: #16a473;
+  --color-emerald-600: #0c855d;
+  --color-emerald-700: #0b6a4c;
+  --color-emerald-800: #0c543e;
+  --color-emerald-900: #0b4534;
+  --color-emerald-950: #04271d;
+  --color-green-50: #ecfbf4;
+  --color-green-100: #d2f5e5;
+  --color-green-200: #a6eacd;
+  --color-green-300: #6fd8af;
+  --color-green-400: #38bf8d;
+  --color-green-500: #16a473;
+  --color-green-600: #0c855d;
+  --color-green-700: #0b6a4c;
+  --color-green-800: #0c543e;
+  --color-green-900: #0b4534;
+  --color-green-950: #04271d;
+
+  /* Legacy token names kept so old class names still work, now in the new identity */
+  --color-navy: #151a22;
+  --color-navy-50: #f6f7f9; --color-navy-100: #eef0f3; --color-navy-200: #e2e5ea; --color-navy-300: #838c9a;
+  --color-navy-600: #343c49; --color-navy-700: #222833; --color-navy-800: #151a22; --color-navy-900: #151a22; --color-navy-950: #0c1016;
+  --color-cobalt: #0f6e7c;
+  --color-cobalt-50: #edf7f8;
+  --color-cobalt-100: #d3ecef;
+  --color-cobalt-200: #a8d8de;
+  --color-cobalt-300: #72bcc6;
+  --color-cobalt-400: #3c9caa;
+  --color-cobalt-500: #1a8291;
+  --color-cobalt-600: #0f6e7c;
+  --color-cobalt-700: #0d5965;
+  --color-cobalt-800: #0c4851;
+  --color-cobalt-900: #0b3b43;
+  --color-gold: #f29a0f;
+  --color-gold-50: #fff8eb; --color-gold-100: #feedc8; --color-gold-200: #fddb91; --color-gold-300: #fbc55a;
+  --color-gold-500: #f29a0f; --color-gold-600: #d67c08; --color-gold-700: #b15e0b;
+  --color-forest: #0d5965;
+  --color-forest-50: #edf7f8; --color-forest-100: #d3ecef; --color-forest-200: #a8d8de;
+  --color-forest-600: #0f6e7c; --color-forest-700: #0d5965; --color-forest-800: #0d5965; --color-forest-900: #0b3b43;
+  --color-cream: #f6f7f9;
+
+  /* Shape: tighter, consistent radii */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.4375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 1rem;
+
+  /* Elevation: hairline + soft, cool shadows */
+  --shadow-2xs: 0 1px 0 rgb(12 16 22 / 0.03);
+  --shadow-xs: 0 1px 2px rgb(12 16 22 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(12 16 22 / 0.05), 0 1px 3px rgb(12 16 22 / 0.04);
+  --shadow: 0 1px 3px rgb(12 16 22 / 0.06), 0 2px 6px rgb(12 16 22 / 0.04);
+  --shadow-md: 0 2px 4px rgb(12 16 22 / 0.04), 0 6px 14px -2px rgb(12 16 22 / 0.07);
+  --shadow-lg: 0 4px 8px -2px rgb(12 16 22 / 0.05), 0 12px 24px -6px rgb(12 16 22 / 0.10);
+  --shadow-xl: 0 8px 16px -4px rgb(12 16 22 / 0.06), 0 20px 40px -12px rgb(12 16 22 / 0.16);
+  --shadow-2xl: 0 24px 56px -16px rgb(12 16 22 / 0.24);
 }
 
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: var(--color-cobalt);
-  --accent-bg: rgba(29, 78, 216, 0.1);
-  --accent-border: rgba(29, 78, 216, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  --text: var(--color-graphite-600);
+  --text-h: var(--color-graphite-900);
+  --bg: #ffffff;
+  --page: var(--color-graphite-50);
+  --border: var(--color-graphite-200);
+  --code-bg: var(--color-graphite-100);
+  --accent: var(--color-petrol-600);
+  --accent-bg: rgb(15 110 124 / 0.08);
+  --accent-border: rgb(15 110 124 / 0.4);
+  --shadow: var(--shadow-md);
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  --sans: var(--font-sans);
+  --heading: var(--font-display);
+  --mono: var(--font-mono);
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
+  font: 16px/1.5 var(--sans);
+  letter-spacing: -0.006em;
+  color-scheme: light;
+  color: var(--text-h);
+  background: var(--page);
   font-synthesis: none;
+  font-feature-settings: 'ss01' on, 'cv11' on;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
 }
+
+* { box-sizing: border-box; }
+
+html, body { min-height: 100%; margin: 0; overflow-x: clip; }
+body { background: var(--page); color: var(--text-h); }
+
+#root {
+  width: 100%;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+
+::selection { background: var(--color-petrol-100); color: var(--color-petrol-900); }
+
+/* Base elements live in the base layer so Tailwind utilities still win. */
+@layer base {
+  h1, h2, h3, h4 {
+    font-family: var(--heading);
+    color: var(--text-h);
+    letter-spacing: -0.018em;
+  }
+  h1 { font-weight: 650; }
+  h2, h3 { font-weight: 600; }
+
+  /* Money and counts line up in columns */
+  table, input[type='number'], .tabular, [class*='font-mono'] { font-variant-numeric: tabular-nums; }
+
+  table { border-collapse: collapse; }
+  thead th {
+    font-size: 0.71875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--color-graphite-500);
+    white-space: nowrap;
+  }
+  tbody td { color: var(--color-graphite-800); }
+
+  input, select, textarea, button { font: inherit; letter-spacing: inherit; }
+  input::placeholder, textarea::placeholder { color: var(--color-graphite-400); }
+  :focus-visible { outline: 2px solid var(--color-petrol-500); outline-offset: 2px; }
+
+  a { color: inherit; }
+}
+
+/* Readability floor: micro labels below 11px were hard to read. */
+.text-\[8px\], .text-\[8\.5px\] { font-size: 10px; }
+.text-\[9px\] { font-size: 10.5px; }
+.text-\[10px\] { font-size: 11px; }
+.text-\[10\.5px\] { font-size: 11.25px; }
+
+/* Thin, quiet scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--color-graphite-300) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: var(--color-graphite-300); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+*::-webkit-scrollbar-thumb:hover { background-color: var(--color-graphite-400); }
 
 @media print {
   .no-print, nav, header { display: none !important; }
@@ -94,56 +358,26 @@
   .rounded-2xl, .rounded-xl, .rounded-lg { border-radius: 0 !important; }
 }
 
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: var(--color-cobalt-300);
-    --accent-bg: rgba(138, 169, 247, 0.15);
-    --accent-border: rgba(138, 169, 247, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-}
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  height: 100%;
-  margin: 0;
-}
-
-#root {
-  width: 100%;
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
 code {
   font-family: var(--mono);
   display: inline-flex;
   border-radius: 4px;
   color: var(--text-h);
-  font-size: 15px;
+  font-size: 0.85em;
   line-height: 135%;
-  padding: 4px 8px;
+  padding: 2px 6px;
   background: var(--code-bg);
+}
+
+/* ---------- Design-system primitives (opt-in classes) ---------- */
+@layer components {
+  .ds-card { background: #fff; border: 1px solid var(--color-graphite-200); border-radius: var(--radius-2xl); box-shadow: var(--shadow-xs); }
+  .ds-eyebrow { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-graphite-500); }
+  .ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: 2.25rem; padding: 0 0.875rem; border-radius: var(--radius-lg); font-size: 0.8125rem; font-weight: 600; transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s; }
+  .ds-btn-primary { background: var(--color-petrol-600); color: #fff; box-shadow: 0 1px 2px rgb(6 37 42 / .18), inset 0 1px 0 rgb(255 255 255 / .12); }
+  .ds-btn-primary:hover { background: var(--color-petrol-700); }
+  .ds-btn-secondary { background: #fff; color: var(--color-graphite-800); border: 1px solid var(--color-graphite-200); box-shadow: var(--shadow-xs); }
+  .ds-btn-secondary:hover { background: var(--color-graphite-50); border-color: var(--color-graphite-300); }
 }
 
 .input {
@@ -153,8 +387,8 @@ code {
   line-height: 135%;
   color: var(--text-h);
   background: var(--bg);
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border: 1px solid var(--color-graphite-200);
+  border-radius: var(--radius-lg);
   padding: 10px 12px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -166,14 +400,14 @@ code {
 
 .input:focus {
   outline: none;
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+  border-color: var(--color-petrol-500);
+  box-shadow: 0 0 0 3px rgb(15 110 124 / 0.14);
 }
 
 .input:disabled,
 .input[readonly] {
-  background: #f8fafc;
-  color: #94a3b8;
+  background: var(--color-graphite-50);
+  color: var(--color-graphite-500);
   cursor: not-allowed;
 }
 

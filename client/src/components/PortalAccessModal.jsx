@@ -165,7 +165,7 @@ export default function PortalAccessModal({
                   onClose();
                   onNeedsEmail(entity);
                 }}
-                className="text-xs font-semibold text-[#0f3d33] underline hover:text-[#0b2e26]"
+                className="text-xs font-semibold text-[#0d5965] underline hover:text-[#0b3b43]"
               >
                 Configure Email Now →
               </button>
@@ -206,7 +206,7 @@ export default function PortalAccessModal({
               onChange={(e) => setUsername(e.target.value)}
               required
               placeholder="e.g. 01700000000 or username"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0f3d33] focus:ring-2 focus:ring-[#0f3d33]/10 disabled:bg-slate-50 disabled:text-slate-500 transition"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0d5965] focus:ring-2 focus:ring-[#0d5965]/10 disabled:bg-slate-50 disabled:text-slate-500 transition"
             />
           </div>
 
@@ -218,7 +218,7 @@ export default function PortalAccessModal({
               <select
                 value={portalRole}
                 onChange={(e) => setPortalRole(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0f3d33] focus:ring-2 focus:ring-[#0f3d33]/10 transition bg-white"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0d5965] focus:ring-2 focus:ring-[#0d5965]/10 transition bg-white"
               >
                 <option value="customer">Customer</option>
                 <option value="supplier">Supplier / Vendor</option>
@@ -237,7 +237,7 @@ export default function PortalAccessModal({
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="8+ chars, letter & number"
                 required
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0f3d33] focus:ring-2 focus:ring-[#0f3d33]/10 transition"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0d5965] focus:ring-2 focus:ring-[#0d5965]/10 transition"
               />
             </div>
             <div>
@@ -249,7 +249,7 @@ export default function PortalAccessModal({
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Repeat password"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0f3d33] focus:ring-2 focus:ring-[#0f3d33]/10 transition"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#0d5965] focus:ring-2 focus:ring-[#0d5965]/10 transition"
               />
             </div>
           </div>
@@ -284,7 +284,7 @@ export default function PortalAccessModal({
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f3d33] px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-[#0b2e26] disabled:opacity-50 transition"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d5965] px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-[#0b3b43] disabled:opacity-50 transition"
               >
                 {loading ? (
                   <Loader2 size={14} className="animate-spin" />

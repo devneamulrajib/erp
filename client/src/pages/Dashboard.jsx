@@ -43,7 +43,7 @@ import { currentStaffUser } from '../components/dashboard/dashboardUtils';
 import { canOpenLink } from '../config/permissions';
 
 // Forest / lime family plus two warm accents for the expense mix.
-const EXPENSE_COLORS = ['#0f3d33', '#84cc16', '#2f7a63', '#d9f99d', '#f59e0b', '#a8a29e'];
+const EXPENSE_COLORS = ['#0d5965', '#f29a0f', '#1a8291', '#fddb91', '#f59e0b', '#838c9a'];
 
 const money = (value) =>
   `৳${Number(value || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
@@ -892,13 +892,13 @@ function ProgressRing({ value }) {
   return (
     <span className="relative flex size-10 shrink-0 items-center justify-center">
       <svg viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90">
-        <circle cx="20" cy="20" r="16" fill="none" stroke="#f5f5f4" strokeWidth="3.5" />
+        <circle cx="20" cy="20" r="16" fill="none" stroke="#f6f7f9" strokeWidth="3.5" />
         <circle
           cx="20"
           cy="20"
           r="16"
           fill="none"
-          stroke="#0f3d33"
+          stroke="#0d5965"
           strokeWidth="3.5"
           strokeLinecap="round"
           strokeDasharray={c}

@@ -302,7 +302,7 @@ export default function SalePage() {
             </button>
           </div>
           {visibleCustomers.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-stone-200 bg-[#f6f5f0] px-4 py-6 text-sm text-slate-500">
+            <p className="rounded-lg border border-dashed border-stone-200 bg-[#f6f7f9] px-4 py-6 text-sm text-slate-500">
               No customer contacts found. Add one to continue — this uses the same Customer accounts as the rest of billing, not the separate Customers table.
             </p>
           ) : (
@@ -314,14 +314,14 @@ export default function SalePage() {
                     key={eid(c)}
                     type="button"
                     onClick={() => setCustomer(eid(c))}
-                    className={`flex w-full items-center justify-between gap-3 border-b border-stone-100 px-4 py-2.5 text-left last:border-0 ${active ? 'bg-[#f6f5f0]' : 'bg-white hover:bg-[#f6f5f0]/60'}`}
+                    className={`flex w-full items-center justify-between gap-3 border-b border-stone-100 px-4 py-2.5 text-left last:border-0 ${active ? 'bg-[#f6f7f9]' : 'bg-white hover:bg-[#f6f7f9]/60'}`}
                   >
                     <span>
                       <span className="font-medium text-slate-900">{c.name}</span>
                       {c.mobile ? <span className="ml-2 text-xs text-slate-400">{c.mobile}</span> : null}
                       {c.code ? <span className="ml-2 text-xs text-slate-400">{c.code}</span> : null}
                     </span>
-                    {active ? <span className="text-[11px] font-semibold text-[#0f3d33]">Selected</span> : null}
+                    {active ? <span className="text-[11px] font-semibold text-[#0d5965]">Selected</span> : null}
                   </button>
                 );
               })}
@@ -346,7 +346,7 @@ export default function SalePage() {
           <ProductPicker items={items} stockById={stockById} onAdd={addItem} addedIds={addedIds} />
           <div className="mt-4 overflow-x-auto rounded-xl border border-stone-200">
             <table className="min-w-full text-sm">
-              <thead className="bg-[#f6f5f0] text-slate-600">
+              <thead className="bg-[#f6f7f9] text-slate-600">
                 <tr>
                   {['Item', 'Stock', 'Qty', 'Unit', 'Rate', 'Discount', 'Amount', ''].map((h) => (
                     <th key={h} className="px-3 py-2 text-left text-[11px] font-semibold uppercase">{h}</th>
@@ -424,9 +424,9 @@ export default function SalePage() {
             <Field label="Amount received" error={triedSave ? fieldErrors.paid : undefined} name="paid">
               <input type="number" min="0" step="any" value={payments.length > 0 ? received : paid} onChange={(e) => setPaid(e.target.value)} className={inputClass} readOnly={payments.length > 0} />
             </Field>
-            <div className={`${cardClass} bg-[#f6f5f0] p-4`}>
+            <div className={`${cardClass} bg-[#f6f7f9] p-4`}>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Grand total</p>
-              <p className="mt-1 text-xl font-bold tabular-nums text-[#0f3d33]">{formatBdt(grandTotal)}</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-[#0d5965]">{formatBdt(grandTotal)}</p>
               <p className="mt-2 text-xs text-slate-500">Due {formatBdt(dueAmount)}</p>
             </div>
           </div>
@@ -457,7 +457,7 @@ export default function SalePage() {
           {payments.length > 0 ? (
             <div className="mt-3 overflow-hidden rounded-xl border border-stone-200">
               <table className="min-w-full text-sm">
-                <thead className="bg-[#f6f5f0] text-slate-600">
+                <thead className="bg-[#f6f7f9] text-slate-600">
                   <tr>
                     {['Date', 'Method', 'Receipt', 'Amount', ''].map((h) => (
                       <th key={h} className="px-3 py-2 text-left text-[11px] font-semibold uppercase">{h}</th>
@@ -501,7 +501,7 @@ export default function SalePage() {
               <textarea value={content} onChange={(e) => setContent(e.target.value)} rows={3} className={inputClass} placeholder="Optional notes for this sale" />
             </Field>
           </div>
-          <div className={`mt-4 ${cardClass} bg-[#f6f5f0] p-4 text-sm`}>
+          <div className={`mt-4 ${cardClass} bg-[#f6f7f9] p-4 text-sm`}>
             <p className="font-medium text-slate-800">Review</p>
             <p className="mt-1 text-slate-600">
               {selectedCustomer ? selectedCustomer.name : 'No customer'} · {rows.length} item{rows.length === 1 ? '' : 's'} · total {formatBdt(grandTotal)} · received {formatBdt(received)}
@@ -510,7 +510,7 @@ export default function SalePage() {
         </StepCard>
 
         <StickyFormBar
-          summary={<>Total <span className="font-semibold text-[#0f3d33]">{formatBdt(grandTotal)}</span> · due {formatBdt(dueAmount)}</>}
+          summary={<>Total <span className="font-semibold text-[#0d5965]">{formatBdt(grandTotal)}</span> · due {formatBdt(dueAmount)}</>}
         >
           <button type="button" onClick={() => navigate('/billing/item_sale_list')} className={btnOutline}>Cancel</button>
           <button type="submit" disabled={submitting} className={btnPrimary}>{submitting ? 'Saving…' : (isEdit ? 'Save changes' : 'Save sale')}</button>
@@ -572,8 +572,8 @@ function CustomerQuickAdd({ open, onClose, onCreated }) {
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
       <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-stone-100 px-6 py-4">
-          <h2 className="text-lg font-semibold text-[#0f3d33]">New customer account</h2>
-          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-[#f6f5f0]" aria-label="Close">
+          <h2 className="text-lg font-semibold text-[#0d5965]">New customer account</h2>
+          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-[#f6f7f9]" aria-label="Close">
             <X size={20} />
           </button>
         </div>

@@ -15,19 +15,19 @@ export const FLAT_TABS = [
 export const STATUS_STYLE = {
   Available: 'bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-600/15',
   Booked: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-500/20',
-  Sold: 'bg-[#0f3d33] text-[#d9f99d] ring-1 ring-inset ring-[#0f3d33]',
+  Sold: 'bg-[#0d5965] text-[#fddb91] ring-1 ring-inset ring-[#0d5965]',
 };
 
 export const STATUS_TILE = {
   Available: 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-white',
   Booked: 'border-amber-200 bg-gradient-to-br from-amber-50 to-white',
-  Sold: 'border-[#0f3d33]/20 bg-gradient-to-br from-[#f6f5f0] to-white',
+  Sold: 'border-[#0d5965]/20 bg-gradient-to-br from-[#f6f7f9] to-white',
 };
 
 export const STATUS_DOT = {
   Available: 'bg-emerald-500',
   Booked: 'bg-amber-500',
-  Sold: 'bg-[#0f3d33]',
+  Sold: 'bg-[#0d5965]',
 };
 
 export function FlatLandTabs() {
@@ -42,7 +42,7 @@ export function FlatLandTabs() {
             key={t.to}
             to={t.to}
             className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-              active ? 'bg-[#0f3d33] text-[#d9f99d]' : 'text-stone-600 hover:bg-[#f6f5f0]'
+              active ? 'bg-[#0d5965] text-[#fddb91]' : 'text-stone-600 hover:bg-[#f6f7f9]'
             }`}
           >
             {t.label}
@@ -116,10 +116,10 @@ export function ProgressBar({ paid, due, total }) {
   return (
     <div>
       <div className="h-2 overflow-hidden rounded-full bg-stone-200">
-        <div className="h-full rounded-full bg-[#0f3d33]" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-full bg-[#0d5965]" style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-1 text-[11px] text-slate-500">
-        <span className="font-medium text-[#0f3d33]">{formatBdt(paid)}</span>
+        <span className="font-medium text-[#0d5965]">{formatBdt(paid)}</span>
         {' '}paid of {formatBdt(t)}
         {num(due) > 0 ? <span className="text-rose-600"> · {formatBdt(due)} due</span> : null}
       </p>
@@ -134,8 +134,8 @@ export function Chip({ active, onClick, children }) {
       onClick={onClick}
       className={`inline-flex h-8 items-center rounded-full px-3 text-xs font-semibold transition ${
         active
-          ? 'bg-[#0f3d33] text-[#d9f99d]'
-          : 'border border-stone-200 bg-white text-slate-600 hover:bg-[#f6f5f0]'
+          ? 'bg-[#0d5965] text-[#fddb91]'
+          : 'border border-stone-200 bg-white text-slate-600 hover:bg-[#f6f7f9]'
       }`}
     >
       {children}
@@ -165,7 +165,7 @@ export function DownloadMenu({ onAction, busy }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         disabled={busy}
-        className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0f3d33] px-4 text-sm font-semibold text-[#d9f99d] shadow-sm transition hover:bg-[#0a2c25] disabled:opacity-60"
+        className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0d5965] px-4 text-sm font-semibold text-[#fddb91] shadow-sm transition hover:bg-[#0a2c25] disabled:opacity-60"
       >
         {busy ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
         Download
@@ -177,10 +177,10 @@ export function DownloadMenu({ onAction, busy }) {
             <button
               key={it.id}
               type="button"
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-stone-700 hover:bg-[#f6f5f0]"
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-stone-700 hover:bg-[#f6f7f9]"
               onClick={() => { setOpen(false); onAction(it.id); }}
             >
-              <it.icon className="size-4 text-[#0f3d33]" />
+              <it.icon className="size-4 text-[#0d5965]" />
               {it.label}
             </button>
           ))}

@@ -12,11 +12,11 @@ import InvestmentFormDrawer from '../components/InvestmentFormDrawer';
 
 /* ------------------------------------------------------------------ */
 /* Design tokens                                                       */
-/*   river   #0F2E2B  deep green-black (hero, primary buttons)         */
-/*   mist    #EDF1EF  page background                                  */
-/*   mint    #7BC8A4  paid out                                         */
-/*   jute    #E3B04B  still owed / accents on dark                     */
-/*   leaf    #1F7A5C  profit / realized / focus                        */
+/*   river   #0b3b43  deep green-black (hero, primary buttons)         */
+/*   mist    #eef0f3  page background                                  */
+/*   mint    #72bcc6  paid out                                         */
+/*   jute    #f29a0f  still owed / accents on dark                     */
+/*   leaf    #0f6e7c  profit / realized / focus                        */
 /* ------------------------------------------------------------------ */
 
 const DESIGN_CSS = `
@@ -28,7 +28,7 @@ const DESIGN_CSS = `
 @media (prefers-reduced-motion: reduce) { .ip-drawer { animation: none; } }
 `;
 
-const PROJECT_COLORS = ['#1F7A5C', '#E3B04B', '#2F6F9F', '#B5533C', '#6B5B95', '#7A8B8A'];
+const PROJECT_COLORS = ['#0f6e7c', '#f29a0f', '#2F6F9F', '#B5533C', '#6B5B95', '#7A8B8A'];
 
 const STATUS_TABS = [
   ['', 'All'],
@@ -84,7 +84,7 @@ const toList = (res) => {
 /* ------------------------------------------------------------------ */
 
 const inputCls =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 transition placeholder:text-slate-400 focus:border-[#1F7A5C] focus:outline-none focus:ring-2 focus:ring-[#1F7A5C]/20';
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 transition placeholder:text-slate-400 focus:border-[#0f6e7c] focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/20';
 
 const PlusIcon = () => (
   <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
@@ -132,7 +132,7 @@ function Field({ label, required, hint, children }) {
 function FormSection({ title, children }) {
   return (
     <fieldset className="space-y-4">
-      <legend className="mb-3 border-b border-slate-100 pb-2 text-sm font-semibold text-[#0F2E2B] w-full">
+      <legend className="mb-3 border-b border-slate-100 pb-2 text-sm font-semibold text-[#0b3b43] w-full">
         {title}
       </legend>
       {children}
@@ -147,8 +147,8 @@ function CompactSelect({ label, value, onChange, children }) {
         aria-label={label}
         value={value}
         onChange={onChange}
-        className={`h-9 cursor-pointer appearance-none rounded-lg border bg-white py-1.5 pl-3 pr-8 text-sm font-medium transition focus:border-[#1F7A5C] focus:outline-none focus:ring-2 focus:ring-[#1F7A5C]/20 ${
-          value ? 'border-[#1F7A5C] text-[#0F2E2B]' : 'border-slate-300 text-slate-600'
+        className={`h-9 cursor-pointer appearance-none rounded-lg border bg-white py-1.5 pl-3 pr-8 text-sm font-medium transition focus:border-[#0f6e7c] focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/20 ${
+          value ? 'border-[#0f6e7c] text-[#0b3b43]' : 'border-slate-300 text-slate-600'
         } hover:border-slate-400`}
       >
         {children}
@@ -172,7 +172,7 @@ function Ring({ percent }) {
         cy="64"
         r={r}
         fill="none"
-        stroke="#1F7A5C"
+        stroke="#0f6e7c"
         strokeWidth="12"
         strokeLinecap="round"
         strokeDasharray={`${(p / 100) * c} ${c}`}
@@ -209,7 +209,7 @@ function Drawer({ title, description, onClose, children }) {
         aria-label={title}
         className="ip-drawer flex h-full w-full max-w-lg flex-col bg-white shadow-2xl"
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 bg-[#0F2E2B] px-6 py-5 text-white">
+        <div className="flex shrink-0 items-start justify-between gap-4 bg-[#0b3b43] px-6 py-5 text-white">
           <div>
             <h2 className="ip-display text-xl font-semibold">{title}</h2>
             {description && <p className="mt-1 text-sm text-white/65">{description}</p>}
@@ -235,14 +235,14 @@ function DrawerFooter({ onCancel, submitting, submitLabel, submittingLabel }) {
       <button
         type="button"
         onClick={onCancel}
-        className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#1F7A5C]/30"
+        className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/30"
       >
         Cancel
       </button>
       <button
         type="submit"
         disabled={submitting}
-        className="rounded-lg bg-[#0F2E2B] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#164440] focus:outline-none focus:ring-2 focus:ring-[#1F7A5C]/50 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-lg bg-[#0b3b43] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0c4851] focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/50 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {submitting ? submittingLabel : submitLabel}
       </button>
@@ -370,14 +370,14 @@ export default function InvestorDashboardPage() {
     investorForm.investmentType === 'fixed_return' || investorForm.investmentType === 'hybrid';
 
   return (
-    <div className="ip-root min-h-screen bg-[#EDF1EF] pb-20 text-[#11201F] antialiased">
+    <div className="ip-root min-h-screen bg-[#eef0f3] pb-20 text-[#11201F] antialiased">
       <style>{DESIGN_CSS}</style>
       <Topbar />
 
       {/* ============================================================ */}
       {/* HERO: what we still owe                                       */}
       {/* ============================================================ */}
-      <section className="bg-[#0F2E2B] pb-28 pt-8 text-white">
+      <section className="bg-[#0b3b43] pb-28 pt-8 text-white">
         <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
             <div>
@@ -398,7 +398,7 @@ export default function InvestorDashboardPage() {
               <button
                 type="button"
                 onClick={() => setShowAddInvestmentModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#E3B04B] px-4 py-2.5 text-sm font-semibold text-[#0F2E2B] transition hover:bg-[#ecc063] focus:outline-none focus:ring-2 focus:ring-[#E3B04B]/60 focus:ring-offset-2 focus:ring-offset-[#0F2E2B]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#f29a0f] px-4 py-2.5 text-sm font-semibold text-[#0b3b43] transition hover:bg-[#ecc063] focus:outline-none focus:ring-2 focus:ring-[#f29a0f]/60 focus:ring-offset-2 focus:ring-offset-[#0b3b43]"
               >
                 <PlusIcon />
                 New investment
@@ -421,7 +421,7 @@ export default function InvestorDashboardPage() {
             </div>
             <div className="shrink-0 rounded-xl border border-white/15 bg-white/5 px-5 py-3">
               <p className="text-xs text-white/60">Total ROI</p>
-              <p className="ip-display mt-0.5 text-3xl font-semibold tabular-nums text-[#E3B04B]">
+              <p className="ip-display mt-0.5 text-3xl font-semibold tabular-nums text-[#f29a0f]">
                 {initialLoading ? <Skeleton dark className="h-8 w-16" /> : `${kpis.roiPercent || 0}%`}
               </p>
             </div>
@@ -441,7 +441,7 @@ export default function InvestorDashboardPage() {
               <>
                 {paidPercent > 0 && (
                   <div
-                    className="flex min-w-[3rem] items-center rounded-lg bg-[#7BC8A4] px-3 text-sm font-semibold text-[#0F2E2B] transition-all duration-500"
+                    className="flex min-w-[3rem] items-center rounded-lg bg-[#72bcc6] px-3 text-sm font-semibold text-[#0b3b43] transition-all duration-500"
                     style={{ width: `${paidPercent}%` }}
                   >
                     {Math.round(paidPercent)}%
@@ -449,7 +449,7 @@ export default function InvestorDashboardPage() {
                 )}
                 {owedPercent > 0 && (
                   <div
-                    className="flex min-w-[3rem] items-center justify-end rounded-lg bg-[#E3B04B] px-3 text-sm font-semibold text-[#0F2E2B] transition-all duration-500"
+                    className="flex min-w-[3rem] items-center justify-end rounded-lg bg-[#f29a0f] px-3 text-sm font-semibold text-[#0b3b43] transition-all duration-500"
                     style={{ width: `${owedPercent}%` }}
                   >
                     {Math.round(owedPercent)}%
@@ -461,12 +461,12 @@ export default function InvestorDashboardPage() {
 
           <div className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
             <div className="flex items-center gap-2.5">
-              <span className="h-3 w-3 rounded-sm bg-[#7BC8A4]" />
+              <span className="h-3 w-3 rounded-sm bg-[#72bcc6]" />
               <span className="text-white/65">Paid out</span>
               <span className="font-semibold tabular-nums">{formatBDT(paidOutAmount)}</span>
             </div>
             <div className="flex items-center gap-2.5 sm:justify-end">
-              <span className="h-3 w-3 rounded-sm bg-[#E3B04B]" />
+              <span className="h-3 w-3 rounded-sm bg-[#f29a0f]" />
               <span className="text-white/65">Still owed</span>
               <span className="font-semibold tabular-nums">{formatBDT(stillOwedAmount)}</span>
             </div>
@@ -479,25 +479,25 @@ export default function InvestorDashboardPage() {
         {/* KEY FIGURES                                                 */}
         {/* ========================================================== */}
         <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-          <div className="rounded-xl bg-white p-4 shadow-md shadow-[#0F2E2B]/10 sm:p-5">
+          <div className="rounded-xl bg-white p-4 shadow-md shadow-[#0b3b43]/10 sm:p-5">
             <dt className="text-sm text-slate-500">Total invested</dt>
             <dd className="ip-display mt-1.5 text-xl font-semibold tabular-nums sm:text-2xl">
               {initialLoading ? <Skeleton className="h-7 w-28" /> : formatBDT(kpis.totalInvested)}
             </dd>
           </div>
-          <div className="rounded-xl bg-white p-4 shadow-md shadow-[#0F2E2B]/10 sm:p-5">
+          <div className="rounded-xl bg-white p-4 shadow-md shadow-[#0b3b43]/10 sm:p-5">
             <dt className="text-sm text-slate-500">Profit generated</dt>
-            <dd className="ip-display mt-1.5 text-xl font-semibold tabular-nums text-[#1F7A5C] sm:text-2xl">
+            <dd className="ip-display mt-1.5 text-xl font-semibold tabular-nums text-[#0f6e7c] sm:text-2xl">
               {initialLoading ? <Skeleton className="h-7 w-28" /> : formatBDT(kpis.profitGenerated)}
             </dd>
           </div>
-          <div className="rounded-xl bg-white p-4 shadow-md shadow-[#0F2E2B]/10 sm:p-5">
+          <div className="rounded-xl bg-white p-4 shadow-md shadow-[#0b3b43]/10 sm:p-5">
             <dt className="text-sm text-slate-500">Paid out</dt>
             <dd className="ip-display mt-1.5 text-xl font-semibold tabular-nums sm:text-2xl">
               {initialLoading ? <Skeleton className="h-7 w-28" /> : formatBDT(kpis.totalPaid)}
             </dd>
           </div>
-          <div className="rounded-xl bg-white p-4 shadow-md shadow-[#0F2E2B]/10 sm:p-5">
+          <div className="rounded-xl bg-white p-4 shadow-md shadow-[#0b3b43]/10 sm:p-5">
             <dt className="text-sm text-slate-500">Investors</dt>
             <dd className="ip-display mt-1.5 text-xl font-semibold tabular-nums sm:text-2xl">
               {initialLoading ? (
@@ -527,7 +527,7 @@ export default function InvestorDashboardPage() {
               <button
                 type="button"
                 onClick={() => navigate('/investors/dashboard')}
-                className="rounded text-sm font-medium text-[#1F7A5C] transition hover:text-[#0F2E2B] hover:underline focus:outline-none focus:ring-2 focus:ring-[#1F7A5C]/30"
+                className="rounded text-sm font-medium text-[#0f6e7c] transition hover:text-[#0b3b43] hover:underline focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/30"
               >
                 View all
               </button>
@@ -543,9 +543,9 @@ export default function InvestorDashboardPage() {
                     type="button"
                     aria-pressed={selected}
                     onClick={() => setFilters({ ...filters, status: value })}
-                    className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-[#1F7A5C]/30 ${
+                    className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/30 ${
                       selected
-                        ? 'bg-[#0F2E2B] text-white'
+                        ? 'bg-[#0b3b43] text-white'
                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                     }`}
                   >
@@ -587,7 +587,7 @@ export default function InvestorDashboardPage() {
                 <button
                   type="button"
                   onClick={() => setFilters({ investorId: '', projectId: '', status: '' })}
-                  className="h-9 rounded-lg px-3 text-sm font-medium text-[#1F7A5C] transition hover:bg-[#1F7A5C]/10 focus:outline-none focus:ring-2 focus:ring-[#1F7A5C]/30"
+                  className="h-9 rounded-lg px-3 text-sm font-medium text-[#0f6e7c] transition hover:bg-[#0f6e7c]/10 focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/30"
                 >
                   Clear filters ({activeFilterCount})
                 </button>
@@ -595,7 +595,7 @@ export default function InvestorDashboardPage() {
 
               {refreshing && (
                 <span className="inline-flex items-center gap-2 pl-1 text-xs text-slate-500" role="status">
-                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-[#1F7A5C]" />
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-[#0f6e7c]" />
                   Updating
                 </span>
               )}
@@ -634,7 +634,7 @@ export default function InvestorDashboardPage() {
                           <button
                             type="button"
                             onClick={() => setShowAddInvestmentModal(true)}
-                            className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-[#0F2E2B] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#164440]"
+                            className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-[#0b3b43] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0c4851]"
                           >
                             <PlusIcon />
                             New investment
@@ -650,7 +650,7 @@ export default function InvestorDashboardPage() {
                         <tr key={inv.id || inv.code} className="transition hover:bg-[#F5F8F6]">
                           <td className="px-5 py-3.5 sm:px-6">
                             <div className="flex items-center gap-3">
-                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F2E2B] text-sm font-semibold text-[#E3B04B]">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0b3b43] text-sm font-semibold text-[#f29a0f]">
                                 {(investorName.trim()[0] || '?').toUpperCase()}
                               </span>
                               <div className="min-w-0">
@@ -712,7 +712,7 @@ export default function InvestorDashboardPage() {
                 <dl className="min-w-0 space-y-3 text-sm">
                   <div>
                     <dt className="text-slate-500">Realized</dt>
-                    <dd className="ip-display text-lg font-semibold tabular-nums text-[#1F7A5C]">
+                    <dd className="ip-display text-lg font-semibold tabular-nums text-[#0f6e7c]">
                       {formatBDT(realizedProfit)}
                     </dd>
                   </div>
@@ -726,10 +726,10 @@ export default function InvestorDashboardPage() {
               </div>
 
               {targetProfit > 0 && !initialLoading && (
-                <p className="mt-5 rounded-lg bg-[#EDF1EF] px-3.5 py-3 text-sm text-slate-700">
+                <p className="mt-5 rounded-lg bg-[#eef0f3] px-3.5 py-3 text-sm text-slate-700">
                   {profitGap > 0 ? (
                     <>
-                      <span className="font-semibold tabular-nums text-[#0F2E2B]">
+                      <span className="font-semibold tabular-nums text-[#0b3b43]">
                         {formatBDT(profitGap)}
                       </span>{' '}
                       left to reach the target.
@@ -737,7 +737,7 @@ export default function InvestorDashboardPage() {
                   ) : (
                     <>
                       Target exceeded by{' '}
-                      <span className="font-semibold tabular-nums text-[#1F7A5C]">
+                      <span className="font-semibold tabular-nums text-[#0f6e7c]">
                         {formatBDT(Math.abs(profitGap))}
                       </span>
                       .

@@ -107,7 +107,7 @@ const PortalInvestorInvestmentDetail = () => {
           </Link>
           <Link
             to="/portal/investor/compare"
-            className="rounded-xl bg-[#3347B8] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#263691]"
+            className="rounded-xl bg-[#0f6e7c] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0d5965]"
           >
             Compare returns
           </Link>
@@ -115,11 +115,11 @@ const PortalInvestorInvestmentDetail = () => {
       </div>
 
       {/* Hero Overview */}
-      <div className="rounded-3xl border border-[#E3E8F2] bg-white p-6 md:p-8 shadow-xs">
+      <div className="rounded-3xl border border-[#e2e5ea] bg-white p-6 md:p-8 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
           <div>
             <span className="text-[11px] font-mono text-slate-400">{data.agreementRef}</span>
-            <h1 className="text-xl md:text-2xl font-bold text-[#0B1530] font-wealth-display">{data.projectName}</h1>
+            <h1 className="text-xl md:text-2xl font-bold text-[#151a22] font-wealth-display">{data.projectName}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <ReturnTypeBadge type={data.investmentType} />
               <span className="text-xs font-medium text-slate-500">{rateLabel(data)}</span>
@@ -130,7 +130,7 @@ const PortalInvestorInvestmentDetail = () => {
 
         <div className="my-4">
           <span className="text-xs text-slate-400 block mb-1">Principal Capital</span>
-          <AmountText amount={data.amount} className="text-3xl font-bold text-[#0B1530] font-wealth-display" />
+          <AmountText amount={data.amount} className="text-3xl font-bold text-[#151a22] font-wealth-display" />
         </div>
 
         <ProgressBar startDate={data.investmentDate} maturityDate={data.maturityDate} />
@@ -139,7 +139,7 @@ const PortalInvestorInvestmentDetail = () => {
       {/* How your return works */}
       <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-5">
         <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">How your return works</p>
-        <p className="mt-1.5 text-sm font-semibold text-[#0B1530]">{returnType.label}</p>
+        <p className="mt-1.5 text-sm font-semibold text-[#151a22]">{returnType.label}</p>
         <p className="mt-1 text-xs leading-relaxed text-slate-600">{returnType.description}</p>
       </div>
 
@@ -199,7 +199,7 @@ const PortalInvestorInvestmentDetail = () => {
           ['Capital remaining', m.remainingPrincipal, 'text-slate-800'],
           ['Profit remaining', m.remainingProfit, 'text-amber-600'],
         ].map(([label, amount, tone]) => (
-          <div key={label} className="rounded-2xl border border-[#E3E8F2] bg-white p-4 shadow-xs">
+          <div key={label} className="rounded-2xl border border-[#e2e5ea] bg-white p-4 shadow-xs">
             <p className="text-[11px] font-medium text-slate-500">{label}</p>
             <AmountText amount={amount} className={`mt-1 block font-wealth-display text-lg font-bold ${tone}`} />
           </div>
@@ -207,8 +207,8 @@ const PortalInvestorInvestmentDetail = () => {
       </div>
 
       {/* Milestone Trail */}
-      <div className="rounded-2xl border border-[#E3E8F2] bg-white p-6 shadow-xs">
-        <h3 className="text-sm font-semibold text-[#0B1530] font-wealth-display mb-6">Investment Milestone Journey</h3>
+      <div className="rounded-2xl border border-[#e2e5ea] bg-white p-6 shadow-xs">
+        <h3 className="text-sm font-semibold text-[#151a22] font-wealth-display mb-6">Investment Milestone Journey</h3>
         <MilestoneTimeline milestones={milestones} />
       </div>
     </div>

@@ -24,7 +24,7 @@ const MilestoneTimeline = ({ milestones = [] }) => {
 
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs font-semibold text-[#0B1530]">{m.title}</p>
+                <p className="text-xs font-semibold text-[#151a22]">{m.title}</p>
                 <p className="text-[11px] text-slate-400">{m.date}</p>
               </div>
               {m.amount !== undefined && (

@@ -1,6 +1,6 @@
 import { PieChart, Pie, Cell } from 'recharts';
 
-const COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
+const COLORS = ['#0f6e7c', '#22c55e', '#f59e0b', '#ef4444', '#1a8291', '#ec4899'];
 
 export default function PurchaseDonutChart({ labels, values }) {
   const total = values.reduce((sum, v) => sum + v, 0);
@@ -21,7 +21,7 @@ export default function PurchaseDonutChart({ labels, values }) {
           >
             {hasData
               ? chartData.map((d, i) => <Cell key={d.name} fill={COLORS[i % COLORS.length]} />)
-              : <Cell fill="#3b82f6" />}
+              : <Cell fill="#0f6e7c" />}
           </Pie>
         </PieChart>
       </div>

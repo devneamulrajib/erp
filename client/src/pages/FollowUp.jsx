@@ -4,6 +4,7 @@ import { ChevronDown, Phone, Trash2, Filter as FilterIcon } from 'lucide-react';
 import Modal from '../components/Modal';
 import ConfirmSelectionModal from '../components/ConfirmSelectionModal';
 import { getAllFollowUps, deleteFollowUpEntry } from '../api/lead';
+import Topbar from '../components/Topbar';
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
@@ -96,14 +97,15 @@ export default function FollowUp() {
   }
 
   return (
-    <div>
+    <div className="min-h-screen bg-slate-50">
+      <Topbar />
 
       <div className="px-6 py-4">
         <div className="flex items-center justify-between mb-4">
           <div className="text-sm text-gray-500 flex items-center gap-1">
-            <Link to="/dashboard" className="text-indigo-600 hover:underline">Home</Link>
+            <Link to="/dashboard" className="text-slate-500 hover:text-petrol-700">Home</Link>
             <span>&gt;</span>
-            <span className="text-indigo-600 flex items-center gap-0.5">Call Center <ChevronDown size={14} /></span>
+            <span className="text-slate-500 flex items-center gap-0.5">Call Center <ChevronDown size={14} /></span>
             <span>&gt;</span>
             <span className="text-gray-700">Follow Up</span>
           </div>
@@ -141,7 +143,7 @@ export default function FollowUp() {
 
         <table className="w-full border-collapse">
           <thead>
-            <tr className="bg-indigo-500 text-white text-left text-sm">
+            <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left text-sm">
               <th className="px-3 py-2 font-medium">SL</th>
               <th className="px-3 py-2 font-medium">
                 <input type="checkbox" checked={allOnPageSelected} onChange={toggleSelectAll} />

@@ -246,7 +246,7 @@ export default function SupportModal({ open, onClose }) {
                   <button
                     onClick={submit}
                     disabled={submitting}
-                    className="h-9 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                    className="h-9 rounded-xl bg-petrol-600 px-4 text-xs font-semibold text-white hover:bg-petrol-700 disabled:opacity-60"
                   >
                     {submitting ? 'Submitting…' : 'Submit'}
                   </button>

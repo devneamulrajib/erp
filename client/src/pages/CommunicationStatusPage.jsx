@@ -6,6 +6,7 @@ import {
   getCommunicationStatuses, createCommunicationStatus,
   updateCommunicationStatus, deleteCommunicationStatus,
 } from '../api/communicationStatus';
+import Topbar from '../components/Topbar';
 
 // TODO: confirm the real option list for the "Status" field — placeholder for now
 const STATUS_OPTIONS = ['Active', 'Inactive'];
@@ -98,14 +99,15 @@ export default function CommunicationStatusPage() {
   }
 
   return (
-    <div>
+    <div className="min-h-screen bg-slate-50">
+      <Topbar />
 
       <div className="px-6 py-4">
         <div className="flex items-center justify-between mb-4">
           <div className="text-sm text-gray-500 flex items-center gap-1">
-            <Link to="/dashboard" className="text-indigo-600 hover:underline">Home</Link>
+            <Link to="/dashboard" className="text-slate-500 hover:text-petrol-700">Home</Link>
             <span>&gt;</span>
-            <span className="text-indigo-600 flex items-center gap-0.5">
+            <span className="text-slate-500 flex items-center gap-0.5">
               Leads Management <ChevronDown size={14} />
             </span>
             <span>&gt;</span>
@@ -143,7 +145,7 @@ export default function CommunicationStatusPage() {
 
         <table className="w-full border-collapse">
           <thead>
-            <tr className="bg-indigo-500 text-white text-left text-sm">
+            <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 text-left text-sm">
               <th className="px-3 py-2 font-medium">SL</th>
               <th className="px-3 py-2 font-medium">NAME</th>
               <th className="px-3 py-2 font-medium">DESCRIPTION</th>

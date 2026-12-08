@@ -49,14 +49,14 @@ const PortalInvestorProfile = () => {
   return (
     <div className="space-y-6">
       {/* Membership Identity Header */}
-      <div className="rounded-3xl border border-[#E3E8F2] bg-white p-6 md:p-8 shadow-xs flex flex-col sm:flex-row items-center gap-5">
-        <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[#0B1530] text-2xl font-bold text-white font-wealth-display">
+      <div className="rounded-3xl border border-[#e2e5ea] bg-white p-6 md:p-8 shadow-xs flex flex-col sm:flex-row items-center gap-5">
+        <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[#151a22] text-2xl font-bold text-white font-wealth-display">
           {profile?.name ? profile.name.charAt(0).toUpperCase() : 'I'}
         </div>
         <div className="text-center sm:text-left">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-            <h1 className="text-xl md:text-2xl font-bold text-[#0B1530] font-wealth-display">{profile?.name}</h1>
-            <span className="rounded-full bg-lime-50 border border-lime-200 px-2.5 py-0.5 text-[11px] font-semibold text-[#0f3d33]">
+            <h1 className="text-xl md:text-2xl font-bold text-[#151a22] font-wealth-display">{profile?.name}</h1>
+            <span className="rounded-full bg-lime-50 border border-lime-200 px-2.5 py-0.5 text-[11px] font-semibold text-[#0d5965]">
               Verified Partner
             </span>
           </div>
@@ -127,7 +127,7 @@ const PortalInvestorProfile = () => {
                 required
                 value={currPass}
                 onChange={(e) => setCurrPass(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0f3d33]"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0d5965]"
               />
             </div>
             <div>
@@ -140,13 +140,13 @@ const PortalInvestorProfile = () => {
                 title="At least 8 characters, with a letter and a number"
                 value={newPass}
                 onChange={(e) => setNewPass(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0f3d33]"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#0d5965]"
               />
             </div>
             <button
               type="submit"
               disabled={passLoading}
-              className="mt-2 w-full rounded-xl bg-[#0B1530] py-2 text-xs font-medium text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
+              className="mt-2 w-full rounded-xl bg-[#151a22] py-2 text-xs font-medium text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
             >
               {passLoading ? 'Updating...' : 'Update Password'}
             </button>

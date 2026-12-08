@@ -8,15 +8,15 @@ import Breadcrumb from '../components/Breadcrumb';
 
 // ---- Palette tokens (shared with Work Order / Receivable Report redesigns) ----
 const C = {
-  page: 'bg-[#F6F3EC]',
+  page: 'bg-[#f6f7f9]',
   surface: 'bg-white',
-  border: 'border-[#E4DFCF]',
-  ink: 'text-[#1E2A22]',
-  inkMuted: 'text-[#6B7268]',
-  forest: 'text-[#1F5D42]',
-  forestBg: 'bg-[#1F5D42]',
-  forestBgHover: 'hover:bg-[#173F2D]',
-  forestSoft: 'bg-[#E7F0EA]',
+  border: 'border-[#e2e5ea]',
+  ink: 'text-[#222833]',
+  inkMuted: 'text-[#5f6979]',
+  forest: 'text-[#0f6e7c]',
+  forestBg: 'bg-[#0f6e7c]',
+  forestBgHover: 'hover:bg-[#0c4851]',
+  forestSoft: 'bg-[#edf7f8]',
   gold: 'text-[#946B1B]',
   goldSoft: 'bg-[#F7ECD2]',
   danger: 'text-[#A6402A]',
@@ -115,7 +115,7 @@ export default function DayBookPage() {
           </div>
           <button
             onClick={() => navigate(-1)}
-            className={`inline-flex items-center gap-2 bg-white hover:bg-[#FBF9F4] ${C.ink} border ${C.border} text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm transition-colors`}
+            className={`inline-flex items-center gap-2 bg-white hover:bg-[#fafbfc] ${C.ink} border ${C.border} text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm transition-colors`}
           >
             <ArrowLeft size={16} /> Back to Previous
           </button>
@@ -123,9 +123,9 @@ export default function DayBookPage() {
 
         {/* Metrics strip */}
         <div className={`grid grid-cols-1 sm:grid-cols-3 rounded-xl overflow-hidden border ${C.border} mb-6`}>
-          <Metric icon={BookOpen} label="Voucher Entries" value={filtered.length.toLocaleString()} accentBorder="border-t-[#1F5D42]" iconColor={C.forest} valueColor={C.ink} />
+          <Metric icon={BookOpen} label="Voucher Entries" value={filtered.length.toLocaleString()} accentBorder="border-t-[#0f6e7c]" iconColor={C.forest} valueColor={C.ink} />
           <Metric icon={ArrowDownCircle} label="Total Debit" value={formatMoney(totals.debit)} accentBorder="border-t-[#946B1B]" iconColor={C.gold} valueColor={C.gold} />
-          <Metric icon={ArrowUpCircle} label="Total Credit" value={formatMoney(totals.credit)} accentBorder="border-t-[#1F5D42]" iconColor={C.forest} valueColor={C.ink} />
+          <Metric icon={ArrowUpCircle} label="Total Credit" value={formatMoney(totals.credit)} accentBorder="border-t-[#0f6e7c]" iconColor={C.forest} valueColor={C.ink} />
         </div>
 
         {/* Workspace */}
@@ -139,13 +139,13 @@ export default function DayBookPage() {
                   type="date"
                   value={from}
                   onChange={(e) => { setFrom(e.target.value); setPage(1); }}
-                  className={`flex-1 border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#FBF9F4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25 focus:border-[#1F5D42] transition`}
+                  className={`flex-1 border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#fafbfc] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25 focus:border-[#0f6e7c] transition`}
                 />
                 <input
                   type="date"
                   value={to}
                   onChange={(e) => { setTo(e.target.value); setPage(1); }}
-                  className={`flex-1 border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#FBF9F4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25 focus:border-[#1F5D42] transition`}
+                  className={`flex-1 border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#fafbfc] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25 focus:border-[#0f6e7c] transition`}
                 />
               </div>
             </div>
@@ -154,7 +154,7 @@ export default function DayBookPage() {
               <select
                 value={projectId}
                 onChange={(e) => { setProjectId(e.target.value); setPage(1); }}
-                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#FBF9F4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25 focus:border-[#1F5D42] transition`}
+                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#fafbfc] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25 focus:border-[#0f6e7c] transition`}
               >
                 <option value="">All Projects</option>
                 {projects.map((p) => <option key={p._id} value={p.name}>{p.name}</option>)}
@@ -165,7 +165,7 @@ export default function DayBookPage() {
               <select
                 value={voucherType}
                 onChange={(e) => { setVoucherType(e.target.value); setPage(1); }}
-                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#FBF9F4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25 focus:border-[#1F5D42] transition`}
+                className={`w-full border ${C.border} rounded-lg px-3 py-2 text-sm bg-[#fafbfc] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25 focus:border-[#0f6e7c] transition`}
               >
                 <option value="">All Voucher Types</option>
                 {VOUCHER_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -174,27 +174,27 @@ export default function DayBookPage() {
           </div>
 
           {/* Toolbar: export + search + page size */}
-          <div className={`px-5 py-3 border-b ${C.border} flex flex-wrap items-center gap-3 bg-[#FBF9F4]`}>
+          <div className={`px-5 py-3 border-b ${C.border} flex flex-wrap items-center gap-3 bg-[#fafbfc]`}>
             <button
               onClick={exportCsv}
-              className={`inline-flex items-center gap-1.5 bg-white hover:bg-[#F6F3EC] ${C.forest} border border-[#BFD9CB] text-xs font-medium px-3 py-1.5 rounded-lg transition-colors`}
+              className={`inline-flex items-center gap-1.5 bg-white hover:bg-[#f6f7f9] ${C.forest} border border-[#a8d8de] text-xs font-medium px-3 py-1.5 rounded-lg transition-colors`}
             >
               <FileSpreadsheet size={13} /> Excel
             </button>
             <button
               onClick={() => window.print()}
-              className={`inline-flex items-center gap-1.5 bg-white hover:bg-[#F6F3EC] ${C.danger} border border-[#EFC9BB] text-xs font-medium px-3 py-1.5 rounded-lg transition-colors`}
+              className={`inline-flex items-center gap-1.5 bg-white hover:bg-[#f6f7f9] ${C.danger} border border-[#EFC9BB] text-xs font-medium px-3 py-1.5 rounded-lg transition-colors`}
             >
               <FileDown size={13} /> PDF
             </button>
 
             <div className="relative flex-1 min-w-[200px]">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9AA098]" />
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#838c9a]" />
               <input
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                 placeholder="Search description, voucher no, note..."
-                className={`w-full border ${C.border} rounded-lg pl-8 pr-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25 focus:border-[#1F5D42] transition`}
+                className={`w-full border ${C.border} rounded-lg pl-8 pr-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25 focus:border-[#0f6e7c] transition`}
               />
             </div>
 
@@ -203,7 +203,7 @@ export default function DayBookPage() {
               <select
                 value={pageSize}
                 onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
-                className={`border ${C.border} rounded-lg px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1F5D42]/25`}
+                className={`border ${C.border} rounded-lg px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6e7c]/25`}
               >
                 {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
@@ -230,7 +230,7 @@ export default function DayBookPage() {
                 ) : pageRows.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="text-center py-14">
-                      <BookOpen size={28} className="mx-auto text-[#C7C1AE] mb-2" />
+                      <BookOpen size={28} className="mx-auto text-[#cbd0d8] mb-2" />
                       <p className={`${C.ink} text-sm font-medium`}>No entries found</p>
                       <p className={`${C.inkMuted} text-xs mt-0.5`}>Try adjusting your filters or date range</p>
                     </td>
@@ -239,24 +239,24 @@ export default function DayBookPage() {
                   pageRows.map((r, i) => (
                     <tr
                       key={i}
-                      className={`whitespace-nowrap transition-colors hover:bg-[#F6F3EC] ${i % 2 === 1 ? 'bg-[#FBF9F4]' : 'bg-white'}`}
+                      className={`whitespace-nowrap transition-colors hover:bg-[#f6f7f9] ${i % 2 === 1 ? 'bg-[#fafbfc]' : 'bg-white'}`}
                     >
-                      <td className="px-4 py-3 text-[#9AA098]">{(page - 1) * pageSize + i + 1}</td>
+                      <td className="px-4 py-3 text-[#838c9a]">{(page - 1) * pageSize + i + 1}</td>
                       <td className={`px-4 py-3 ${C.inkMuted}`}>{new Date(r.date).toLocaleDateString('en-GB')}</td>
-                      <td className={`px-4 py-3 ${C.ink}`}>{r.project || <span className="text-[#C7C1AE]">-</span>}</td>
-                      <td className={`px-4 py-3 ${C.ink}`}>{r.description || <span className="text-[#C7C1AE]">-</span>}</td>
+                      <td className={`px-4 py-3 ${C.ink}`}>{r.project || <span className="text-[#cbd0d8]">-</span>}</td>
+                      <td className={`px-4 py-3 ${C.ink}`}>{r.description || <span className="text-[#cbd0d8]">-</span>}</td>
                       <td className="px-4 py-3">
                         <span className={`inline-block ${C.forestSoft} ${C.forest} text-xs font-semibold px-2.5 py-1 rounded-md font-mono tracking-tight`}>{r.voucherNo}</span>
                       </td>
-                      <td className={`px-4 py-3 text-right ${C.ink} tabular-nums`}>{r.debit ? formatMoney(r.debit) : <span className="text-[#C7C1AE]">-</span>}</td>
-                      <td className={`px-4 py-3 text-right ${C.ink} tabular-nums`}>{r.credit ? formatMoney(r.credit) : <span className="text-[#C7C1AE]">-</span>}</td>
-                      <td className={`px-4 py-3 ${C.inkMuted}`}>{r.note || <span className="text-[#C7C1AE]">-</span>}</td>
+                      <td className={`px-4 py-3 text-right ${C.ink} tabular-nums`}>{r.debit ? formatMoney(r.debit) : <span className="text-[#cbd0d8]">-</span>}</td>
+                      <td className={`px-4 py-3 text-right ${C.ink} tabular-nums`}>{r.credit ? formatMoney(r.credit) : <span className="text-[#cbd0d8]">-</span>}</td>
+                      <td className={`px-4 py-3 ${C.inkMuted}`}>{r.note || <span className="text-[#cbd0d8]">-</span>}</td>
                     </tr>
                   ))
                 )}
               </tbody>
               <tfoot>
-                <tr className={`border-t-2 border-[#1F5D42] font-semibold ${C.goldSoft}`}>
+                <tr className={`border-t-2 border-[#0f6e7c] font-semibold ${C.goldSoft}`}>
                   <td colSpan={5} className={`px-4 py-3 text-right ${C.ink}`}>Total</td>
                   <td className={`px-4 py-3 text-right ${C.gold} tabular-nums`}>{formatMoney(totals.debit)}</td>
                   <td className={`px-4 py-3 text-right ${C.gold} tabular-nums`}>{formatMoney(totals.credit)}</td>
@@ -277,7 +277,7 @@ export default function DayBookPage() {
               <button
                 disabled={page === 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className={`px-3 py-1.5 rounded-lg text-sm bg-white border ${C.border} ${C.inkMuted} hover:bg-[#FBF9F4] disabled:opacity-40 disabled:hover:bg-white transition-colors`}
+                className={`px-3 py-1.5 rounded-lg text-sm bg-white border ${C.border} ${C.inkMuted} hover:bg-[#fafbfc] disabled:opacity-40 disabled:hover:bg-white transition-colors`}
               >
                 Previous
               </button>
@@ -285,7 +285,7 @@ export default function DayBookPage() {
               <button
                 disabled={page === totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className={`px-3 py-1.5 rounded-lg text-sm bg-white border ${C.border} ${C.inkMuted} hover:bg-[#FBF9F4] disabled:opacity-40 disabled:hover:bg-white transition-colors`}
+                className={`px-3 py-1.5 rounded-lg text-sm bg-white border ${C.border} ${C.inkMuted} hover:bg-[#fafbfc] disabled:opacity-40 disabled:hover:bg-white transition-colors`}
               >
                 Next
               </button>
@@ -299,8 +299,8 @@ export default function DayBookPage() {
 
 function Metric({ icon: Icon, label, value, accentBorder, iconColor, valueColor }) {
   return (
-    <div className={`bg-white border-t-[3px] ${accentBorder} px-5 py-4 flex items-center gap-3.5 border-r border-[#E4DFCF] last:border-r-0`}>
-      <div className="w-9 h-9 rounded-lg bg-[#E7F0EA] flex items-center justify-center shrink-0">
+    <div className={`bg-white border-t-[3px] ${accentBorder} px-5 py-4 flex items-center gap-3.5 border-r border-[#e2e5ea] last:border-r-0`}>
+      <div className="w-9 h-9 rounded-lg bg-[#edf7f8] flex items-center justify-center shrink-0">
         <Icon size={16} className={iconColor} />
       </div>
       <div>

@@ -351,18 +351,18 @@ export default function Flat() {
               <Field label="Utility charge">
                 <input type="number" min="0" step="any" value={form.utilityCharge} onChange={(e) => updateField('utilityCharge', e.target.value)} className={inputClass} />
               </Field>
-              <div className={`${cardClass} bg-[#f6f5f0] p-4`}>
+              <div className={`${cardClass} bg-[#f6f7f9] p-4`}>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">Subtotal</p>
                 <p className="mt-1 text-lg font-semibold tabular-nums text-slate-800">{formatBdt(subtotal)}</p>
                 <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">Grand total</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-[#0f3d33]">{formatBdt(grandTotal)}</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-[#0d5965]">{formatBdt(grandTotal)}</p>
               </div>
             </div>
             {code ? <p className="mt-3 text-xs text-slate-400">Unit code {code}</p> : null}
           </StepCard>
 
           <StickyFormBar
-            summary={<>Grand total <span className="font-semibold text-[#0f3d33]">{formatBdt(grandTotal)}</span></>}
+            summary={<>Grand total <span className="font-semibold text-[#0d5965]">{formatBdt(grandTotal)}</span></>}
           >
             <button type="button" onClick={closeForm} className={btnOutline}>Cancel</button>
             <button type="submit" disabled={saving} className={btnPrimary}>{saving ? 'Saving…' : (editingId ? 'Save changes' : 'Save unit')}</button>
@@ -434,10 +434,10 @@ export default function Flat() {
             </button>
           )}
           <div className="ml-auto inline-flex rounded-lg border border-stone-200 bg-white p-0.5">
-            <button type="button" onClick={() => setView('grid')} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold ${view === 'grid' ? 'bg-[#0f3d33] text-[#d9f99d]' : 'text-slate-600'}`}>
+            <button type="button" onClick={() => setView('grid')} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold ${view === 'grid' ? 'bg-[#0d5965] text-[#fddb91]' : 'text-slate-600'}`}>
               <LayoutGrid className="size-3.5" /> Cards
             </button>
-            <button type="button" onClick={() => setView('table')} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold ${view === 'table' ? 'bg-[#0f3d33] text-[#d9f99d]' : 'text-slate-600'}`}>
+            <button type="button" onClick={() => setView('table')} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold ${view === 'table' ? 'bg-[#0d5965] text-[#fddb91]' : 'text-slate-600'}`}>
               <List className="size-3.5" /> Table
             </button>
           </div>
@@ -462,7 +462,7 @@ export default function Flat() {
         <div className="space-y-6">
           {pagedGroups.map((g) => (
             <section key={`${g.project}-${g.floor || ''}`}>
-              <h2 className="mb-3 text-sm font-semibold text-[#0f3d33]">
+              <h2 className="mb-3 text-sm font-semibold text-[#0d5965]">
                 {g.project}{g.floor ? <span className="font-normal text-slate-500"> · {g.floor}</span> : null}
                 <span className="ml-2 text-xs font-normal text-slate-400">{g.rows.length}</span>
               </h2>
@@ -481,7 +481,7 @@ export default function Flat() {
                       </div>
                       <StatusBadge status={f.status} />
                     </div>
-                    <p className="mt-3 text-lg font-bold tabular-nums text-[#0f3d33]">{formatBdt(f.grandTotal)}</p>
+                    <p className="mt-3 text-lg font-bold tabular-nums text-[#0d5965]">{formatBdt(f.grandTotal)}</p>
                     <p className="text-xs text-slate-500">
                       {f.size ? `${f.size} ${unitType(f) === 'Land' ? 'units' : 'sqft'}` : 'No size'}
                       {f.bedroom ? ` · ${f.bedroom} bed` : ''}
@@ -499,7 +499,7 @@ export default function Flat() {
         <div className={`${cardClass} overflow-hidden`}>
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
-              <thead className="bg-[#0f3d33] text-[#d9f99d]">
+              <thead className="bg-[#0d5965] text-[#fddb91]">
                 <tr>
                   {['No.', 'Project', 'Type', 'Size', 'Price', 'Grand total', 'Customer', 'Status', ''].map((h) => (
                     <th key={h} className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide">{h}</th>
@@ -508,7 +508,7 @@ export default function Flat() {
               </thead>
               <tbody>
                 {filtered.slice((page - 1) * pageSize, page * pageSize).map((f) => (
-                  <tr key={eid(f)} className="border-t border-stone-100 hover:bg-[#f6f5f0]">
+                  <tr key={eid(f)} className="border-t border-stone-100 hover:bg-[#f6f7f9]">
                     <td className="px-4 py-3 font-medium text-slate-900">{unitNo(f)}</td>
                     <td className="px-4 py-3 text-slate-600">{projectName(f, projects)}</td>
                     <td className="px-4 py-3 text-slate-600">{unitType(f)}</td>
@@ -553,7 +553,7 @@ export default function Flat() {
               <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Size</dt><dd>{viewFlat.size || '—'}</dd></div>
               <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Rate</dt><dd>{formatBdt(viewFlat.price)}</dd></div>
               <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Parking / utility</dt><dd>{formatBdt(viewFlat.parkingCost)} / {formatBdt(viewFlat.utilityCharge)}</dd></div>
-              <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Grand total</dt><dd className="font-semibold text-[#0f3d33]">{formatBdt(viewFlat.grandTotal)}</dd></div>
+              <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Grand total</dt><dd className="font-semibold text-[#0d5965]">{formatBdt(viewFlat.grandTotal)}</dd></div>
               {viewFlat.bedroom ? <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Beds / baths</dt><dd>{viewFlat.bedroom} / {viewFlat.bathroom || 0}</dd></div> : null}
               {viewFlat.facing ? <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Facing</dt><dd>{viewFlat.facing}</dd></div> : null}
               {viewFlat.customer ? <div className="col-span-2"><dt className="text-[11px] uppercase tracking-wide text-slate-400">Reserved for</dt><dd>{viewFlat.customer}</dd></div> : null}

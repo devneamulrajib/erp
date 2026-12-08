@@ -163,7 +163,7 @@ export default function FlatSaleList() {
         <div className={`${cardClass} overflow-hidden`}>
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
-              <thead className="bg-[#0f3d33] text-[#d9f99d]">
+              <thead className="bg-[#0d5965] text-[#fddb91]">
                 <tr>
                   {['Sale', 'Date', 'Unit', 'Project', 'Customer', 'Value', 'Collection', 'Status', ''].map((h) => (
                     <th key={h} className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide">{h}</th>
@@ -172,7 +172,7 @@ export default function FlatSaleList() {
               </thead>
               <tbody>
                 {pageRows.map((row) => (
-                  <tr key={eid(row)} className="border-t border-stone-100 hover:bg-[#f6f5f0]">
+                  <tr key={eid(row)} className="border-t border-stone-100 hover:bg-[#f6f7f9]">
                     <td className="px-4 py-3 font-medium text-slate-900">{row.code || '—'}</td>
                     <td className="px-4 py-3 text-slate-600">{row.date || '—'}</td>
                     <td className="px-4 py-3 text-slate-800">{unitNo(row)}</td>
@@ -220,7 +220,7 @@ export default function FlatSaleList() {
               <div className="col-span-2"><dt className="text-[11px] uppercase tracking-wide text-slate-400">Customer</dt><dd className="font-medium">{customerName(viewSale)}</dd></div>
               <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Date</dt><dd>{viewSale.date || '—'}</dd></div>
               <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Booking no.</dt><dd>{viewSale.bookingNo || '—'}</dd></div>
-              <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Grand total</dt><dd className="font-semibold text-[#0f3d33]">{formatBdt(viewSale.grandTotal)}</dd></div>
+              <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Grand total</dt><dd className="font-semibold text-[#0d5965]">{formatBdt(viewSale.grandTotal)}</dd></div>
               <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Booking money</dt><dd>{formatBdt(viewSale.bookingMoney)}</dd></div>
             </dl>
             <ProgressBar paid={viewSale.paid} due={viewSale.due} total={viewSale.grandTotal} />

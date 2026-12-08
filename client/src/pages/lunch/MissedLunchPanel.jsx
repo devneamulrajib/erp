@@ -106,7 +106,7 @@ function IssueCard({ defaultAmount, onIssued, setToast }) {
         {people && !shown.length && <p className="px-4 py-3 text-sm text-slate-400">No employees found.</p>}
         {shown.map((p) => (
           <label key={p.id} className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-stone-50">
-            <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} className="size-4 accent-[#0f3d33]" />
+            <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} className="size-4 accent-[#0d5965]" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold text-slate-800">{p.name}</span>
               <span className="block text-[11px] text-slate-400">{[p.code, p.department].filter(Boolean).join(' · ')}</span>
@@ -222,7 +222,7 @@ export default function MissedLunchPanel({ defaultAmount, setToast, onChanged })
         {payable.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-cream px-4 py-3">
             <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" className="size-4 accent-[#0f3d33]"
+              <input type="checkbox" className="size-4 accent-[#0d5965]"
                 checked={sel.length === payable.length}
                 onChange={(e) => setSelected(e.target.checked ? payable.map((r) => r.id) : [])} />
               {sel.length ? `${sel.length} selected · ${bdt(sel.reduce((t, r) => t + r.amount, 0))}` : 'Select all unpaid'}
@@ -260,7 +260,7 @@ export default function MissedLunchPanel({ defaultAmount, setToast, onChanged })
                     const open = r.status === 'Open' || r.status === 'Requested';
                     return (
                       <tr key={r.id} className="align-middle">
-                        <td className="py-2.5">{open && <input type="checkbox" className="size-4 accent-[#0f3d33]" checked={selected.includes(r.id)} onChange={() => setSelected((x) => (x.includes(r.id) ? x.filter((i) => i !== r.id) : [...x, r.id]))} />}</td>
+                        <td className="py-2.5">{open && <input type="checkbox" className="size-4 accent-[#0d5965]" checked={selected.includes(r.id)} onChange={() => setSelected((x) => (x.includes(r.id) ? x.filter((i) => i !== r.id) : [...x, r.id]))} />}</td>
                         <td className="py-2.5 text-slate-700">{dayLabel(r.date)}</td>
                         <td className="py-2.5"><p className="font-semibold text-slate-800">{r.employee?.name || `#${r.employeeId}`}</p><p className="text-[11px] text-slate-400">{r.employee?.code || ''}</p></td>
                         <td className="max-w-[200px] truncate py-2.5 text-slate-500">{r.reason || '—'}</td>

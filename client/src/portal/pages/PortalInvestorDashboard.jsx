@@ -43,8 +43,8 @@ import {
   reportFileName,
 } from '../../components/inventory/inventoryReportExport';
 
-const FOREST = '#0f3d33';
-const CREAM = '#f6f5f0';
+const FOREST = '#0d5965';
+const CREAM = '#f6f7f9';
 const formatDate = (value) => {
   if (!value) return '—';
   const d = new Date(value);
@@ -76,8 +76,8 @@ const matchesStatus = (status, filter) => {
 };
 
 const EVENT_META = {
-  investment: { label: 'Deposit', tone: 'bg-[#0f3d33]/10 text-[#0f3d33]' },
-  payment: { label: 'Payout', tone: 'bg-lime-100 text-[#0f3d33]' },
+  investment: { label: 'Deposit', tone: 'bg-[#0d5965]/10 text-[#0d5965]' },
+  payment: { label: 'Payout', tone: 'bg-lime-100 text-[#0d5965]' },
   maturity: { label: 'Maturity', tone: 'bg-amber-50 text-amber-800' },
 };
 
@@ -87,7 +87,7 @@ function Card({ title, subtitle, action, children, className = '', bodyClass = '
       {(title || action) && (
         <div className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4 sm:px-6">
           <div>
-            <h3 className="text-[15px] font-semibold text-[#0f3d33]">{title}</h3>
+            <h3 className="text-[15px] font-semibold text-[#0d5965]">{title}</h3>
             {subtitle && <p className="mt-0.5 text-xs text-stone-500">{subtitle}</p>}
           </div>
           {action}
@@ -101,7 +101,7 @@ function Card({ title, subtitle, action, children, className = '', bodyClass = '
 function EmptyBlock({ title, text }) {
   return (
     <div className="flex flex-col items-center px-6 py-10 text-center">
-      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#f6f5f0] text-stone-400">
+      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#f6f7f9] text-stone-400">
         <Inbox className="h-5 w-5" />
       </span>
       <p className="mt-3 text-sm font-semibold text-stone-700">{title}</p>
@@ -114,7 +114,7 @@ function KpiCard({ label, hint, children }) {
   return (
     <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
       <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">{label}</p>
-      <div className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight text-[#0f3d33]">{children}</div>
+      <div className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight text-[#0d5965]">{children}</div>
       {hint ? <p className="mt-1 text-xs text-stone-500">{hint}</p> : null}
     </div>
   );
@@ -124,16 +124,16 @@ function QuickAction({ to, icon: Icon, title, text }) {
   return (
     <Link
       to={to}
-      className="no-print group flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm transition hover:border-[#0f3d33]/30 hover:shadow-md"
+      className="no-print group flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm transition hover:border-[#0d5965]/30 hover:shadow-md"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f6f5f0] text-[#0f3d33]">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f6f7f9] text-[#0d5965]">
         <Icon className="h-5 w-5" />
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-[13px] font-semibold text-[#0f3d33]">{title}</span>
+        <span className="block truncate text-[13px] font-semibold text-[#0d5965]">{title}</span>
         <span className="block truncate text-[11px] text-stone-500">{text}</span>
       </span>
-      <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-stone-300 transition group-hover:translate-x-0.5 group-hover:text-[#0f3d33]" />
+      <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-stone-300 transition group-hover:translate-x-0.5 group-hover:text-[#0d5965]" />
     </Link>
   );
 }
@@ -309,12 +309,12 @@ const PortalInvestorDashboard = () => {
         <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
           <AlertCircle className="h-6 w-6" />
         </span>
-        <h2 className="mt-4 text-base font-bold text-[#0f3d33]">Dashboard unavailable</h2>
+        <h2 className="mt-4 text-base font-bold text-[#0d5965]">Dashboard unavailable</h2>
         <p className="mt-2 text-sm leading-relaxed text-stone-500">{error}</p>
         <button
           type="button"
           onClick={() => loadData()}
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#0f3d33] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0a2e26]"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#0d5965] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0b3b43]"
         >
           <RefreshCw className="h-4 w-4" />
           Try again
@@ -332,7 +332,7 @@ const PortalInvestorDashboard = () => {
     : '';
 
   return (
-    <div className="space-y-6 text-[#0f3d33]">
+    <div className="space-y-6 text-[#0d5965]">
       {error ? (
         <div className="no-print rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {error}
@@ -341,7 +341,7 @@ const PortalInvestorDashboard = () => {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#0f3d33] sm:text-[28px]">Portfolio</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-[#0d5965] sm:text-[28px]">Portfolio</h1>
           <p className="mt-1 text-sm text-stone-500">
             Capital, returns and payouts on your agreements
             <span className="text-stone-400">
@@ -355,7 +355,7 @@ const PortalInvestorDashboard = () => {
             type="button"
             onClick={() => loadData(true)}
             disabled={refreshing}
-            className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition hover:bg-[#f6f5f0] disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition hover:bg-[#f6f7f9] disabled:opacity-60"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             {refreshing ? 'Refreshing' : 'Refresh'}
@@ -364,7 +364,7 @@ const PortalInvestorDashboard = () => {
             type="button"
             onClick={handlePdf}
             disabled={!!exporting}
-            className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition hover:bg-[#f6f5f0] disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition hover:bg-[#f6f7f9] disabled:opacity-60"
           >
             <FileText className="h-3.5 w-3.5" />
             {exporting === 'pdf' ? 'Preparing PDF' : 'PDF statement'}
@@ -373,7 +373,7 @@ const PortalInvestorDashboard = () => {
             type="button"
             onClick={handleExcel}
             disabled={!!exporting}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0f3d33] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0a2e26] disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0d5965] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0b3b43] disabled:opacity-60"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
             {exporting === 'xlsx' ? 'Preparing Excel' : 'Excel statement'}
@@ -408,7 +408,7 @@ const PortalInvestorDashboard = () => {
           <AmountText amount={summary?.expectedTotalReturn} />
         </KpiCard>
         <KpiCard label="Profit received" hint="Dividends and profit paid to you">
-          <AmountText amount={summary?.profitEarned} className="text-2xl font-semibold text-[#0f3d33]" />
+          <AmountText amount={summary?.profitEarned} className="text-2xl font-semibold text-[#0d5965]" />
         </KpiCard>
         <KpiCard label="Payouts received" hint="All disbursements to date">
           <AmountText amount={summary?.payoutsReceived} />
@@ -462,12 +462,12 @@ const PortalInvestorDashboard = () => {
               <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">Amount due</p>
               <AmountText
                 amount={nextDue.dueAmount}
-                className={`text-xl font-semibold ${nextDue.overdue ? 'text-rose-600' : 'text-[#0f3d33]'}`}
+                className={`text-xl font-semibold ${nextDue.overdue ? 'text-rose-600' : 'text-[#0d5965]'}`}
               />
             </div>
             <Link
               to="/portal/investor/payments"
-              className="no-print inline-flex items-center gap-1.5 rounded-xl bg-[#0f3d33] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0a2e26]"
+              className="no-print inline-flex items-center gap-1.5 rounded-xl bg-[#0d5965] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0b3b43]"
             >
               Payments
               <ArrowRight className="h-3.5 w-3.5" />
@@ -484,7 +484,7 @@ const PortalInvestorDashboard = () => {
           action={
             <Link
               to="/portal/investor/compare"
-              className="no-print inline-flex items-center gap-1 text-xs font-semibold text-[#0f3d33] hover:underline"
+              className="no-print inline-flex items-center gap-1 text-xs font-semibold text-[#0d5965] hover:underline"
             >
               Compare in detail
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -507,27 +507,27 @@ const PortalInvestorDashboard = () => {
                       <stop offset="100%" stopColor="#c5a44e" stopOpacity={0.02} />
                     </linearGradient>
                     <linearGradient id="invReceived" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#65a30d" stopOpacity={0.3} />
-                      <stop offset="100%" stopColor="#65a30d" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#d67c08" stopOpacity={0.3} />
+                      <stop offset="100%" stopColor="#d67c08" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="#e7e5e4" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#78716c' }} axisLine={false} tickLine={false} />
+                  <CartesianGrid stroke="#e2e5ea" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#5f6979' }} axisLine={false} tickLine={false} />
                   <YAxis
-                    tick={{ fontSize: 11, fill: '#78716c' }}
+                    tick={{ fontSize: 11, fill: '#5f6979' }}
                     axisLine={false}
                     tickLine={false}
                     width={64}
                     tickFormatter={(v) => (isMasked ? '••' : `${Math.round(Number(v) / 1000)}k`)}
                   />
                   <Tooltip
-                    contentStyle={{ borderRadius: 12, borderColor: '#e7e5e4', fontSize: 12 }}
+                    contentStyle={{ borderRadius: 12, borderColor: '#e2e5ea', fontSize: 12 }}
                     formatter={(value, name) => [money(value), name]}
                     labelFormatter={(_, pts) => (pts?.[0]?.payload?.date ? formatDate(pts[0].payload.date) : '')}
                   />
                   <Area type="monotone" dataKey="invested" name="Invested" stroke={FOREST} fill="url(#invInvested)" strokeWidth={2} />
                   <Area type="monotone" dataKey="expectedValue" name="Expected value" stroke="#c5a44e" fill="url(#invExpected)" strokeWidth={2} />
-                  <Area type="monotone" dataKey="received" name="Received" stroke="#65a30d" fill="url(#invReceived)" strokeWidth={2} connectNulls={false} />
+                  <Area type="monotone" dataKey="received" name="Received" stroke="#d67c08" fill="url(#invReceived)" strokeWidth={2} connectNulls={false} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -535,7 +535,7 @@ const PortalInvestorDashboard = () => {
           {horizons.length > 0 && (
             <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
               {horizons.map((h) => (
-                <div key={h.key} className="rounded-xl border border-stone-100 bg-[#f6f5f0] p-3.5">
+                <div key={h.key} className="rounded-xl border border-stone-100 bg-[#f6f7f9] p-3.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">{h.label}</p>
                   <AmountText amount={h.expectedValue} className="mt-1 block text-lg font-semibold" />
                   <p className="mt-1 text-[11px] text-stone-500">
@@ -553,7 +553,7 @@ const PortalInvestorDashboard = () => {
           title="Allocation by project"
           subtitle="How your capital is spread"
           action={
-            <span className="rounded-full bg-[#f6f5f0] px-2.5 py-1 text-[11px] font-semibold text-stone-600">
+            <span className="rounded-full bg-[#f6f7f9] px-2.5 py-1 text-[11px] font-semibold text-stone-600">
               {plural(allocation.length, 'project')}
             </span>
           }
@@ -601,11 +601,11 @@ const PortalInvestorDashboard = () => {
                     <div>
                       <div className="flex justify-between text-[11px] text-stone-500">
                         <span>Payouts received</span>
-                        <span className="font-semibold text-[#0f3d33]">{row.payoutPct || 0}%</span>
+                        <span className="font-semibold text-[#0d5965]">{row.payoutPct || 0}%</span>
                       </div>
                       <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-stone-100">
                         <div
-                          className="h-full rounded-full bg-[#0f3d33] transition-all duration-500"
+                          className="h-full rounded-full bg-[#0d5965] transition-all duration-500"
                           style={{ width: `${row.payoutPct || 0}%` }}
                         />
                       </div>
@@ -622,7 +622,7 @@ const PortalInvestorDashboard = () => {
                       <div>
                         <div className="flex justify-between text-[11px] text-stone-500">
                           <span>Project cost vs budget</span>
-                          <span className="font-semibold text-[#0f3d33]">{costPct}%</span>
+                          <span className="font-semibold text-[#0d5965]">{costPct}%</span>
                         </div>
                         <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-stone-100">
                           <div
@@ -655,7 +655,7 @@ const PortalInvestorDashboard = () => {
         action={
           <Link
             to="/portal/investor/history"
-            className="no-print inline-flex items-center gap-1 text-xs font-semibold text-[#0f3d33] hover:underline"
+            className="no-print inline-flex items-center gap-1 text-xs font-semibold text-[#0d5965] hover:underline"
           >
             Full history
             <ArrowRight className="h-3.5 w-3.5" />
@@ -669,7 +669,7 @@ const PortalInvestorDashboard = () => {
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="bg-[#f6f5f0] text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                  <tr className="bg-[#f6f7f9] text-[11px] font-semibold uppercase tracking-wider text-stone-500">
                     <th className="px-6 py-3">Date</th>
                     <th className="px-4 py-3">Type</th>
                     <th className="px-4 py-3">Project</th>
@@ -682,14 +682,14 @@ const PortalInvestorDashboard = () => {
                   {recentTx.map((ev) => {
                     const meta = EVENT_META[ev.type] || EVENT_META.investment;
                     return (
-                      <tr key={ev.key} className="transition hover:bg-[#f6f5f0]/70">
+                      <tr key={ev.key} className="transition hover:bg-[#f6f7f9]/70">
                         <td className="whitespace-nowrap px-6 py-3.5 text-stone-500">{formatDate(ev.date)}</td>
                         <td className="px-4 py-3.5">
                           <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${meta.tone}`}>
                             {meta.label}
                           </span>
                         </td>
-                        <td className="px-4 py-3.5 font-medium text-[#0f3d33]">{ev.projectName}</td>
+                        <td className="px-4 py-3.5 font-medium text-[#0d5965]">{ev.projectName}</td>
                         <td className="px-4 py-3.5 text-stone-500">{ev.referenceNo || ev.agreementRef || '—'}</td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold">
                           <AmountText amount={ev.amount} className={ev.type === 'payment' ? 'text-emerald-700' : ''} />
@@ -740,7 +740,7 @@ const PortalInvestorDashboard = () => {
         action={
           <Link
             to="/portal/investor/investments"
-            className="no-print inline-flex items-center gap-1 text-xs font-semibold text-[#0f3d33] hover:underline"
+            className="no-print inline-flex items-center gap-1 text-xs font-semibold text-[#0d5965] hover:underline"
           >
             View all
             <ArrowRight className="h-3.5 w-3.5" />
@@ -755,8 +755,8 @@ const PortalInvestorDashboard = () => {
               onClick={() => setStatusFilter(key)}
               className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                 statusFilter === key
-                  ? 'bg-[#0f3d33] text-white shadow-sm'
-                  : 'bg-[#f6f5f0] text-stone-600 hover:bg-stone-200'
+                  ? 'bg-[#0d5965] text-white shadow-sm'
+                  : 'bg-[#f6f7f9] text-stone-600 hover:bg-stone-200'
               }`}
             >
               {label}
@@ -771,7 +771,7 @@ const PortalInvestorDashboard = () => {
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="bg-[#f6f5f0] text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                  <tr className="bg-[#f6f7f9] text-[11px] font-semibold uppercase tracking-wider text-stone-500">
                     <th className="px-6 py-3">Date</th>
                     <th className="px-4 py-3">Project</th>
                     <th className="px-4 py-3">Return type</th>
@@ -783,12 +783,12 @@ const PortalInvestorDashboard = () => {
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {filteredRecent.map((inv) => (
-                    <tr key={inv.id} className="transition hover:bg-[#f6f5f0]/70">
+                    <tr key={inv.id} className="transition hover:bg-[#f6f7f9]/70">
                       <td className="whitespace-nowrap px-6 py-3.5 text-stone-500">{formatDate(inv.investmentDate)}</td>
                       <td className="px-4 py-3.5">
                         <Link
                           to={`/portal/investor/investments/${inv.id}`}
-                          className="font-semibold text-[#0f3d33] hover:underline"
+                          className="font-semibold text-[#0d5965] hover:underline"
                         >
                           {inv.projectName}
                         </Link>
@@ -863,7 +863,7 @@ const PortalInvestorDashboard = () => {
           top: 0,
           width: '210mm',
           background: '#ffffff',
-          color: '#1c1917',
+          color: '#151a22',
           zIndex: -1,
           pointerEvents: 'none',
         }}
@@ -888,8 +888,8 @@ const PortalInvestorDashboard = () => {
               ['Agreements', String(summary?.totalInvestmentsCount ?? 0)],
               ['Next due', nextDue ? `${formatBdt(nextDue.dueAmount)} · ${formatDate(nextDue.dueDate)}` : '—'],
             ].map(([label, value]) => (
-              <div key={label} style={{ background: '#fff', border: '1px solid #e7e5e4', borderRadius: 8, padding: '8px 10px' }}>
-                <div style={{ color: '#78716c', textTransform: 'uppercase', letterSpacing: '0.06em', fontSize: 9 }}>{label}</div>
+              <div key={label} style={{ background: '#fff', border: '1px solid #e2e5ea', borderRadius: 8, padding: '8px 10px' }}>
+                <div style={{ color: '#5f6979', textTransform: 'uppercase', letterSpacing: '0.06em', fontSize: 9 }}>{label}</div>
                 <div style={{ fontWeight: 700, marginTop: 4, color: FOREST }}>{value}</div>
               </div>
             ))}
@@ -900,19 +900,19 @@ const PortalInvestorDashboard = () => {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
             <thead>
               <tr style={{ background: CREAM, textAlign: 'left' }}>
-                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4' }}>Project</th>
-                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4', textAlign: 'right' }}>Agreements</th>
-                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4', textAlign: 'right' }}>Share</th>
-                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4', textAlign: 'right' }}>Amount</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e2e5ea' }}>Project</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e2e5ea', textAlign: 'right' }}>Agreements</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e2e5ea', textAlign: 'right' }}>Share</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e2e5ea', textAlign: 'right' }}>Amount</th>
               </tr>
             </thead>
             <tbody>
               {(allocation.length ? allocation : [{ project: 'None recorded', count: 0, percentage: 0, amount: 0 }]).map((row) => (
                 <tr key={row.project}>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4' }}>{row.project}</td>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4', textAlign: 'right' }}>{row.count}</td>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4', textAlign: 'right' }}>{row.percentage}%</td>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4', textAlign: 'right' }}>{formatBdt(row.amount)}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f6f7f9' }}>{row.project}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f6f7f9', textAlign: 'right' }}>{row.count}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f6f7f9', textAlign: 'right' }}>{row.percentage}%</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f6f7f9', textAlign: 'right' }}>{formatBdt(row.amount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -923,29 +923,29 @@ const PortalInvestorDashboard = () => {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
             <thead>
               <tr style={{ background: CREAM, textAlign: 'left' }}>
-                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4' }}>Date</th>
-                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4' }}>Type</th>
-                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4' }}>Project</th>
-                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4' }}>Reference</th>
-                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4', textAlign: 'right' }}>Amount</th>
-                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e7e5e4', textAlign: 'right' }}>Status</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e2e5ea' }}>Date</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e2e5ea' }}>Type</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e2e5ea' }}>Project</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e2e5ea' }}>Reference</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e2e5ea', textAlign: 'right' }}>Amount</th>
+                <th style={{ padding: '6px 8px', borderBottom: '1px solid #e2e5ea', textAlign: 'right' }}>Status</th>
               </tr>
             </thead>
             <tbody>
               {(statementRows.length ? statementRows : [{ key: 'empty', date: '', type: '', projectName: 'No transactions', amount: 0, status: '' }]).map((ev) => (
                 <tr key={ev.key || `${ev.date}-${ev.projectName}`}>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4' }}>{ev.date ? formatDate(ev.date) : '—'}</td>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4' }}>{EVENT_META[ev.type]?.label || ev.title || ev.type || '—'}</td>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4' }}>{ev.projectName}</td>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4' }}>{ev.referenceNo || ev.agreementRef || '—'}</td>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4', textAlign: 'right' }}>{formatBdt(ev.amount)}</td>
-                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f5f5f4', textAlign: 'right' }}>{eventStatus(ev)}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f6f7f9' }}>{ev.date ? formatDate(ev.date) : '—'}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f6f7f9' }}>{EVENT_META[ev.type]?.label || ev.title || ev.type || '—'}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f6f7f9' }}>{ev.projectName}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f6f7f9' }}>{ev.referenceNo || ev.agreementRef || '—'}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f6f7f9', textAlign: 'right' }}>{formatBdt(ev.amount)}</td>
+                  <td style={{ padding: '6px 8px', borderBottom: '1px solid #f6f7f9', textAlign: 'right' }}>{eventStatus(ev)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </section>
-        <footer style={{ padding: '10px 18px 16px', fontSize: 9, color: '#78716c' }}>
+        <footer style={{ padding: '10px 18px 16px', fontSize: 9, color: '#5f6979' }}>
           TRIKON HOLDINGS · Confidential investor statement · Figures are in Bangladeshi Taka (BDT)
         </footer>
       </div>

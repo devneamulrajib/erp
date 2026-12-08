@@ -569,7 +569,7 @@ export default function PartyList() {
         .input { width: 100%; border: 1px solid #e5e7eb; border-radius: 8px; padding: 9px 10px; font-size: 13px; color: #374151; background: #fff; transition: all 0.15s ease; }
         .input::placeholder { color: #a1a1aa; }
         .input:hover { border-color: #d1d5db; }
-        .input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.10); }
+        .input:focus { outline: none; border-color: #0f6e7c; box-shadow: 0 0 0 3px rgba(99,102,241,0.10); }
         select.input { cursor: pointer; }
       `}</style>
     </div>

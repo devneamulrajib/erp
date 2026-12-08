@@ -32,7 +32,7 @@ const PortalInvestorPayments = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 no-print">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-[#0B1530] font-wealth-display">Payout History</h1>
+          <h1 className="text-xl md:text-2xl font-bold text-[#151a22] font-wealth-display">Payout History</h1>
           <p className="text-xs text-slate-500">Disbursed profits and returned capital</p>
         </div>
         <button
@@ -49,10 +49,10 @@ const PortalInvestorPayments = () => {
       </div>
 
       {/* Statement Header Card */}
-      <div id="printable-statement" className="rounded-2xl border border-[#E3E8F2] bg-white p-6 shadow-xs">
+      <div id="printable-statement" className="rounded-2xl border border-[#e2e5ea] bg-white p-6 shadow-xs">
         <div className="flex justify-between items-center pb-4 mb-4 border-b border-slate-100">
           <div>
-            <h2 className="text-sm font-bold text-[#0B1530] font-wealth-display">TRIKON CAPITAL STATEMENT</h2>
+            <h2 className="text-sm font-bold text-[#151a22] font-wealth-display">TRIKON CAPITAL STATEMENT</h2>
             <p className="text-[11px] text-slate-400">Total Payout Disbursements Realized</p>
           </div>
           <AmountText amount={total} className="text-2xl font-bold text-emerald-600 font-wealth-display" />

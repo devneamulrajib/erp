@@ -116,8 +116,8 @@ function MessagesTab() {
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-[#E3E8F2] bg-white shadow-sm">
-      <div ref={listRef} className="max-h-[52vh] min-h-[220px] space-y-3 overflow-y-auto bg-[#F8FAFC] p-4 sm:p-5">
+    <div className="overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white shadow-sm">
+      <div ref={listRef} className="max-h-[52vh] min-h-[220px] space-y-3 overflow-y-auto bg-[#f6f7f9] p-4 sm:p-5">
         {items.length === 0 ? (
           <p className="py-12 text-center text-sm text-slate-400">
             No messages yet. Write to us below, or wait for an update from the team.
@@ -130,8 +130,8 @@ function MessagesTab() {
                 <div
                   className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm shadow-sm sm:max-w-[75%] ${
                     mine
-                      ? 'rounded-br-md bg-[#3347B8] text-white'
-                      : `rounded-bl-md border bg-white text-[#0B1530] ${fresh.has(m.id) ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-[#E3E8F2]'}`
+                      ? 'rounded-br-md bg-[#0f6e7c] text-white'
+                      : `rounded-bl-md border bg-white text-[#151a22] ${fresh.has(m.id) ? 'border-indigo-300 ring-2 ring-indigo-100' : 'border-[#e2e5ea]'}`
                   }`}
                 >
                   <p className={`text-[11px] font-semibold ${mine ? 'text-indigo-100' : 'text-indigo-600'}`}>
@@ -175,7 +175,7 @@ function MessagesTab() {
           <button
             type="submit"
             disabled={sending}
-            className="rounded-xl bg-[#3347B8] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#263691] disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl bg-[#0f6e7c] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0d5965] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {sending ? 'Sending...' : 'Send message'}
           </button>
@@ -242,7 +242,7 @@ function DocumentsTab() {
           {downloadError}
         </p>
       )}
-      <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-[#E3E8F2] bg-white shadow-sm">
+      <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white shadow-sm">
         {docs.map((d) => (
           <li key={d.id} className="flex items-center gap-3.5 px-4 py-4 sm:px-5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
@@ -251,7 +251,7 @@ function DocumentsTab() {
               </svg>
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-bold text-[#0B1530]">{d.title}</p>
+              <p className="truncate text-[13px] font-bold text-[#151a22]">{d.title}</p>
               <p className="mt-0.5 truncate text-[11px] text-slate-500">
                 {CATEGORY_LABELS[d.category] || 'Document'}
                 {d.projectName ? ` · ${d.projectName}` : ''}
@@ -307,8 +307,8 @@ function NotesTab() {
   return (
     <ul className="space-y-3">
       {notes.map((n) => (
-        <li key={n.id} className="rounded-2xl border border-[#E3E8F2] bg-white p-5 shadow-sm">
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#0B1530]">{n.body}</p>
+        <li key={n.id} className="rounded-2xl border border-[#e2e5ea] bg-white p-5 shadow-sm">
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#151a22]">{n.body}</p>
           <p className="mt-3 text-[11px] text-slate-400">From the Trikon team · {fmtDateTime(n.createdAt)}</p>
         </li>
       ))}
@@ -361,7 +361,7 @@ function ActivityTab() {
   }
 
   return (
-    <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-[#E3E8F2] bg-white shadow-sm">
+    <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-[#e2e5ea] bg-white shadow-sm">
       {items.map((ev) => (
         <li key={ev.key} className="flex items-center gap-3.5 px-4 py-3.5 sm:px-5">
           <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${ACTIVITY_STYLE[ev.type] || ACTIVITY_STYLE.note}`}>
@@ -370,7 +370,7 @@ function ActivityTab() {
             </svg>
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-semibold text-[#0B1530]">{ev.title}</p>
+            <p className="truncate text-[13px] font-semibold text-[#151a22]">{ev.title}</p>
             <p className="truncate text-[11px] text-slate-500">
               {ev.detail ? `${ev.detail} · ` : ''}
               {fmtDateTime(ev.date)}
@@ -379,7 +379,7 @@ function ActivityTab() {
           {ev.amount != null && (
             <AmountText
               amount={ev.amount}
-              className={`shrink-0 text-sm font-bold ${ev.type === 'payment' ? 'text-emerald-600' : 'text-[#0B1530]'}`}
+              className={`shrink-0 text-sm font-bold ${ev.type === 'payment' ? 'text-emerald-600' : 'text-[#151a22]'}`}
             />
           )}
         </li>
@@ -428,13 +428,13 @@ const PortalInvestorInbox = () => {
   };
 
   return (
-    <div className="space-y-6 text-[#0B1530]">
+    <div className="space-y-6 text-[#151a22]">
       <div>
         <h1 className="font-wealth-display text-xl font-bold md:text-2xl">Inbox</h1>
         <p className="text-xs text-slate-500">Messages, documents and updates from the Trikon team</p>
       </div>
 
-      <div className="flex gap-1 overflow-x-auto rounded-xl border border-[#E3E8F2] bg-white p-1 shadow-sm" role="tablist" aria-label="Inbox sections">
+      <div className="flex gap-1 overflow-x-auto rounded-xl border border-[#e2e5ea] bg-white p-1 shadow-sm" role="tablist" aria-label="Inbox sections">
         {TABS.map(([key, label]) => {
           const selected = tab === key;
           const count = badge(key);
@@ -446,7 +446,7 @@ const PortalInvestorInbox = () => {
               aria-selected={selected}
               onClick={() => setSearchParams({ tab: key }, { replace: true })}
               className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-                selected ? 'bg-[#3347B8] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+                selected ? 'bg-[#0f6e7c] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
               {label}

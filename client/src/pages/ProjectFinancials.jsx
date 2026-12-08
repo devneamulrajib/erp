@@ -40,8 +40,8 @@ const btnOutline =
 const inputClass =
   'h-9 rounded-lg border border-stone-200 bg-white px-3 text-sm text-slate-700 outline-none transition-colors focus:border-forest/50';
 
-const COST_COLORS = { material: '#0f3d33', contractor: '#2f7a63', labour: '#84cc16', site: '#f59e0b', other: '#a8a29e' };
-const REVENUE_COLORS = { flatSales: '#0f3d33', sales: '#2f7a63', invoices: '#84cc16', receipts: '#bef264' };
+const COST_COLORS = { material: '#0d5965', contractor: '#1a8291', labour: '#f29a0f', site: '#f59e0b', other: '#838c9a' };
+const REVENUE_COLORS = { flatSales: '#0d5965', sales: '#1a8291', invoices: '#f29a0f', receipts: '#fddb91' };
 
 const KIND_FILTERS = [
   { key: 'all', label: 'All' },
@@ -789,13 +789,13 @@ function Ring({ value }) {
   return (
     <span className="relative flex size-20 shrink-0 items-center justify-center">
       <svg viewBox="0 0 72 72" className="absolute inset-0 size-full -rotate-90">
-        <circle cx="36" cy="36" r="30" fill="none" stroke="#f5f5f4" strokeWidth="6" />
+        <circle cx="36" cy="36" r="30" fill="none" stroke="#f6f7f9" strokeWidth="6" />
         <circle
           cx="36"
           cy="36"
           r="30"
           fill="none"
-          stroke="#0f3d33"
+          stroke="#0d5965"
           strokeWidth="6"
           strokeLinecap="round"
           strokeDasharray={c}

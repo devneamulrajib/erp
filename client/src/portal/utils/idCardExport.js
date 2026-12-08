@@ -5,8 +5,8 @@ import trikonLogo from '../../assets/trikon-logo.png';
 
 const W = 540; // 54 mm x 10
 const H = 860; // 86 mm x 10
-const FOREST = '#0f3d33';
-const LIME = '#d9f99d';
+const FOREST = '#0d5965';
+const LIME = '#fddb91';
 
 const fmtDate = (d) =>
   d
@@ -73,7 +73,7 @@ function drawFront(ctx, profile, photo, logo) {
   } else {
     const g = ctx.createLinearGradient(0, 0, W, H);
     g.addColorStop(0, '#1a5446');
-    g.addColorStop(1, '#0a2d25');
+    g.addColorStop(1, '#0b3b43');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = 'rgba(255,255,255,0.9)';
@@ -139,16 +139,16 @@ function drawBack(ctx, profile, logo) {
   ];
   let y = 205;
   rows.forEach(([label, value], i) => {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#838c9a';
     ctx.font = '600 19px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(label, 44, y + 30);
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#151a22';
     ctx.font = '600 26px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(fitText(ctx, value || '—', 250), W - 44, y + 31);
     if (i < rows.length - 1) {
-      ctx.fillStyle = '#f1f5f9';
+      ctx.fillStyle = '#eef0f3';
       ctx.fillRect(44, y + 62, W - 88, 2);
     }
     y += 72;
@@ -156,7 +156,7 @@ function drawBack(ctx, profile, logo) {
 
   ctx.fillStyle = LIME;
   ctx.fillRect(0, H - 14, W, 14);
-  ctx.fillStyle = '#cbd5e1';
+  ctx.fillStyle = '#cbd0d8';
   ctx.font = '600 18px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('TRIKON  ·  VIRTUAL ID', W / 2, H - 46);
@@ -195,7 +195,7 @@ export async function downloadIdCardImage(profile) {
   out.width = W * 2 + gap * 3;
   out.height = H + gap * 2;
   const ctx = out.getContext('2d');
-  ctx.fillStyle = '#f6f5f0';
+  ctx.fillStyle = '#f6f7f9';
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.drawImage(front, gap, gap);
   ctx.drawImage(back, W + gap * 2, gap);

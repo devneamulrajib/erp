@@ -29,15 +29,15 @@ import { getChartOfAccounts } from '../api/chartOfAccounts';
 
 // Color themes cycling through categories exactly like the design
 const CATEGORY_THEMES = [
-  { iconBg: 'bg-[#e7f3ee]', iconColor: 'text-[#1d5c48]', borderHover: 'hover:border-[#1d5c48]/30' },
-  { iconBg: 'bg-[#f2eefb]', iconColor: 'text-[#6d4ec7]', borderHover: 'hover:border-[#6d4ec7]/30' },
+  { iconBg: 'bg-[#edf7f8]', iconColor: 'text-[#0f6e7c]', borderHover: 'hover:border-[#0f6e7c]/30' },
+  { iconBg: 'bg-[#f2eefb]', iconColor: 'text-[#0f6e7c]', borderHover: 'hover:border-[#0f6e7c]/30' },
   { iconBg: 'bg-[#fcf0e7]', iconColor: 'text-[#c06b2c]', borderHover: 'hover:border-[#c06b2c]/30' },
   { iconBg: 'bg-[#eaf4ee]', iconColor: 'text-[#2a835b]', borderHover: 'hover:border-[#2a835b]/30' },
   { iconBg: 'bg-[#faebee]', iconColor: 'text-[#b94a5c]', borderHover: 'hover:border-[#b94a5c]/30' },
 ];
 
 const selectClass =
-  'w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#123d33]/20 focus:border-[#123d33]';
+  'w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0d5965]/20 focus:border-[#0d5965]';
 
 export default function BudgetCategoryPage() {
   const navigate = useNavigate();
@@ -268,7 +268,7 @@ export default function BudgetCategoryPage() {
   const chequeOpts = optionsFor(/bank/i, defaults.chequeAccount);
 
   return (
-    <div className="min-h-screen w-full bg-[#f4f6f4] text-[#132822] flex flex-col font-sans antialiased selection:bg-[#123d33] selection:text-white">
+    <div className="min-h-screen w-full bg-[#f4f6f4] text-[#132822] flex flex-col font-sans antialiased selection:bg-[#0d5965] selection:text-white">
       <Topbar />
 
       <main className="max-w-[1380px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -288,12 +288,12 @@ export default function BudgetCategoryPage() {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pt-1">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="h-2 w-2 rounded-full bg-[#20674e]" />
-              <span className="text-[11px] font-bold uppercase tracking-widest text-[#20674e]">
+              <span className="h-2 w-2 rounded-full bg-[#0f6e7c]" />
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#0f6e7c]">
                 Budget Setup
               </span>
             </div>
-            <h1 className="text-3xl sm:text-4xl font-black text-[#102922] tracking-tight">
+            <h1 className="text-3xl sm:text-4xl font-black text-[#0b3b43] tracking-tight">
               Keep every expense in its place.
             </h1>
             <p className="mt-1.5 text-xs sm:text-sm text-slate-500 font-medium max-w-2xl">
@@ -314,7 +314,7 @@ export default function BudgetCategoryPage() {
             <button
               type="button"
               onClick={openCreateMainModal}
-              className="inline-flex items-center gap-2 px-4.5 py-2.5 rounded-xl bg-[#123d33] hover:bg-[#0c2c24] text-xs sm:text-sm font-semibold text-white shadow-sm transition-all"
+              className="inline-flex items-center gap-2 px-4.5 py-2.5 rounded-xl bg-[#0d5965] hover:bg-[#0b3b43] text-xs sm:text-sm font-semibold text-white shadow-sm transition-all"
             >
               <Plus size={16} strokeWidth={2.5} />
               New category
@@ -326,14 +326,14 @@ export default function BudgetCategoryPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4.5">
           <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
             <div className="flex items-center gap-3.5">
-              <div className="h-11 w-11 rounded-xl bg-[#e7f3ee] text-[#1d5c48] flex items-center justify-center shrink-0">
+              <div className="h-11 w-11 rounded-xl bg-[#edf7f8] text-[#0f6e7c] flex items-center justify-center shrink-0">
                 <Folder size={20} />
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Main Categories
                 </p>
-                <p className="text-2xl font-black text-[#102922] leading-tight">{topLevel.length}</p>
+                <p className="text-2xl font-black text-[#0b3b43] leading-tight">{topLevel.length}</p>
               </div>
             </div>
             <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-[#e9f2eb] text-[#22634d]">
@@ -343,14 +343,14 @@ export default function BudgetCategoryPage() {
 
           <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between">
             <div className="flex items-center gap-3.5">
-              <div className="h-11 w-11 rounded-xl bg-[#f2eefb] text-[#6d4ec7] flex items-center justify-center shrink-0">
+              <div className="h-11 w-11 rounded-xl bg-[#f2eefb] text-[#0f6e7c] flex items-center justify-center shrink-0">
                 <LayoutGrid size={20} />
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Expense Items
                 </p>
-                <p className="text-2xl font-black text-[#102922] leading-tight">{totalSubcategories}</p>
+                <p className="text-2xl font-black text-[#0b3b43] leading-tight">{totalSubcategories}</p>
               </div>
             </div>
             <span className="text-xs font-semibold text-slate-500">{avgSubsPerCat} avg.</span>
@@ -365,7 +365,7 @@ export default function BudgetCategoryPage() {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Currently Viewing
                 </p>
-                <p className="text-base font-extrabold text-[#102922] truncate">
+                <p className="text-base font-extrabold text-[#0b3b43] truncate">
                   {selectedCategory?.name || 'None selected'}
                 </p>
               </div>
@@ -378,8 +378,8 @@ export default function BudgetCategoryPage() {
           <div className="flex flex-col lg:flex-row lg:items-end gap-4">
             <div className="lg:w-72 shrink-0">
               <div className="flex items-center gap-2">
-                <Wallet size={16} className="text-[#20674e]" />
-                <h2 className="text-sm font-extrabold text-[#102922]">Default payment accounts</h2>
+                <Wallet size={16} className="text-[#0f6e7c]" />
+                <h2 className="text-sm font-extrabold text-[#0b3b43]">Default payment accounts</h2>
               </div>
               <p className="text-xs text-slate-500 font-medium mt-1">
                 Set once. The expense form auto-selects the credit account for each payment channel.
@@ -437,7 +437,7 @@ export default function BudgetCategoryPage() {
               type="button"
               onClick={handleSaveDefaults}
               disabled={defaultsSaving}
-              className="h-10 px-4 rounded-xl bg-[#123d33] hover:bg-[#0c2c24] text-xs font-semibold text-white shadow-xs disabled:opacity-50 shrink-0"
+              className="h-10 px-4 rounded-xl bg-[#0d5965] hover:bg-[#0b3b43] text-xs font-semibold text-white shadow-xs disabled:opacity-50 shrink-0"
             >
               {defaultsSaving ? 'Saving...' : 'Save defaults'}
             </button>
@@ -461,8 +461,8 @@ export default function BudgetCategoryPage() {
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4.5 space-y-4">
             <div className="flex items-center justify-between px-1">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[#20674e]">Step 1</span>
-                <h2 className="text-sm font-extrabold text-[#102922]">Choose a category</h2>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-[#0f6e7c]">Step 1</span>
+                <h2 className="text-sm font-extrabold text-[#0b3b43]">Choose a category</h2>
               </div>
               <button
                 type="button"
@@ -481,14 +481,14 @@ export default function BudgetCategoryPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search categories"
-                className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-[#f8faf8] text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#123d33]/15 focus:border-[#123d33] transition"
+                className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-[#f8faf8] text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0d5965]/15 focus:border-[#0d5965] transition"
               />
             </div>
 
             <div className="space-y-2 max-h-[520px] overflow-y-auto pr-0.5">
               {loading ? (
                 <div className="py-12 text-center text-xs text-slate-400">
-                  <div className="h-5 w-5 rounded-full border-2 border-[#123d33] border-t-transparent animate-spin mx-auto mb-2" />
+                  <div className="h-5 w-5 rounded-full border-2 border-[#0d5965] border-t-transparent animate-spin mx-auto mb-2" />
                   Loading categories...
                 </div>
               ) : filteredTopLevel.length === 0 ? (
@@ -524,7 +524,7 @@ export default function BudgetCategoryPage() {
                         </div>
                       </div>
 
-                      <ChevronRight size={15} className={isSelected ? 'text-[#123d33]' : 'text-slate-300'} />
+                      <ChevronRight size={15} className={isSelected ? 'text-[#0d5965]' : 'text-slate-300'} />
                     </button>
                   );
                 })
@@ -538,14 +538,14 @@ export default function BudgetCategoryPage() {
               <>
                 <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-start gap-4">
-                    <div className="h-12 w-12 rounded-xl bg-[#e7f3ee] text-[#1d5c48] flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="h-12 w-12 rounded-xl bg-[#edf7f8] text-[#0f6e7c] flex items-center justify-center shrink-0 mt-0.5">
                       <Folder size={22} />
                     </div>
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-[#20674e]">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-[#0f6e7c]">
                         Selected Category
                       </span>
-                      <h2 className="text-2xl font-black text-[#102922] mt-0.5">{selectedCategory.name}</h2>
+                      <h2 className="text-2xl font-black text-[#0b3b43] mt-0.5">{selectedCategory.name}</h2>
                       <p className="text-xs text-slate-500 font-medium mt-1">
                         {selectedCategory.description || 'Day-to-day office and workplace operations.'}
                       </p>
@@ -589,14 +589,14 @@ export default function BudgetCategoryPage() {
 
                 <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#20674e]">Step 2</span>
-                    <h3 className="text-sm font-extrabold text-[#102922]">Expense items</h3>
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#0f6e7c]">Step 2</span>
+                    <h3 className="text-sm font-extrabold text-[#0b3b43]">Expense items</h3>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => openCreateSubModal(selectedCategory.id)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#123d33] hover:bg-[#0c2c24] text-xs font-semibold text-white shadow-xs transition"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0d5965] hover:bg-[#0b3b43] text-xs font-semibold text-white shadow-xs transition"
                   >
                     <Plus size={14} strokeWidth={2.5} />
                     Add item
@@ -610,7 +610,7 @@ export default function BudgetCategoryPage() {
                       <button
                         type="button"
                         onClick={() => openCreateSubModal(selectedCategory.id)}
-                        className="mt-3 text-xs font-bold text-[#123d33] hover:underline"
+                        className="mt-3 text-xs font-bold text-[#0d5965] hover:underline"
                       >
                         + Add first item
                       </button>
@@ -626,7 +626,7 @@ export default function BudgetCategoryPage() {
                             {String(idx + 1).padStart(2, '0')}
                           </span>
                           <div className="min-w-0">
-                            <p className="text-sm font-bold text-[#102922] truncate">{sub.name}</p>
+                            <p className="text-sm font-bold text-[#0b3b43] truncate">{sub.name}</p>
                             <p className="text-xs text-slate-400 font-medium truncate mt-0.5">
                               {sub.description || 'No description provided'}
                             </p>
@@ -671,7 +671,7 @@ export default function BudgetCategoryPage() {
 
                 <div className="px-6 py-3.5 bg-[#fbfcfa] border-t border-slate-100 flex items-center justify-between text-xs font-medium text-slate-500 mt-auto">
                   <span>
-                    <strong className="text-[#102922]">{activeSubcategories.length}</strong> items in this
+                    <strong className="text-[#0b3b43]">{activeSubcategories.length}</strong> items in this
                     category
                     {withoutDefault > 0 && (
                       <span className="ml-3 text-amber-600">
@@ -683,7 +683,7 @@ export default function BudgetCategoryPage() {
                   <button
                     type="button"
                     onClick={() => openCreateSubModal(selectedCategory.id)}
-                    className="text-[#123d33] font-bold hover:underline"
+                    className="text-[#0d5965] font-bold hover:underline"
                   >
                     Add another
                   </button>
@@ -709,10 +709,10 @@ export default function BudgetCategoryPage() {
           <div className="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[#20674e]">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-[#0f6e7c]">
                   {modalMode === 'sub' ? 'Expense Item' : 'Main Category'}
                 </span>
-                <h3 className="text-base font-extrabold text-[#102922]">
+                <h3 className="text-base font-extrabold text-[#0b3b43]">
                   {editingCategory
                     ? `Edit ${modalMode === 'sub' ? 'Item' : 'Category'}`
                     : modalMode === 'sub'
@@ -759,7 +759,7 @@ export default function BudgetCategoryPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={modalMode === 'sub' ? 'e.g. Electricity & water' : 'e.g. Facilities'}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#123d33]/20 focus:border-[#123d33]"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0d5965]/20 focus:border-[#0d5965]"
                   autoFocus
                 />
               </div>
@@ -773,7 +773,7 @@ export default function BudgetCategoryPage() {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Utility bills for all locations..."
-                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#123d33]/20 focus:border-[#123d33] resize-none"
+                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0d5965]/20 focus:border-[#0d5965] resize-none"
                 />
               </div>
 
@@ -814,7 +814,7 @@ export default function BudgetCategoryPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4.5 py-2 rounded-xl bg-[#123d33] hover:bg-[#0c2c24] text-xs font-semibold text-white shadow-xs disabled:opacity-50"
+                  className="px-4.5 py-2 rounded-xl bg-[#0d5965] hover:bg-[#0b3b43] text-xs font-semibold text-white shadow-xs disabled:opacity-50"
                 >
                   {saving ? 'Saving...' : editingCategory ? 'Save changes' : 'Create'}
                 </button>

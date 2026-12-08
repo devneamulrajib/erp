@@ -16,26 +16,27 @@ const EMPTY_FORM = {
 
 function SummaryCard({ label, value, icon, tone, onClick, active }) {
   const tones = {
-    indigo: 'from-indigo-500 to-indigo-600 shadow-indigo-500/25',
-    emerald: 'from-emerald-500 to-emerald-600 shadow-emerald-500/25',
-    amber: 'from-amber-500 to-amber-600 shadow-amber-500/25',
-    violet: 'from-violet-500 to-violet-600 shadow-violet-500/25',
+    indigo: 'bg-petrol-50 text-petrol-700 ring-petrol-100',
+    violet: 'bg-petrol-50 text-petrol-700 ring-petrol-100',
+    sky: 'bg-sky-50 text-sky-700 ring-sky-100',
+    amber: 'bg-amber-50 text-amber-700 ring-amber-100',
+    rose: 'bg-rose-50 text-rose-700 ring-rose-100',
+    emerald: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
   };
   const Comp = onClick ? 'button' : 'div';
   return (
     <Comp
       type={onClick ? 'button' : undefined}
       onClick={onClick}
-      className={`relative overflow-hidden rounded-xl px-4 py-3.5 text-left bg-gradient-to-br ${tones[tone]} shadow-lg ${
-        onClick ? 'cursor-pointer hover:scale-[1.02] active:scale-[0.99] transition-transform' : ''
-      } ${active ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-50' : ''}`}
+      className={`relative rounded-xl border bg-white px-4 py-3.5 text-left shadow-xs transition ${
+        onClick ? 'cursor-pointer hover:border-slate-300 hover:shadow-sm' : ''
+      } ${active ? 'border-petrol-500 ring-2 ring-petrol-500/15' : 'border-slate-200'}`}
     >
-      <div className="flex items-center justify-between mb-1.5">
-        <span className="text-[11px] font-medium uppercase tracking-wide text-white/80">{label}</span>
-        <span className="text-white/70">{icon}</span>
+      <div className="mb-1.5 flex items-center justify-between">
+        <span className="text-xs font-medium text-slate-500">{label}</span>
+        <span className={`flex size-7 items-center justify-center rounded-md ring-1 ring-inset ${tones[tone] || tones.indigo}`}>{icon}</span>
       </div>
-      <div className="text-2xl font-bold text-white">{value}</div>
-      <div className="absolute -right-3 -bottom-3 w-16 h-16 rounded-full bg-white/10" />
+      <div className="text-2xl font-semibold tracking-tight text-slate-950 tabular-nums">{value}</div>
     </Comp>
   );
 }

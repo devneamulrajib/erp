@@ -24,7 +24,7 @@ const th = 'px-3 py-2.5 font-medium';
 const td = 'px-3 py-2.5';
 
 const CATEGORY_ORDER = ['material', 'contractor', 'labour', 'site', 'other'];
-const CATEGORY_COLORS = { material: '#0f3d33', contractor: '#2f7a63', labour: '#84cc16', site: '#f59e0b', other: '#a8a29e' };
+const CATEGORY_COLORS = { material: '#0d5965', contractor: '#1a8291', labour: '#f29a0f', site: '#f59e0b', other: '#838c9a' };
 const CATEGORY_HINT = {
   material: 'Purchases and supplier bills, item by item',
   contractor: 'Contractor bills with their work lines',

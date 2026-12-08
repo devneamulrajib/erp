@@ -280,7 +280,7 @@ export default function FundRequisitionReportPage() {
 
   const chipCls = (active) =>
     `h-8 rounded-full px-3 text-xs font-semibold transition ${
-      active ? 'bg-[#0f3d33] text-[#d9f99d]' : 'border border-stone-200 bg-white text-stone-600 hover:bg-[#f6f5f0]'
+      active ? 'bg-[#0d5965] text-[#fddb91]' : 'border border-stone-200 bg-white text-stone-600 hover:bg-[#f6f7f9]'
     }`;
 
   const isYear = from === yearStart() && to === todayStr();

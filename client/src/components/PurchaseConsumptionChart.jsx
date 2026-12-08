@@ -17,7 +17,7 @@ export default function PurchaseConsumptionChart({ labels, purchase, consumption
           <Tooltip />
           <Legend />
           <Bar dataKey="Purchase" fill="#f59e0b" />
-          <Bar dataKey="Consumption" fill="#3b82f6" />
+          <Bar dataKey="Consumption" fill="#0f6e7c" />
         </BarChart>
       </ResponsiveContainer>
     </div>

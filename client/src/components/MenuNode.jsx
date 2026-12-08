@@ -233,17 +233,17 @@ export default function MenuNode({
 
           ${
             isTopLevel
-              ? 'h-[38px] gap-2 rounded-[18px] px-4 text-[12px] font-medium'
-              : 'w-full gap-2.5 rounded-[12px] px-3 py-2 text-left text-[13px]'
+              ? 'h-11 gap-2 rounded-none px-3 text-[13px] font-medium after:pointer-events-none after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-full after:transition-colors'
+              : 'w-full gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px]'
           }
 
           ${
             isTopLevel
               ? isOpen || isActive
-                ? 'bg-navy text-white shadow-[0_4px_12px_rgba(11,31,58,0.22)]'
-                : 'bg-transparent text-[#202020] hover:bg-[#f2f2f2]'
+                ? 'text-slate-950 after:bg-petrol-600 [&>svg]:text-petrol-600'
+                : 'text-slate-600 hover:text-slate-950 after:bg-transparent hover:after:bg-slate-300'
               : isActive
-              ? 'bg-navy text-white font-semibold'
+              ? 'bg-petrol-50 text-petrol-800 font-semibold ring-1 ring-inset ring-petrol-100'
               : isHighlight
               ? `
                   bg-gradient-to-r from-cobalt-50/90 via-cobalt-50/70 to-cobalt-50/40
@@ -254,8 +254,8 @@ export default function MenuNode({
                   hover:border-cobalt-300
                 `
               : count > 0
-              ? 'bg-rose-50/70 text-[#252525] font-semibold hover:bg-rose-50'
-              : 'bg-transparent text-[#252525] font-medium hover:bg-[#f3f3f3]'
+              ? 'bg-rose-50/70 text-slate-800 font-semibold hover:bg-rose-50'
+              : 'bg-transparent text-slate-700 font-medium hover:bg-slate-100 hover:text-slate-950'
           }
         `}
       >
@@ -353,13 +353,13 @@ export default function MenuNode({
             z-[999999]
             overflow-visible
 
-            rounded-[16px]
+            rounded-xl
             border
-            border-black/[0.08]
+            border-slate-200
             bg-white
             p-1.5
 
-            shadow-[0_18px_45px_rgba(0,0,0,0.16)]
+            shadow-xl
 
             transition-all
             duration-150
@@ -373,7 +373,7 @@ export default function MenuNode({
 
             ${
               isTopLevel
-                ? `top-full mt-2 w-[240px] ${flipLeft ? 'right-0' : 'left-0'}`
+                ? `top-full mt-1 w-[248px] ${flipLeft ? 'right-0' : 'left-0'}`
                 : `top-0 w-[230px] ${flipLeft ? 'right-full mr-2' : 'left-full ml-2'}`
             }
           `}
@@ -383,6 +383,7 @@ export default function MenuNode({
             <div
               className={`
                 absolute
+                hidden
                 -top-1.5
                 h-3
                 w-3
