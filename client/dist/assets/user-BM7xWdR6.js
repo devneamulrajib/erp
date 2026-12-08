@@ -1,1 +1,0 @@
-import{kt as e}from"./index-DA4Z-mIY.js";async function t(){return(await e.get(`/users`)).data}export{t};
