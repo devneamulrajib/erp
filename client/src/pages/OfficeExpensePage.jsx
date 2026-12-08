@@ -136,6 +136,16 @@ function accountsForMethod(method, accounts) {
   return accounts.filter((a) => pattern.test(a.name || ''));
 }
 
+// Finds an account in the loaded Chart of Accounts ignoring case and extra
+// spaces, and returns its exact stored name ('' when it is not in the chart).
+function chartName(list, name) {
+  const norm = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const want = norm(name);
+  if (!want || !Array.isArray(list)) return '';
+  const hits = list.filter((a) => norm(a.name) === want);
+  return hits.length === 1 ? hits[0].name : '';
+}
+
 // Server-saved default credit account for a payment channel
 function defaultCreditFor(method, defs) {
   if (!defs) return '';
@@ -237,6 +247,7 @@ export default function OfficeExpensePage() {
   const [drTouched, setDrTouched] = useState(false);
   const [drSource, setDrSource] = useState(''); // '' | 'default' | 'history' | 'manual'
   const [showDebitEdit, setShowDebitEdit] = useState(false);
+  const [drMissing, setDrMissing] = useState(''); // default/last debit name that is not in Chart of Accounts
   const [showAllCredit, setShowAllCredit] = useState(false);
   const [budgetInfo, setBudgetInfo] = useState(null);
   const [fileKey, setFileKey] = useState(0);
@@ -358,10 +369,10 @@ export default function OfficeExpensePage() {
     if (method === 'Cash') setPaymentRef('');
 
     const saved = defaultCreditFor(method, defs);
-    const fromDefault = saved && accountList.some((a) => a.name === saved) ? saved : '';
+    const fromDefault = chartName(accountList, saved);
     const options = accountsForMethod(method, accountList);
-    const remembered = readLastCredits()[method];
-    const fromHistory = options.find((a) => a.name === remembered)?.name;
+    const remembered = chartName(options, readLastCredits()[method]);
+    const fromHistory = remembered;
     const pick = fromDefault || fromHistory || options[0]?.name;
     if (pick) setCrAccount(pick);
   }
@@ -378,6 +389,7 @@ export default function OfficeExpensePage() {
   // Debit account: category default -> parent default -> last used for this category
   useEffect(() => {
     if (isViewMode || isEdit || drTouched || !budgetCategory) return;
+    if (accounts.length === 0) return; // wait for the Chart of Accounts to load
     const category = budgetCategories.find((c) => String(c.id) === String(budgetCategory));
     const parent = category?.parentId
       ? budgetCategories.find((c) => String(c.id) === String(category.parentId))
@@ -389,14 +401,25 @@ export default function OfficeExpensePage() {
       (category?.parentId ? lastDrByCategory[category.parentId] : '') ||
       '';
 
-    if (fromDefault) {
-      setDrAccount(fromDefault);
+    // Only fill an account that really exists in the Chart of Accounts
+    const defaultOk = chartName(accounts, fromDefault);
+    const historyOk = chartName(accounts, fromHistory);
+
+    if (defaultOk) {
+      setDrAccount(defaultOk);
       setDrSource('default');
-    } else if (fromHistory) {
-      setDrAccount(fromHistory);
+      setDrMissing('');
+    } else if (historyOk) {
+      setDrAccount(historyOk);
       setDrSource('history');
+      setDrMissing(fromDefault || '');
+    } else {
+      setDrAccount('');
+      setDrSource('');
+      setDrMissing(fromDefault || fromHistory || '');
+      if (fromDefault || fromHistory) setShowDebitEdit(true);
     }
-  }, [budgetCategory, budgetCategories, lastDrByCategory, drTouched, isViewMode, isEdit]);
+  }, [budgetCategory, budgetCategories, lastDrByCategory, accounts, drTouched, isViewMode, isEdit]);
 
   useEffect(() => {
     if (isViewMode || !budgetCategory || !date) {
@@ -479,6 +502,7 @@ export default function OfficeExpensePage() {
     setBudgetCategory('');
     setDrAccount('');
     setDrSource('');
+    setDrMissing('');
     setDrTouched(false);
     setShowDebitEdit(false);
   }
@@ -489,6 +513,7 @@ export default function OfficeExpensePage() {
       // New category -> let its default debit account take over
       setDrAccount('');
       setDrSource('');
+      setDrMissing('');
       setDrTouched(false);
     }
   }
@@ -497,6 +522,7 @@ export default function OfficeExpensePage() {
     setDrAccount(value);
     setDrTouched(true);
     setDrSource('manual');
+    setDrMissing('');
   }
 
   async function submit() {
@@ -507,6 +533,15 @@ export default function OfficeExpensePage() {
     if (!(amt > 0)) return setError('Amount must be greater than 0');
     if (!drAccount || !crAccount) return setError('Debit Account and Credit Account are required');
     if (sameAccount) return setError('Debit and Credit accounts must be different');
+    if (accounts.length > 0) {
+      if (!chartName(accounts, drAccount)) {
+        setShowDebitEdit(true);
+        return setError(`Debit account "${drAccount}" is not in Chart of Accounts. Choose one from the Expense Debit Account list.`);
+      }
+      if (!chartName(accounts, crAccount)) {
+        return setError(`Credit account "${crAccount}" is not in Chart of Accounts. Choose one from the Credit account list.`);
+      }
+    }
 
     setSubmitting(true);
     try {
@@ -1336,6 +1371,11 @@ export default function OfficeExpensePage() {
                         </option>
                       ))}
                     </select>
+                    {drMissing && !drAccount && (
+                      <p className="mt-1.5 text-[11px] text-amber-700 font-medium">
+                        This head's debit account "{drMissing}" is not in Chart of Accounts. Choose one from the list.
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -1372,7 +1412,13 @@ export default function OfficeExpensePage() {
                     {drSource === 'history' && (
                       <p className="text-slate-500">Debit filled from your last expense in this head.</p>
                     )}
-                    {budgetCategory && !drAccount && !isEdit && (
+                    {budgetCategory && !drAccount && !isEdit && drMissing && (
+                      <p className="text-amber-700">
+                        The saved debit account "{drMissing}" is not in Chart of Accounts, so it was not filled in.
+                        Choose a debit account above. To skip this step next time, set a valid default for this head in Budget Categories.
+                      </p>
+                    )}
+                    {budgetCategory && !drAccount && !isEdit && !drMissing && (
                       <p className="text-amber-700">
                         No default debit account for this head. Set one in Budget Categories to skip this step.
                       </p>

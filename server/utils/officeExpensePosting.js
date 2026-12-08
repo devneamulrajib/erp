@@ -56,12 +56,24 @@ async function applyAccountDefaults(body) {
 async function findAccountId(name, label, t) {
   const clean = cleanText(name);
   if (!clean) throw fail(`${label} account is required`);
-  const matches = await ChartOfAccount.findAll({
+  let matches = await ChartOfAccount.findAll({
     where: { name: clean },
     attributes: ['id'],
     order: [['id', 'ASC']],
     transaction: t,
   });
+  if (matches.length === 0) {
+    // No exact match: accept a name that differs only by case or extra spaces,
+    // but only when exactly one account fits (never guess between two).
+    const norm = (v) => cleanText(v).replace(/\s+/g, ' ').toLowerCase();
+    const want = norm(clean);
+    const all = await ChartOfAccount.findAll({
+      attributes: ['id', 'name'],
+      order: [['id', 'ASC']],
+      transaction: t,
+    });
+    matches = all.filter((a) => norm(a.name) === want);
+  }
   if (matches.length === 0) {
     throw fail(`${label} account "${clean}" was not found in Chart of Accounts. Re-select it from the dropdown.`);
   }
