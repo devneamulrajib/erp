@@ -61,6 +61,9 @@ export default function BudgetCategoryPage() {
   const [description, setDescription] = useState('');
   const [parentId, setParentId] = useState('');
   const [defaultDr, setDefaultDr] = useState('');
+  // A saved default that is no longer a Chart of Accounts account (only judged once the chart has loaded)
+  const defaultDrStale =
+    !!defaultDr && accounts.length > 0 && !accounts.some((a) => a.name === defaultDr);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -204,7 +207,7 @@ export default function BudgetCategoryPage() {
         name: name.trim(),
         description: description.trim(),
         parentId: parentId || null,
-        defaultDrAccount: defaultDr || null,
+        defaultDrAccount: defaultDrStale ? null : defaultDr || null,
       };
 
       if (editingCategory) {
@@ -781,17 +784,23 @@ export default function BudgetCategoryPage() {
                     {modalMode === 'sub' ? '(blank = use the category’s)' : '(auto-selected on expenses)'}
                   </span>
                 </label>
-                <select value={defaultDr} onChange={(e) => setDefaultDr(e.target.value)} className={selectClass}>
+                <select
+                  value={defaultDrStale ? '' : defaultDr}
+                  onChange={(e) => setDefaultDr(e.target.value)}
+                  className={selectClass}
+                >
                   <option value="">None</option>
-                  {defaultDr && !accounts.some((a) => a.name === defaultDr) && (
-                    <option value={defaultDr}>{defaultDr}</option>
-                  )}
                   {accounts.map((a) => (
                     <option key={a.id} value={a.name}>
                       {a.name}
                     </option>
                   ))}
                 </select>
+                {defaultDrStale && (
+                  <p className="mt-1.5 text-[11px] font-medium text-amber-700">
+                    The saved account "{defaultDr}" is not in Chart of Accounts. Choose a valid account from the list.
+                  </p>
+                )}
               </div>
 
               <div className="pt-2 flex items-center justify-end gap-2.5">

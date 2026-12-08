@@ -4,11 +4,28 @@ const { requireAdmin } = require('../middleware/permissions');
 const { BudgetCategory } = require('../models/associations');
 const OfficeAccountDefault = require('../models/OfficeAccountDefault');
 const logActivity = require('../utils/activityLog');
+const { resolveChartName } = require('../utils/officeExpensePosting');
 
 const cleanAccount = (v) => {
   const s = String(v ?? '').trim();
   return s || null;
 };
+
+// A head's default debit account must be a real Chart of Accounts account.
+// Returns the chart's exact name, null to clear, or throws a 400 message.
+// `keep` is the value already stored: it may be sent back unchanged so a
+// rename never fails because of an old bad value.
+async function checkDefaultDr(value, keep) {
+  const clean = cleanAccount(value);
+  if (!clean) return null;
+  const exact = await resolveChartName(clean);
+  if (exact) return exact;
+  if (keep && clean === keep) return clean;
+  throw Object.assign(
+    new Error(`"${clean}" is not in Chart of Accounts. Choose an account from the list.`),
+    { status: 400 }
+  );
+}
 
 router.get('/', auth, async (req, res) => {
   try {
@@ -71,7 +88,7 @@ router.post('/', auth, async (req, res) => {
       name,
       description: description || '',
       parentId: parentId || null,
-      defaultDrAccount: cleanAccount(defaultDrAccount),
+      defaultDrAccount: await checkDefaultDr(defaultDrAccount),
     });
 
     await logActivity({
@@ -84,7 +101,7 @@ router.post('/', auth, async (req, res) => {
 
     res.status(201).json(category);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 
@@ -97,7 +114,9 @@ router.put('/:id', auth, async (req, res) => {
     if (name !== undefined) category.name = name;
     if (description !== undefined) category.description = description;
     if (parentId !== undefined) category.parentId = parentId || null;
-    if (defaultDrAccount !== undefined) category.defaultDrAccount = cleanAccount(defaultDrAccount);
+    if (defaultDrAccount !== undefined) {
+      category.defaultDrAccount = await checkDefaultDr(defaultDrAccount, category.defaultDrAccount);
+    }
     await category.save();
 
     await logActivity({
@@ -112,7 +131,7 @@ router.put('/:id', auth, async (req, res) => {
 
     res.json(category);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 

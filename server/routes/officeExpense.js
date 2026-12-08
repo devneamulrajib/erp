@@ -432,10 +432,13 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       title, budgetCategory, amount, reference, date,
       paidTo, billNo, paymentMethod, paymentRef,
     } = req.body;
-    const { drAccount, crAccount } = await applyAccountDefaults(req.body);
+    const { drAccount, crAccount, problems } = await applyAccountDefaults(req.body);
 
     if (!budgetCategory) {
       return res.status(400).json({ message: 'Office Budget Category is required' });
+    }
+    if (problems.length) {
+      return res.status(400).json({ message: problems.join(' ') });
     }
     if (!drAccount || !crAccount || !amount) {
       return res.status(400).json({ message: 'Debit account, Credit account and Amount are required' });
@@ -595,6 +598,20 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
       }
 
       if (!(Number(row.amount) > 0)) throw fail('Amount must be greater than 0');
+
+      // A blank debit/credit (e.g. the form left them to the defaults) is
+      // filled the same way as on create.
+      if (!cleanText(row.drAccount) || !cleanText(row.crAccount)) {
+        const filled = await applyAccountDefaults({
+          drAccount: row.drAccount,
+          crAccount: row.crAccount,
+          budgetCategory: row.budgetCategoryId,
+          paymentMethod: row.paymentMethod,
+        });
+        if (filled.problems.length) throw fail(filled.problems.join(' '));
+        row.drAccount = filled.drAccount;
+        row.crAccount = filled.crAccount;
+      }
       if (row.drAccount && row.drAccount === row.crAccount) {
         throw fail('Debit and Credit accounts must be different');
       }

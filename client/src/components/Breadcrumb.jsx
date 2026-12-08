@@ -8,7 +8,7 @@ export default function Breadcrumb({ items }) {
       {items.map((item, i) => (
         <span key={i} className="flex items-center gap-2">
           {item.to ? (
-            <Link to={item.to} className="text-indigo-600 hover:underline">{item.label}</Link>
+            <Link to={item.to} className="text-forest hover:underline">{item.label}</Link>
           ) : (
             <span className="text-gray-700">{item.label}</span>
           )}

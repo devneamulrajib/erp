@@ -28,29 +28,70 @@ const cleanMethod = (v) => (PAYMENT_METHODS.includes(v) ? v : '');
 // Error that carries an HTTP status so routes can answer with it directly.
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
-// Fill debit/credit from the category default and the payment-channel default
-// when the client did not send them.
+const normName = (v) => cleanText(v).replace(/\s+/g, ' ').toLowerCase();
+
+// Chart of Accounts lookup tolerant of case / extra spaces. Returns the
+// exact stored name, or '' when there is no match or more than one.
+function chartLookup(all, name) {
+  const want = normName(name);
+  if (!want) return '';
+  const hits = all.filter((a) => normName(a.name) === want);
+  return hits.length === 1 ? hits[0].name : '';
+}
+
+// Public helper: the exact Chart of Accounts name for `name`, or ''.
+async function resolveChartName(name, t) {
+  if (!cleanText(name)) return '';
+  const all = await ChartOfAccount.findAll({ attributes: ['id', 'name'], transaction: t });
+  return chartLookup(all, name);
+}
+
+// Fill debit/credit when the client did not send them.
+//   Debit : the head's default account -> the parent head's default -> a Chart
+//           of Accounts account with the same name as the head.
+//   Credit: the payment-channel default (Cash / Bank / Cheque).
+// A default that is not in Chart of Accounts is ignored. When nothing usable
+// is found, `problems` holds a plain-language message for the user.
 async function applyAccountDefaults(body) {
+  const all = await ChartOfAccount.findAll({ attributes: ['id', 'name'] });
+  const problems = [];
+
   let drAccount = cleanText(body.drAccount);
   let crAccount = cleanText(body.crAccount);
 
   if (!drAccount && body.budgetCategory) {
     const cat = await BudgetCategory.findByPk(body.budgetCategory);
     const parent = cat?.parentId ? await BudgetCategory.findByPk(cat.parentId) : null;
-    drAccount = cat?.defaultDrAccount || parent?.defaultDrAccount || '';
+    const defaults = [cat?.defaultDrAccount, parent?.defaultDrAccount].filter((v) => cleanText(v));
+    drAccount = defaults.map((d) => chartLookup(all, d)).find(Boolean)
+      || chartLookup(all, cat?.name)
+      || chartLookup(all, parent?.name)
+      || '';
+    if (!drAccount) {
+      const head = cat?.name || 'this expense head';
+      problems.push(defaults.length
+        ? `The debit account "${cleanText(defaults[0])}" saved for "${head}" is not in Chart of Accounts. Ask an admin to choose a valid account for it in Budget Categories, or pick one under Advanced.`
+        : `"${head}" has no debit account yet. Ask an admin to set one in Budget Categories, or pick one under Advanced.`);
+    }
   }
 
   if (!crAccount) {
     const d = await OfficeAccountDefault.findOne();
     const method = cleanMethod(body.paymentMethod) || 'Cash';
-    crAccount = (method === 'Cash'
+    const saved = (method === 'Cash'
       ? d?.cashAccount
       : method === 'Cheque'
         ? d?.chequeAccount || d?.bankAccount
         : d?.bankAccount) || '';
+    crAccount = chartLookup(all, saved);
+    if (!crAccount) {
+      problems.push(cleanText(saved)
+        ? `The default ${method.toLowerCase()} account "${cleanText(saved)}" is not in Chart of Accounts. Ask an admin to fix it in Budget Categories > Default payment accounts, or pick one under Advanced.`
+        : `No default ${method.toLowerCase()} account is set. Ask an admin to set it in Budget Categories > Default payment accounts, or pick one under Advanced.`);
+    }
   }
 
-  return { drAccount, crAccount };
+  return { drAccount, crAccount, problems };
 }
 
 async function findAccountId(name, label, t) {
@@ -203,6 +244,7 @@ module.exports = {
   cleanMethod,
   fail,
   applyAccountDefaults,
+  resolveChartName,
   resolveAccountIds,
   isManagedElsewhere,
   postExpense,
