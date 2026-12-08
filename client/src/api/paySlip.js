@@ -1,7 +1,13 @@
 import api from './axios';
 
-export async function previewPaySlips(year, month) {
-  const res = await api.get('/payslip/preview', { params: { year, month } });
+export async function previewPaySlips(year, month, employeeId) {
+  const res = await api.get('/payslip/preview', {
+    params: { year, month, ...(employeeId ? { employeeId } : {}) },
+  });
+  return res.data;
+}
+export async function getYearGrid(year) {
+  const res = await api.get('/payslip/year-grid', { params: { year } });
   return res.data;
 }
 export async function generatePaySlips(year, month, employeeIds) {

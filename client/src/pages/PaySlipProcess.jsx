@@ -1,15 +1,14 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Wallet, Plus, Banknote, CheckCircle2, X, Undo2, RotateCcw, Settings2, Trash2, Ban, RefreshCcw, Mail,
-  ChevronDown, Minus, CircleMinus, Clock3, Loader2, Users, Download, Check,
+  Plus, Banknote, X, Undo2, Settings2, Trash2, Ban, RefreshCcw,
+  Loader2, Download, Check,
 } from 'lucide-react';
 import { PageHeader, PageShell } from '../components/inventory/AdjustmentKit';
 import api from '../api/axios';
 import {
-  previewPaySlips, generatePaySlips, getPaySlips, payPaySlip, unpayPaySlip, deletePaySlip, addSalaryDeduction, getPaySlipDues, emailPaySlip,
-  downloadPaySlipPdf, downloadPayrollReportPdf, markSalariesPaid, unmarkSalaryPaid,
+  previewPaySlips, generatePaySlips, payPaySlip, unpayPaySlip, addSalaryDeduction, getPaySlipDues, emailPaySlip,
+  downloadPaySlipPdf, downloadPayrollReportPdf, markSalariesPaid, unmarkSalaryPaid, getYearGrid,
   getStandingDeductions, createStandingDeduction, toggleStandingDeduction, deleteStandingDeduction,
-  getSalaryDeductions, deleteSalaryDeduction,
 } from '../api/paySlip';
 import { getEmployees, pauseEmployeeAdvance, resumeEmployeeAdvance } from '../api/employee';
 import { requestMonthlyBudget, getMonthlyBudgetSummary, cancelMonthlyBudgetRequest } from '../api/monthlyBudget';
@@ -30,52 +29,6 @@ function fmt(n) {
 
 function cx(...parts) {
   return parts.filter(Boolean).join(' ');
-}
-
-function initials(name) {
-  return String(name || '?')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase();
-}
-
-const AVATAR_TONES = [
-  'bg-petrol-50 text-petrol-700 ring-petrol-100',
-  'bg-saffron-50 text-saffron-800 ring-saffron-100',
-  'bg-emerald-50 text-emerald-800 ring-emerald-100',
-  'bg-amber-50 text-amber-800 ring-amber-100',
-];
-
-function avatarClass(name) {
-  let n = 0;
-  const s = String(name || '');
-  for (let i = 0; i < s.length; i += 1) n = (n + s.charCodeAt(i) * (i + 1)) % 997;
-  return AVATAR_TONES[n % AVATAR_TONES.length];
-}
-
-function employeeOf(row, mode) {
-  if (mode === 'slips') {
-    const e = row.employee || {};
-    return {
-      employeeId: row.employeeId,
-      name: e.name,
-      code: e.code,
-      email: e.email,
-      designation: e.designation,
-      department: e.department,
-    };
-  }
-  return {
-    employeeId: row.employeeId,
-    name: row.name,
-    code: row.code,
-    email: row.email,
-    designation: row.designation,
-    department: row.department,
-  };
 }
 
 const btnPrimary = 'inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-petrol-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-petrol-700 disabled:opacity-60';
@@ -610,77 +563,6 @@ function dhakaParts() {
   return { year: Number(y), month: Number(m) };
 }
 
-function isRunningMonth(year, month) {
-  const today = dhakaParts();
-  return Number(year) === today.year && Number(month) === today.month;
-}
-
-function latestPending(row) {
-  const pending = row.monthLedger?.pending || [];
-  return pending.length ? pending[pending.length - 1] : null;
-}
-
-function monthShort(label) {
-  return String(label || '').split(' ')[0];
-}
-
-function MonthStatus({ employeeId, ledger, busyKey, onPayMonth, onMark, onUnmark }) {
-  if (!ledger) return null;
-  const paid = ledger.paid || [];
-  const pending = ledger.pending || [];
-  if (!paid.length && !pending.length) return null;
-  const latest = pending.length ? pending[pending.length - 1] : null;
-  return (
-    <div className="mt-2 flex flex-col gap-1.5">
-      {paid.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="mr-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Paid</span>
-          {paid.map((m) => (
-            <span key={`${m.year}-${m.month}`} className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800 ring-1 ring-inset ring-emerald-100" title={m.included && m.settledByLabel ? `Included in ${m.settledByLabel}` : m.marked ? 'Recorded as already paid' : 'Paid'}>
-              {monthShort(m.label)}
-              {m.included ? ' · in' : ''}
-              {m.marked && m.slipId ? (
-                <button type="button" onClick={() => onUnmark(m)} className="text-emerald-700 hover:text-rose-600" aria-label={`Undo paid record for ${m.label}`} title="Undo this record">
-                  <X className="size-3" />
-                </button>
-              ) : null}
-            </span>
-          ))}
-        </div>
-      )}
-      {pending.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="mr-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">Due</span>
-          {pending.map((m) => {
-            const key = `${employeeId}:${m.year}-${m.month}`;
-            const older = pending.filter((p) => p.year * 12 + p.month < m.year * 12 + m.month);
-            const isLatest = latest && latest.year === m.year && latest.month === m.month;
-            return (
-              <button
-                key={key}
-                type="button"
-                title={older.length ? `Also clears ${older.map((o) => o.label).join(', ')}` : `Pay ${m.label}`}
-                disabled={!!busyKey}
-                onClick={() => onPayMonth(m)}
-                className={cx(
-                  'inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold disabled:opacity-60',
-                  isLatest ? 'bg-petrol-600 text-white hover:bg-petrol-700' : 'bg-white text-petrol-800 ring-1 ring-inset ring-petrol-200 hover:bg-petrol-50',
-                )}
-              >
-                {busyKey === key ? '…' : `Pay ${monthShort(m.label)}`}
-                <span className={cx('tabular-nums font-medium', isLatest ? 'text-white/80' : 'text-petrol-600')}>{fmt(m.amount)}</span>
-              </button>
-            );
-          })}
-          <button type="button" onClick={onMark} className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-graphite-600 ring-1 ring-inset ring-graphite-200 hover:bg-graphite-50">
-            <Check className="size-3" /> Record paid
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function MarkPaidModal({ people, onClose, onSaved }) {
   const months = [];
   const seen = new Set();
@@ -768,589 +650,130 @@ function MarkPaidModal({ people, onClose, onSaved }) {
   );
 }
 
-function StatusBadge({ status, included, running }) {
-  if (running && status !== 'Paid') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-graphite-100 px-2.5 py-1 text-xs font-semibold text-graphite-600 ring-1 ring-inset ring-graphite-200">
-        <Clock3 className="size-3.5" /> Open
-      </span>
-    );
-  }
-  if (included) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 ring-1 ring-inset ring-sky-100">
-        <CheckCircle2 className="size-3.5" /> Included
-      </span>
-    );
-  }
-  const paid = status === 'Paid';
-  return (
-    <span className={cx(
-      'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset',
-      paid ? 'bg-emerald-50 text-emerald-700 ring-emerald-100' : 'bg-amber-50 text-amber-700 ring-amber-100',
-    )}>
-      {paid ? <CheckCircle2 className="size-3.5" /> : <Clock3 className="size-3.5" />}
-      {paid ? 'Paid' : 'Draft'}
-    </span>
-  );
+const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const CELL = {
+  na: 'bg-graphite-50 text-transparent',
+  future: 'bg-white text-graphite-300',
+  running: 'bg-graphite-100 text-graphite-700',
+  pending: 'bg-amber-50 text-amber-800 hover:bg-amber-100',
+  draft: 'bg-amber-50 text-amber-800 hover:bg-amber-100',
+  paid: 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
+  partial: 'bg-saffron-50 text-saffron-900 hover:bg-saffron-100',
+  recorded: 'bg-petrol-50 text-petrol-800 hover:bg-petrol-100',
+  included: 'bg-sky-50 text-sky-800 hover:bg-sky-100',
+};
+
+const CELL_WORD = {
+  na: '',
+  future: '',
+  running: 'Open',
+  pending: 'Due',
+  draft: 'Due',
+  paid: 'Paid',
+  partial: 'Part',
+  recorded: 'Paid',
+  included: 'Paid',
+};
+
+function cellKey(employeeId, month) {
+  return `${employeeId}-${month}`;
 }
 
-function asList(v) {
-  if (Array.isArray(v)) return v;
-  if (!v) return [];
-  try {
-    const parsed = JSON.parse(v);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+function canPayCell(cell) {
+  return cell && (cell.state === 'pending' || cell.state === 'draft');
 }
 
-function cashOf(row) {
-  if (row.settledByPaySlipId) return 0;
-  if (row.status === 'Paid' && row.amountPaid !== null && row.amountPaid !== undefined && row.amountPaid !== '') {
-    return Number(row.amountPaid) || 0;
-  }
-  return Number(row.netSalary) || 0;
-}
-
-function MoneyCell({ value, kind, strong }) {
-  const n = Number(value || 0);
-  const tone = !n
-    ? 'text-graphite-400'
-    : kind === 'ded' ? 'text-amber-700'
-      : kind === 'add' ? 'text-emerald-700'
-        : 'text-graphite-800';
-  return (
-    <span className={cx('tabular-nums', strong ? 'font-semibold text-graphite-950' : cx('font-medium', tone))}>
-      {fmt(n)}
-    </span>
-  );
-}
-
-function AdjustmentLines({ items, paidLocked, removingId, onRemove, employeeName }) {
-  return (
-    <ul className="divide-y divide-graphite-100 overflow-hidden rounded-xl border border-graphite-200 bg-white">
-      {items.map((item) => {
-        const addition = item.type === 'Addition';
-        const auto = item.source === 'SalaryPending' || item.source === 'PartialSalary';
-        const removable = !paidLocked && item.status !== 'Applied' && !auto;
-        return (
-          <li key={item.id} className="flex items-center gap-3 px-3 py-2.5 sm:px-3.5">
-            <span className={cx(
-              'flex size-8 shrink-0 items-center justify-center rounded-lg',
-              addition ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
-            )} aria-hidden="true">
-              {addition ? <Plus className="size-4" /> : <Minus className="size-4" />}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-graphite-900">{item.title}</p>
-              <p className="mt-0.5 text-xs leading-5 text-graphite-500">
-                <span className={cx('font-medium', addition ? 'text-emerald-700' : 'text-amber-700')}>
-                  {addition ? 'Addition' : 'Deduction'}
-                </span>
-                {item.note ? ` · ${item.note}` : ''}
-              </p>
-            </div>
-            <p className={cx('shrink-0 text-sm font-semibold tabular-nums', addition ? 'text-emerald-700' : 'text-amber-700')}>
-              {addition ? '+' : '−'}{fmt(item.amount)}
-            </p>
-            {removable ? (
-              <button
-                type="button"
-                onClick={() => onRemove(item, employeeName)}
-                disabled={removingId === item.id}
-                title="Remove this and recalculate net salary"
-                aria-label={`Undo ${item.title}`}
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-graphite-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
-              >
-                {removingId === item.id ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />}
-              </button>
-            ) : auto ? (
-              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700" title="Added automatically from unpaid salary">Auto</span>
-            ) : (
-              <span className="shrink-0 rounded-full bg-graphite-100 px-2 py-0.5 text-[11px] font-medium text-graphite-500" title="Undo the salary payment before changing this">Paid</span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function RowActions({ row, mode, running, onAdd, onPay, onEmail, onUnpay, onDownload, emailing, emailed, unpaying, downloading }) {
-  const included = !!row.settledByPaySlipId;
-  const canAdd = (mode === 'preview' || row.status !== 'Paid') && !included;
-  const draft = mode === 'slips' && row.status === 'Draft' && !included && !running;
-  const paid = mode === 'slips' && row.status === 'Paid' && !included;
-  return (
-    <div className="flex items-center justify-end gap-1.5">
-      <button type="button" onClick={onDownload} disabled={downloading} title="Download payslip PDF" aria-label="Download payslip PDF"
-        className="flex size-8 items-center justify-center rounded-lg border border-graphite-200 bg-white text-graphite-600 shadow-xs transition hover:border-petrol-200 hover:bg-petrol-50 hover:text-petrol-700 disabled:opacity-50">
-        {downloading ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
-      </button>
-      {canAdd && (
-        <button type="button" onClick={onAdd} title="Add Deduction / Bonus" aria-label="Add deduction or bonus"
-          className="flex size-8 items-center justify-center rounded-lg border border-graphite-200 bg-white text-graphite-600 shadow-xs transition hover:border-petrol-200 hover:bg-petrol-50 hover:text-petrol-700">
-          <Plus className="size-4" />
-        </button>
-      )}
-      {draft && (
-        <button type="button" onClick={onPay}
-          className="inline-flex h-8 items-center rounded-lg bg-petrol-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-petrol-700">
-          Pay
-        </button>
-      )}
-      {paid && (
-        <button type="button" onClick={onEmail} disabled={emailing || !row.employee?.email}
-          title={row.employee?.email ? `Email the payslip PDF to ${row.employee.email}` : 'No email address on file for this employee'}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-graphite-200 bg-white px-2.5 text-xs font-semibold text-graphite-700 shadow-xs transition hover:bg-graphite-50 disabled:opacity-50">
-          {emailing ? <Loader2 className="size-3.5 animate-spin" /> : <Mail className="size-3.5" />}
-          {emailing ? 'Sending…' : emailed ? 'Sent' : 'Email'}
-        </button>
-      )}
-      {paid && (
-        <button type="button" onClick={onUnpay} disabled={unpaying} title="Undo Payment"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-graphite-200 bg-white px-2.5 text-xs font-semibold text-graphite-700 shadow-xs transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50">
-          {unpaying ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}
-          {unpaying ? 'Undoing…' : 'Undo'}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function PaidFooter({ paidCount, totalCount, total, className }) {
-  if (!paidCount) return null;
-  return (
-    <div className={cx('flex flex-wrap items-center justify-between gap-2 bg-emerald-50/80 px-4 py-3.5 sm:px-5', className)}>
-      <span className="text-sm font-semibold text-graphite-800">
-        Total amount paid
-        <span className="ml-1.5 font-normal text-graphite-500">({paidCount} of {totalCount} employees)</span>
-      </span>
-      <span className="text-lg font-semibold tabular-nums text-emerald-700">{fmt(total)}</span>
-    </div>
-  );
-}
-
-function SummaryStrip({ items }) {
-  return (
-    <section aria-label="Payroll summary" className="grid grid-cols-2 overflow-hidden rounded-2xl border border-graphite-200 bg-white shadow-xs lg:grid-cols-4 lg:divide-x lg:divide-graphite-100">
-      {items.map((item, i) => {
-        const Icon = item.icon;
-        return (
-          <div
-            key={item.label}
-            className={cx(
-              'flex items-start gap-3 px-4 py-4 sm:px-5',
-              i < 2 && 'border-b border-graphite-100 lg:border-b-0',
-              i % 2 === 0 && 'border-r border-graphite-100 lg:border-r-0',
-            )}
-          >
-            <span className={cx('flex size-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset', item.chip)}>
-              <Icon className="size-4" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-graphite-500">{item.label}</p>
-              <p className="mt-0.5 text-lg font-semibold leading-tight tabular-nums tracking-tight text-graphite-950 sm:text-[22px]">{item.value}</p>
-              <p className="mt-0.5 text-xs leading-4 text-graphite-400">{item.hint}</p>
-            </div>
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
-function PayrollDetail({ person, removingId, onRemove, onPause, pausingId }) {
-  return (
-    <div className="space-y-2">
-      {person.included && (
-        <p className="text-xs text-sky-800">
-          Included in {person.includedLabel || 'a later salary'}. This month was not paid separately. Undo that later payment to bring it back.
-        </p>
-      )}
-      {person.carry.length > 0 && (
-        <ul className="divide-y divide-emerald-100 overflow-hidden rounded-xl border border-emerald-100 bg-white">
-          {person.carry.map((l) => (
-            <li key={l.key || `${l.year}-${l.month}`} className="px-3 py-2.5">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-sm font-medium text-graphite-900">{l.title}</p>
-                <p className="shrink-0 text-sm font-semibold tabular-nums text-emerald-700">+ {fmt(l.amount)}</p>
-              </div>
-              <p className="mt-0.5 text-xs leading-5 text-graphite-500">{l.note || 'Unpaid salary added to this month.'}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-      {person.advances.length > 0 && (
-        <ul className="divide-y divide-graphite-100 overflow-hidden rounded-xl border border-graphite-200 bg-white">
-          {person.advances.map((l) => (
-            <li key={l.key || l.advanceId} className="px-3 py-2.5">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-sm font-medium text-graphite-900">{l.title}</p>
-                {l.paused && <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Paused</span>}
-              </div>
-              <p className="mt-0.5 text-xs leading-5 text-graphite-500">{advanceDetailText(l)}</p>
-              {l.advanceId && !person.paidLocked && (
-                <button type="button" disabled={pausingId === l.advanceId} onClick={() => onPause(l)}
-                  className="mt-1 text-xs font-semibold text-petrol-700 hover:underline disabled:opacity-50">
-                  {pausingId === l.advanceId ? 'Saving…' : l.paused ? 'Resume deduction' : 'Pause deduction'}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {person.items.length > 0 && (
-        <AdjustmentLines
-          items={person.items}
-          paidLocked={person.paidLocked}
-          removingId={removingId}
-          onRemove={onRemove}
-          employeeName={person.emp.name}
-        />
-      )}
-    </div>
-  );
+function canRecordCell(cell) {
+  return cell && (cell.state === 'pending' || cell.state === 'draft' || cell.state === 'running');
 }
 
 export default function PaySlipProcess() {
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
-  const [mode, setMode] = useState('preview'); // 'preview' | 'slips'
+  const today = dhakaParts();
+  const [year, setYear] = useState(today.year);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [generating, setGenerating] = useState(false);
-  const [requestingBudget, setRequestingBudget] = useState(false);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState(() => new Set());
+  const [focus, setFocus] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [detailError, setDetailError] = useState('');
+  const [payTarget, setPayTarget] = useState(null);
+  const [payQueue, setPayQueue] = useState([]);
   const [adjustTarget, setAdjustTarget] = useState(null);
-  const [payTarget, setPayTarget] = useState(null); // 'all' | 'pending' | a single slip
-  const [openingPay, setOpeningPay] = useState('');
+  const [standingOpen, setStandingOpen] = useState(false);
   const [markFor, setMarkFor] = useState(null);
-  const [downloadingId, setDownloadingId] = useState(null);
-  const [downloadingReport, setDownloadingReport] = useState(false);
-  const [lastGeneratedIds, setLastGeneratedIds] = useState([]);
-  const [undoing, setUndoing] = useState(false);
-  const [unpayingId, setUnpayingId] = useState(null);
-  const [emailingId, setEmailingId] = useState(null);
-  const [emailedIds, setEmailedIds] = useState([]);
-  const [standingModalOpen, setStandingModalOpen] = useState(false);
-  const [adjustments, setAdjustments] = useState([]);
-  const [removingAdjId, setRemovingAdjId] = useState(null);
-  const [pausingAdvanceId, setPausingAdvanceId] = useState(null);
+  const [busy, setBusy] = useState('');
   const [salaryBudget, setSalaryBudget] = useState(null);
-  const [cancellingBudget, setCancellingBudget] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => new Set());
-
-  async function loadBudget() {
-    try {
-      const summary = await getMonthlyBudgetSummary(year, month);
-      const salary = (summary.rows || []).find((r) => (r.name || '').toLowerCase() === 'salary');
-      setSalaryBudget(salary || null);
-    } catch {
-      setSalaryBudget(null);
-    }
-  }
+  const [budgetMonth, setBudgetMonth] = useState(today.month);
 
   async function load() {
     setLoading(true);
     setError('');
     try {
-      const [slips, adjs, preview] = await Promise.all([
-        getPaySlips({ year, month }),
-        getSalaryDeductions({ year, month }).catch(() => []),
-        previewPaySlips(year, month).catch(() => []),
-      ]);
-      setAdjustments(Array.isArray(adjs) ? adjs.filter((a) => a.source !== 'Lunch' && a.source !== 'SalaryPending') : []);
-      if (slips.length) {
-        const live = new Map((preview || []).map((p) => [p.employeeId, p]));
-        setMode('slips');
-        setRows(slips.map((s) => {
-          const p = live.get(s.employeeId);
-          if (!p) return s;
-          if (s.status === 'Paid') return { ...s, monthLedger: p.monthLedger };
-          return {
-            ...s,
-            grossSalary: p.grossSalary,
-            advanceDeduction: p.advanceDeduction,
-            otherDeduction: p.otherDeduction,
-            otherAddition: p.otherAddition,
-            totalDeduction: p.totalDeduction,
-            netSalary: p.netSalary,
-            salaryCarry: p.salaryCarry || [],
-            advanceDetails: p.advanceDetails || [],
-            monthLedger: p.monthLedger,
-          };
-        }));
-      } else {
-        setMode('preview');
-        setRows(preview || []);
-      }
-    } catch {
-      setError('Could not load payroll data.');
+      const data = await getYearGrid(year);
+      const next = data.rows || [];
+      setRows(next);
+      setFocus((cur) => {
+        if (!cur) return null;
+        const row = next.find((r) => r.employeeId === cur.row.employeeId);
+        if (!row) return null;
+        return { row, cell: row.months[cur.cell.month - 1] };
+      });
+    } catch (err) {
+      setRows([]);
+      setError(err.response?.data?.message || 'Could not load the year.');
     } finally {
       setLoading(false);
     }
-    loadBudget();
   }
 
-  useEffect(() => { load(); setLastGeneratedIds([]); setCollapsed(new Set()); }, [year, month]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function handleGenerate() {
-    setGenerating(true);
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
     setError('');
-    try {
-      const results = await generatePaySlips(year, month);
-      const newIds = results.filter((r) => r.isNew).map((r) => r.id);
-      setLastGeneratedIds(newIds);
-      await load();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not generate payslips');
-    } finally {
-      setGenerating(false);
-    }
-  }
+    getYearGrid(year)
+      .then((data) => { if (alive) setRows(data.rows || []); })
+      .catch((err) => { if (alive) { setRows([]); setError(err.response?.data?.message || 'Could not load the year.'); } })
+      .finally(() => { if (alive) setLoading(false); });
+    setSelected(new Set());
+    setFocus(null);
+    return () => { alive = false; };
+  }, [year]);
 
-  async function handleRequestBudget() {
-    const totalNeeded = rows.reduce((sum, r) => sum + (r.settledByPaySlipId ? 0 : r.status === 'Paid' ? cashOf(r) : Number(r.netSalary || 0)), 0);
-    if (totalNeeded <= 0) return;
-    setRequestingBudget(true);
-    setError('');
-    try {
-      const cats = (await api.get('/budget-categories')).data || [];
-      const salaryCat = cats.find((c) => !c.parentId && (c.name || '').toLowerCase() === 'salary');
-      if (!salaryCat) {
-        setError('No "Salary" Office Budget category found — create one first.');
-        return;
-      }
-      await requestMonthlyBudget({
-        budgetCategoryId: salaryCat.id,
-        year, month,
-        requestedAmount: totalNeeded,
-        note: `Auto-requested from Payroll Processing for ${month}/${year}`,
-      });
-      alert(`Budget request of ৳${totalNeeded.toLocaleString()} sent for approval.`);
-      await loadBudget();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not send budget request');
-    } finally {
-      setRequestingBudget(false);
-    }
-  }
+  useEffect(() => {
+    if (!focus) { setDetail(null); return undefined; }
+    let alive = true;
+    setDetail(null);
+    setDetailError('');
+    previewPaySlips(year, focus.cell.month, focus.row.employeeId)
+      .then((list) => { if (alive) setDetail((list || [])[0] || null); })
+      .catch(() => { if (alive) setDetailError('Could not load this month.'); });
+    return () => { alive = false; };
+  }, [focus, year]);
 
-  async function handleCancelBudget() {
-    if (!salaryBudget?.monthlyBudgetId) return;
-    const amount = Number(salaryBudget.requestedAmount || 0);
-    const ok = window.confirm(
-      `Cancel the pending salary budget request of ৳${amount.toLocaleString()} for ${MONTHS[month - 1]} ${year}? ` +
-      'A pending request has not allocated any money. If this request was made over an amount that was already approved, cancelling restores that approved amount.'
-    );
-    if (!ok) return;
-    setCancellingBudget(true);
-    setError('');
-    try {
-      const result = await cancelMonthlyBudgetRequest(salaryBudget.monthlyBudgetId);
-      await loadBudget();
-      if (result?.restored) {
-        alert('The pending request was cancelled and the previously approved salary budget was restored.');
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not cancel the budget request');
-    } finally {
-      setCancellingBudget(false);
-    }
-  }
+  useEffect(() => {
+    const month = focus?.cell.month || (year === today.year ? today.month : 1);
+    setBudgetMonth(month);
+    getMonthlyBudgetSummary(year, month)
+      .then((summary) => {
+        const salary = (summary.rows || []).find((r) => (r.name || '').toLowerCase() === 'salary');
+        setSalaryBudget(salary || null);
+      })
+      .catch(() => setSalaryBudget(null));
+  }, [year, focus, today.year, today.month]);
 
-  async function handleRemoveAdjustment(item, employeeName) {
-    const kind = item.type === 'Addition' ? 'addition' : 'deduction';
-    const noteBit = item.note ? ` Note: "${item.note}".` : '';
-    const ok = window.confirm(
-      `Remove the ${kind} "${item.title}" (${fmt(item.amount)}) for ${employeeName}?${noteBit} Net salary will be recalculated.`
-    );
-    if (!ok) return;
-    setRemovingAdjId(item.id);
-    setError('');
-    try {
-      await deleteSalaryDeduction(item.id);
-      await load();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not remove this item');
-    } finally {
-      setRemovingAdjId(null);
-    }
-  }
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) => [r.name, r.code, r.department, r.designation].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)));
+  }, [rows, query]);
 
-  async function handleUndoGenerate() {
-    if (lastGeneratedIds.length === 0) return;
-    setUndoing(true);
-    setError('');
-    try {
-      for (const id of lastGeneratedIds) {
-        try { await deletePaySlip(id); } catch { /* already paid or removed — skip */ }
-      }
-      setLastGeneratedIds([]);
-      await load();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not undo draft generation');
-    } finally {
-      setUndoing(false);
-    }
-  }
-
-  function errText(err, fallback) {
-    return err?.response?.data?.message || fallback;
-  }
-
-  async function handleDownloadReport() {
-    setDownloadingReport(true);
-    setError('');
-    try {
-      await downloadPayrollReportPdf({ year, month });
-    } catch (err) {
-      let message = errText(err, 'Could not download the payroll PDF');
-      if (err?.response?.data instanceof Blob) {
-        try { message = JSON.parse(await err.response.data.text()).message || message; } catch { /* keep fallback */ }
-      }
-      setError(message);
-    } finally {
-      setDownloadingReport(false);
-    }
-  }
-
-  async function handleDownloadSlip(row, emp) {
-    const key = row.id || emp.employeeId;
-    setDownloadingId(key);
-    setError('');
-    try {
-      let slip = row.id ? row : null;
-      if (!slip) {
-        const results = await generatePaySlips(year, month, [emp.employeeId]);
-        slip = (results || []).find((r) => r && r.id && !r.skipped);
-      }
-      if (!slip?.id) {
-        setError('No payslip to download for this month yet.');
-        return;
-      }
-      await downloadPaySlipPdf({ ...slip, employee: slip.employee || emp, month: slip.month || month, year: slip.year || year });
-    } catch (err) {
-      let message = errText(err, 'Could not download this payslip');
-      if (err?.response?.data instanceof Blob) {
-        try { message = JSON.parse(await err.response.data.text()).message || message; } catch { /* keep fallback */ }
-      }
-      setError(message);
-    } finally {
-      setDownloadingId(null);
-    }
-  }
-
-  async function handleUnmark(entry) {
-    if (!entry?.slipId) return;
-    if (!window.confirm(`Clear the paid record for ${entry.label}? It becomes unpaid again. No cash or budget changes.`)) return;
-    setError('');
-    try {
-      await unmarkSalaryPaid(entry.slipId);
-      await load();
-    } catch (err) {
-      setError(errText(err, 'Could not clear that record'));
-    }
-  }
-
-  async function openPendingPay(emp, pendingMonth) {
-    const key = `${emp.employeeId}:${pendingMonth.year}-${pendingMonth.month}`;
-    setOpeningPay(key);
-    setError('');
-    try {
-      const results = await generatePaySlips(pendingMonth.year, pendingMonth.month, [emp.employeeId]);
-      const slip = (results || []).find((r) => r && r.id && !r.skipped);
-      if (!slip) {
-        setError((results || []).find((r) => r.skipped)?.reason || `Could not open ${pendingMonth.label}`);
-        return;
-      }
-      setPayTarget({ ...slip, employee: { name: emp.name, email: emp.email, code: emp.code } });
-    } catch (err) {
-      setError(err.response?.data?.message || `Could not open ${pendingMonth.label}`);
-    } finally {
-      setOpeningPay('');
-    }
-  }
-
-  async function handlePay({ drAccount, crAccount, budgetCategory, paidDate, dueLines, payAmount }) {
-    const payOne = async (slip, extras) => {
-      await payPaySlip(slip.id, { drAccount, crAccount, budgetCategory, paidDate, ...extras });
-    };
-    if (payTarget === 'pending') {
-      for (const row of rows) {
-        const latest = latestPending(row);
-        if (!latest) continue;
-        const results = await generatePaySlips(latest.year, latest.month, [row.employeeId]);
-        const slip = (results || []).find((r) => r && r.id && !r.skipped);
-        if (!slip) continue;
-        await payOne(slip, {});
-      }
-    } else {
-      const targets = payTarget === 'all'
-        ? rows.filter((r) => r.status === 'Draft' && !r.settledByPaySlipId)
-        : [payTarget];
-      for (const slip of targets) {
-        // dueLines and a partial amount only for a single slip; Pay All uses each slip's full net
-        await payOne(slip, payTarget === 'all' ? {} : { dueLines, ...(payAmount != null ? { payAmount } : {}) });
-      }
-    }
-    setPayTarget(null);
-    setLastGeneratedIds([]);
-    await load();
-  }
-
-  async function handleEmail(slip) {
-    setEmailingId(slip.id);
-    setError('');
-    try {
-      await emailPaySlip(slip.id);
-      setEmailedIds((prev) => [...prev, slip.id]);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not email this payslip');
-    } finally {
-      setEmailingId(null);
-    }
-  }
-
-  async function handlePauseAdvance(line) {
-    setPausingAdvanceId(line.advanceId);
-    setError('');
-    try {
-      if (line.paused) await resumeEmployeeAdvance(line.advanceId);
-      else {
-        const note = window.prompt('Pause this advance or loan? It will not be deducted until you resume it. Optional note:', line.pauseNote || '');
-        if (note === null) return;
-        await pauseEmployeeAdvance(line.advanceId, note);
-      }
-      await load();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not update this advance');
-    } finally {
-      setPausingAdvanceId(null);
-    }
-  }
-
-  async function handleUnpay(slip) {
-    if (!window.confirm(`Undo payment for ${slip.employee?.name}? This restores the budget and advance balances.`)) return;
-    setUnpayingId(slip.id);
-    setError('');
-    try {
-      await unpayPaySlip(slip.id);
-      await load();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not undo this payment');
-    } finally {
-      setUnpayingId(null);
-    }
-  }
-
-  function toggleCollapsed(employeeId) {
-    const key = String(employeeId);
-    setCollapsed((prev) => {
+  function toggleSelect(row, cell) {
+    if (!canPayCell(cell) && !canRecordCell(cell)) return;
+    const key = cellKey(row.employeeId, cell.month);
+    setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -1358,455 +781,492 @@ export default function PaySlipProcess() {
     });
   }
 
-  const years = Array.from({ length: 5 }, (_, i) => now.getFullYear() - i);
-  const runningMonth = isRunningMonth(year, month);
-  const pendingPayRows = rows.map((r) => ({ row: r, month: latestPending(r) })).filter((x) => x.month);
-  const pendingPayLabel = (() => {
-    const labels = [...new Set(pendingPayRows.map((x) => x.month.label))];
-    return labels.length === 1 ? labels[0] : 'latest pending';
-  })();
-  const draftCount = mode === 'slips' ? rows.filter((r) => r.status === 'Draft' && !r.settledByPaySlipId).length : 0;
-  const totalPaid = mode === 'slips'
-    ? rows.filter((r) => r.status === 'Paid' && !r.settledByPaySlipId).reduce((sum, r) => sum + cashOf(r), 0)
-    : 0;
-  const paidCount = mode === 'slips' ? rows.filter((r) => r.status === 'Paid' && !r.settledByPaySlipId).length : 0;
-  const showSlips = mode === 'slips';
-  const colSpan = showSlips ? 8 : 7;
-  const hasPrimary = runningMonth
-    ? pendingPayRows.length > 0
-    : (mode === 'preview' || draftCount > 0);
-  const budgetPending = Boolean(salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Pending');
-  const budgetApproved = Boolean(salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Approved' && Number(salaryBudget.allocatedAmount) > 0);
-
-  const adjustmentsByEmployee = useMemo(() => {
-    const map = new Map();
-    for (const item of adjustments) {
-      const key = String(item.employeeId);
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(item);
-    }
-    return map;
-  }, [adjustments]);
-
-  const totals = useMemo(() => {
-    const sum = (pick) => rows.reduce((acc, row) => acc + Number(pick(row) || 0), 0);
-    const advance = sum((r) => r.advanceDeduation || r.advanceDeduction);
-    const other = sum((r) => r.otherDeduction);
-    const addition = sum((r) => r.otherAddition);
-    return {
-      gross: sum((r) => r.grossSalary),
-      advance,
-      other,
-      addition,
-      deductions: advance + other,
-      net: sum((r) => r.netSalary),
-    };
-  }, [rows]);
-
-  const peopleLabel = `${rows.length} employee${rows.length === 1 ? '' : 's'}`;
-  const summary = [
-    {
-      label: 'Total gross',
-      icon: Wallet,
-      chip: 'bg-petrol-50 text-petrol-700 ring-petrol-100',
-      value: loading ? '…' : fmt(totals.gross),
-      hint: loading ? 'This month' : peopleLabel,
-    },
-    {
-      label: 'Total deductions',
-      icon: CircleMinus,
-      chip: 'bg-amber-50 text-amber-700 ring-amber-100',
-      value: loading ? '…' : fmt(totals.deductions),
-      hint: loading ? 'Advance and other' : `Advance ${fmt(totals.advance)} · other ${fmt(totals.other)}`,
-    },
-    {
-      label: 'Total net',
-      icon: Banknote,
-      chip: 'bg-saffron-50 text-saffron-800 ring-saffron-100',
-      value: loading ? '…' : fmt(totals.net),
-      hint: loading ? 'After adjustments' : (Number(totals.addition) ? `Includes ${fmt(totals.addition)} added` : 'Nothing added this month'),
-    },
-    {
-      label: 'Paid',
-      icon: CheckCircle2,
-      chip: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
-      value: loading ? '…' : (showSlips ? fmt(totalPaid) : '—'),
-      hint: loading ? 'This month' : (showSlips ? `${paidCount} paid · ${draftCount} draft` : 'Generate drafts to pay'),
-    },
-  ];
-
-  function renderPerson(row) {
-    const emp = employeeOf(row, mode);
-    const items = adjustmentsByEmployee.get(String(emp.employeeId)) || [];
-    const carry = Array.isArray(row.salaryCarry) ? row.salaryCarry : asList(row.salaryCarryBreakdown);
-    const snap = Array.isArray(row.advanceDetails) && row.advanceDetails.length
-      ? row.advanceDetails
-      : asList(row.advanceSnapshot);
-    const advances = snap.length ? snap : asList(row.advanceBreakdown).map((b) => ({
-      key: `adv:${b.advanceId}`,
-      advanceId: b.advanceId,
-      advanceType: b.type,
-      title: `${b.type || 'Advance'} · ${fmt(b.deduct)} this salary`,
-      requestDate: b.requestDate,
-      originalAmount: b.originalAmount,
-      full: b.outstanding,
-      reason: b.reason || '',
-      missed: b.missed || 0,
-      paused: !!b.paused,
-      includeDefault: true,
-    }));
-    const detailCount = items.length + carry.length + advances.length;
-    const open = detailCount > 0 && !collapsed.has(String(emp.employeeId));
-    const paidLocked = showSlips && row.status === 'Paid';
-    const meta = [emp.code, emp.designation || emp.department].filter(Boolean).join(' · ');
-    const countBits = [];
-    if (advances.length) countBits.push(`${advances.length} advance/loan`);
-    if (items.length) countBits.push(`${items.length} adjustment${items.length === 1 ? '' : 's'}`);
-    const countLabel = countBits.join(' · ');
-    const rowRunning = !!(row.monthLedger?.running) || (runningMonth && row.status !== 'Paid' && !row.settledByPaySlipId);
-    const actions = (
-      <RowActions
-        row={row}
-        mode={mode}
-        running={rowRunning}
-        onAdd={() => setAdjustTarget(emp)}
-        onPay={() => setPayTarget(row)}
-        onEmail={() => handleEmail(row)}
-        onUnpay={() => handleUnpay(row)}
-        onDownload={() => handleDownloadSlip(row, emp)}
-        downloading={downloadingId === (row.id || emp.employeeId)}
-        emailing={emailingId === row.id}
-        emailed={emailedIds.includes(row.id)}
-        unpaying={unpayingId === row.id}
-      />
-    );
-    const months = (
-      <MonthStatus
-        employeeId={emp.employeeId}
-        ledger={row.monthLedger}
-        busyKey={openingPay}
-        onPayMonth={(pendingMonth) => openPendingPay(emp, pendingMonth)}
-        onMark={() => setMarkFor({ employee: emp, months: row.monthLedger?.pending || [] })}
-        onUnmark={(m) => handleUnmark(m)}
-      />
-    );
-    return {
-      emp, items, carry, advances, detailCount, open, paidLocked, meta, countLabel, actions, months, rowRunning,
-      included: !!row.settledByPaySlipId,
-      includedLabel: row.settledByMonth ? `${MONTHS[row.settledByMonth - 1]} ${row.settledByYear}` : '',
-    };
+  function selectColumn(month) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const keys = visible.flatMap((row) => {
+        const cell = row.months[month - 1];
+        return canPayCell(cell) || canRecordCell(cell) ? [cellKey(row.employeeId, month)] : [];
+      });
+      const allOn = keys.length > 0 && keys.every((k) => next.has(k));
+      keys.forEach((k) => (allOn ? next.delete(k) : next.add(k)));
+      return next;
+    });
   }
+
+  function chosenCells() {
+    const out = [];
+    for (const row of rows) {
+      for (const cell of row.months) {
+        if (selected.has(cellKey(row.employeeId, cell.month))) out.push({ row, cell });
+      }
+    }
+    out.sort((a, b) => (a.row.employeeId - b.row.employeeId) || (a.cell.month - b.cell.month));
+    return out;
+  }
+
+  async function ensureSlip(row, cell) {
+    if (cell.slipId && cell.state !== 'pending') {
+      return { id: cell.slipId, employeeId: row.employeeId, month: cell.month, year };
+    }
+    const results = await generatePaySlips(year, cell.month, [row.employeeId]);
+    const slip = (results || []).find((r) => r && r.id && !r.skipped);
+    if (!slip) throw new Error((results || []).find((r) => r.skipped)?.reason || 'Could not open this month');
+    return slip;
+  }
+
+  async function startPay(items) {
+    const payable = items.filter(({ cell }) => canPayCell(cell));
+    if (!payable.length) {
+      setError('Choose a due month. The open month cannot be paid yet.');
+      return;
+    }
+    setError('');
+    if (payable.length === 1) {
+      setBusy('pay');
+      try {
+        const { row, cell } = payable[0];
+        const slip = await ensureSlip(row, cell);
+        setPayTarget({ ...slip, employee: { name: row.name, email: row.email, code: row.code } });
+      } catch (err) {
+        setError(err.response?.data?.message || err.message || 'Could not open payment');
+      } finally {
+        setBusy('');
+      }
+      return;
+    }
+    setPayQueue(payable);
+    setPayTarget('batch');
+  }
+
+  async function handlePay({ drAccount, crAccount, budgetCategory, paidDate, dueLines, payAmount }) {
+    const queue = payTarget === 'batch' ? payQueue : [null];
+    if (payTarget === 'batch') {
+      for (const { row, cell } of queue) {
+        const slip = await ensureSlip(row, cell);
+        await payPaySlip(slip.id, { drAccount, crAccount, budgetCategory, paidDate });
+      }
+    } else {
+      await payPaySlip(payTarget.id, {
+        drAccount, crAccount, budgetCategory, paidDate, dueLines,
+        ...(payAmount != null ? { payAmount } : {}),
+      });
+    }
+    setPayTarget(null);
+    setPayQueue([]);
+    setSelected(new Set());
+    await load();
+  }
+
+  async function handleUndo() {
+    if (!focus?.cell.slipId) return;
+    const recorded = focus.cell.state === 'recorded';
+    const ok = window.confirm(recorded
+      ? `Clear the paid record for ${SHORT[focus.cell.month - 1]}? No cash or budget changes.`
+      : `Undo the ${SHORT[focus.cell.month - 1]} payment for ${focus.row.name}?`);
+    if (!ok) return;
+    setBusy('undo');
+    setError('');
+    try {
+      if (recorded) await unmarkSalaryPaid(focus.cell.slipId);
+      else await unpayPaySlip(focus.cell.slipId);
+      setFocus(null);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not undo');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function handlePdfPerson() {
+    if (!focus) return;
+    setBusy('pdf');
+    setError('');
+    try {
+      const slip = await ensureSlip(focus.row, focus.cell);
+      await downloadPaySlipPdf({ ...slip, employee: focus.row, month: focus.cell.month, year });
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not download the payslip');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function handlePdfYear() {
+    setBusy('pdf');
+    setError('');
+    try {
+      await downloadPayrollReportPdf({ year });
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not download the report');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function pauseLine(adv) {
+    if (!focus) return;
+    setError('');
+    try {
+      if (adv.paused) await resumeEmployeeAdvance(adv.advanceId);
+      else {
+        const note = window.prompt('Pause this advance or loan?', adv.pauseNote || '');
+        if (note === null) return;
+        await pauseEmployeeAdvance(adv.advanceId, note);
+      }
+      const list = await previewPaySlips(year, focus.cell.month, focus.row.employeeId);
+      setDetail((list || [])[0] || null);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update this advance');
+    }
+  }
+
+  async function handleEmail() {
+    if (!focus?.cell.slipId) return;
+    setBusy('email');
+    setError('');
+    try {
+      await emailPaySlip(focus.cell.slipId);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not email this payslip');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function handleBudget(kind) {
+    const month = budgetMonth;
+    if (kind === 'cancel') {
+      if (!salaryBudget?.monthlyBudgetId) return;
+      if (!window.confirm(`Cancel the pending salary budget for ${SHORT[month - 1]} ${year}?`)) return;
+      setBusy('budget');
+      try {
+        await cancelMonthlyBudgetRequest(salaryBudget.monthlyBudgetId);
+      } catch (err) {
+        setError(err.response?.data?.message || 'Could not cancel the budget request');
+      } finally {
+        setBusy('');
+      }
+      const summary = await getMonthlyBudgetSummary(year, month).catch(() => null);
+      const salary = (summary?.rows || []).find((r) => (r.name || '').toLowerCase() === 'salary');
+      setSalaryBudget(salary || null);
+      return;
+    }
+    setBusy('budget');
+    setError('');
+    try {
+      const cats = (await api.get('/budget-categories')).data || [];
+      const salaryCat = cats.find((c) => !c.parentId && (c.name || '').toLowerCase() === 'salary');
+      if (!salaryCat) {
+        setError('No Salary budget category found.');
+        return;
+      }
+      const preview = await previewPaySlips(year, month);
+      const total = (preview || []).reduce((sum, r) => sum + Number(r.netSalary || 0), 0);
+      if (!(total > 0)) {
+        setError('Nothing to request for this month.');
+        return;
+      }
+      await requestMonthlyBudget({
+        budgetCategoryId: salaryCat.id, year, month, requestedAmount: total,
+        note: `Payroll ${SHORT[month - 1]} ${year}`,
+      });
+      const summary = await getMonthlyBudgetSummary(year, month);
+      const salary = (summary.rows || []).find((r) => (r.name || '').toLowerCase() === 'salary');
+      setSalaryBudget(salary || null);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not send the budget request');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  const years = Array.from({ length: 6 }, (_, i) => today.year - i);
+  const picked = chosenCells();
+  const budgetPending = Boolean(salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Pending');
 
   return (
     <PageShell>
-      <PageHeader
-        title="Payroll Processing"
-        subtitle={runningMonth
-          ? `${MONTHS[month - 1]} is still open. Pay a due month, or record months already paid.`
-          : 'Pay this month, or record months that were already paid.'}
-      >
-        <button type="button" onClick={handleDownloadReport} disabled={downloadingReport} className={btnSecondary}>
-          {downloadingReport ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />} PDF
+      <PageHeader title="Payroll" subtitle="Year view. Open a month to pay it, or record it as already paid.">
+        <button type="button" onClick={handlePdfYear} disabled={busy === 'pdf'} className={btnSecondary}>
+          {busy === 'pdf' ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />} PDF
         </button>
-        <button type="button" onClick={() => setStandingModalOpen(true)} className={btnSecondary}>
+        <button type="button" onClick={() => setStandingOpen(true)} className={btnSecondary}>
           <Settings2 className="size-4" /> Standing
         </button>
-        <div className="flex items-center gap-2">
-          <select className={cx(selectCls, 'min-w-[8.75rem]')} value={month} aria-label="Month" onChange={(e) => setMonth(Number(e.target.value))}>
-            {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-          </select>
-          <select className={cx(selectCls, 'w-[5.75rem]')} value={year} aria-label="Year" onChange={(e) => setYear(Number(e.target.value))}>
-            {years.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
-        </div>
+        <button type="button" onClick={() => handleBudget('request')} disabled={busy === 'budget'} className={btnSecondary}>
+          <Banknote className="size-4" /> Budget · {SHORT[budgetMonth - 1]}
+        </button>
+        {budgetPending && (
+          <button type="button" onClick={() => handleBudget('cancel')} className={btnDanger}>
+            <Undo2 className="size-4" /> Undo budget
+          </button>
+        )}
+        <select className={cx(selectCls, 'w-[5.75rem]')} value={year} aria-label="Year" onChange={(e) => setYear(Number(e.target.value))}>
+          {years.map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
       </PageHeader>
 
-      {error && (
-        <div role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>
-      )}
+      {error && <div role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
-      <SummaryStrip items={summary} />
-
-      <section aria-label="Payroll actions" className="flex flex-col gap-3 rounded-2xl border border-graphite-200 bg-white p-3 shadow-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-4">
-        <div className={cx('flex flex-wrap items-center gap-2', hasPrimary && 'order-2 sm:order-1')}>
-          {rows.length > 0 && (
-            <button type="button" onClick={handleRequestBudget} disabled={requestingBudget} className={btnSecondary}>
-              <Banknote className="size-4" /> {requestingBudget ? 'Requesting…' : 'Budget'}
-            </button>
-          )}
-          {pendingPayRows.length > 0 && (
-            <button type="button" onClick={() => setMarkFor({ everyone: true })} className={btnSecondary}>
-              <Check className="size-4" /> Record paid
-            </button>
-          )}
-          {budgetPending && (
-            <button type="button" onClick={handleCancelBudget} disabled={cancellingBudget} className={btnDanger}>
-              <Undo2 className="size-4" /> {cancellingBudget ? 'Cancelling…' : 'Undo Budget Request'}
-            </button>
-          )}
-          {showSlips && lastGeneratedIds.length > 0 && (
-            <button type="button" onClick={handleUndoGenerate} disabled={undoing} className={btnDanger}>
-              <Undo2 className="size-4" /> {undoing ? 'Undoing…' : `Undo (${lastGeneratedIds.length} drafts)`}
-            </button>
-          )}
-        </div>
-        {hasPrimary && (
-          <div className="order-1 sm:order-2">
-            {runningMonth ? (
-              <button type="button" onClick={() => setPayTarget('pending')} className={cx(btnPrimary, 'w-full sm:w-auto')}>
-                <Banknote className="size-4" /> Pay {pendingPayLabel} ({pendingPayRows.length})
-              </button>
-            ) : mode === 'preview' ? (
-              <button type="button" onClick={handleGenerate} disabled={generating} className={cx(btnPrimary, 'w-full sm:w-auto')}>
-                {generating ? <Loader2 className="size-4 animate-spin" /> : <Wallet className="size-4" />}
-                {generating ? 'Generating…' : 'Generate Draft Payslips'}
-              </button>
-            ) : (
-              <button type="button" onClick={() => setPayTarget('all')} className={cx(btnPrimary, 'w-full sm:w-auto')}>
-                <Banknote className="size-4" /> Pay All Draft ({draftCount})
-              </button>
-            )}
+      <div className="flex flex-wrap items-center gap-3">
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search employee" className={cx(fieldCls, 'max-w-xs')} />
+        <Legend />
+        {picked.length > 0 && (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <span className="text-sm text-graphite-600">{picked.length} selected</span>
+            <button type="button" onClick={() => startPay(picked)} className={btnPrimary}>Pay</button>
+            <button type="button" onClick={() => setMarkFor(picked)} className={btnSecondary}><Check className="size-4" /> Record paid</button>
+            <button type="button" onClick={() => setSelected(new Set())} className={btnSecondary}>Clear</button>
           </div>
         )}
-        {budgetApproved && (
-          <p className="order-3 w-full border-t border-graphite-100 pt-3 text-xs leading-5 text-graphite-500">
-            Salary budget approved ({fmt(salaryBudget.allocatedAmount)}). An approved amount is changed on Office Budget. Only a pending request can be undone here.
-          </p>
-        )}
-      </section>
+      </div>
 
       {loading ? (
-        <section className="rounded-2xl border border-graphite-200 bg-white p-4 shadow-xs">
-          <div className="space-y-3">
-            {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <div className="size-9 animate-pulse rounded-full bg-graphite-100" />
-                <div className="h-4 flex-1 animate-pulse rounded-md bg-graphite-100" />
-                <div className="hidden h-4 w-24 animate-pulse rounded-md bg-graphite-100 sm:block" />
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : rows.length === 0 ? (
-        <section className="rounded-2xl border border-graphite-200 bg-white px-6 py-16 text-center shadow-xs">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-xl bg-petrol-50 text-petrol-700 ring-1 ring-inset ring-petrol-100">
-            <Users className="size-5" />
-          </span>
-          <p className="mt-4 text-sm font-semibold text-graphite-900">No active employees found.</p>
-          <p className="mt-1 text-sm text-graphite-500">Active employees appear here for {MONTHS[month - 1]} {year}.</p>
-        </section>
+        <div className="rounded-2xl border border-graphite-200 bg-white p-8 text-sm text-graphite-500">Loading {year}…</div>
       ) : (
-        <>
-          <section className="hidden overflow-hidden rounded-2xl border border-graphite-200 bg-white shadow-xs lg:block">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] text-sm">
-                <thead>
-                  <tr className="text-left uppercase">
-                    <th className="px-5 py-3">Employee</th>
-                    <th className="px-3 py-3 text-right">Gross</th>
-                    <th className="px-3 py-3 text-right">Advance ded.</th>
-                    <th className="px-3 py-3 text-right">Other ded.</th>
-                    <th className="px-3 py-3 text-right">Addition</th>
-                    <th className="px-3 py-3 text-right">Net salary</th>
-                    {showSlips && <th className="px-3 py-3 text-center">Status</th>}
-                    <th className="px-5 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => {
-                    const person = renderPerson(row);
-                    return (
-                      <Fragment key={row.employeeId || row.id}>
-                        <tr className="border-b border-graphite-100 last:border-0">
-                          <td className="px-5 py-3.5">
-                            <div className="flex items-center gap-2.5">
-                              {person.detailCount > 0 ? (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleCollapsed(person.emp.employeeId)}
-                                  aria-expanded={person.open}
-                                  aria-label={`${person.open ? 'Hide' : 'Show'} adjustments for ${person.emp.name}`}
-                                  className="flex size-7 shrink-0 items-center justify-center rounded-lg text-graphite-500 transition hover:bg-graphite-100 hover:text-graphite-800"
-                                >
-                                  <ChevronDown className={cx('size-4 transition-transform', person.open ? '' : '-rotate-90')} />
-                                </button>
-                              ) : (
-                                <span className="size-7 shrink-0" aria-hidden="true" />
-                              )}
-                              <span className={cx('flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-1 ring-inset', avatarClass(person.emp.name))}>
-                                {initials(person.emp.name)}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="truncate font-semibold text-graphite-900">{person.emp.name}</p>
-                                <p className="truncate text-xs text-graphite-500">
-                                  {person.meta}
-                                  {person.countLabel ? `${person.meta ? ' · ' : ''}${person.countLabel}` : ''}
-                                </p>
-                                {person.months}
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-3 py-3.5 text-right"><MoneyCell value={row.grossSalary} /></td>
-                          <td className="px-3 py-3.5 text-right"><MoneyCell value={row.advanceDeduation || row.advanceDeduction} kind="ded" /></td>
-                          <td className="px-3 py-3.5 text-right"><MoneyCell value={row.otherDeduction} kind="ded" /></td>
-                          <td className="px-3 py-3.5 text-right"><MoneyCell value={row.otherAddition} kind="add" /></td>
-                          <td className="px-3 py-3.5 text-right"><MoneyCell value={row.netSalary} strong /></td>
-                          {showSlips && (
-                            <td className="px-3 py-3.5 text-center">
-                              <StatusBadge status={row.status} included={person.included} running={person.rowRunning} />
-                              {Number(row.balanceCarried) > 0 && <p className="mt-1 text-[10px] text-amber-700">{fmt(row.balanceCarried)} carried</p>}
-                            </td>
-                          )}
-                          <td className="px-5 py-3.5">{person.actions}</td>
-                        </tr>
-                        {person.open && (
-                          <tr className="border-b border-graphite-100 bg-graphite-50 hover:bg-graphite-50">
-                            <td colSpan={colSpan} className="px-5 py-3">
-                              <div className="ml-9 border-l-2 border-petrol-200 pl-4">
-                                <PayrollDetail
-                                  person={person}
-                                  removingId={removingAdjId}
-                                  onRemove={handleRemoveAdjustment}
-                                  onPause={handlePauseAdvance}
-                                  pausingId={pausingAdvanceId}
-                                />
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <PaidFooter paidCount={paidCount} totalCount={rows.length} total={totalPaid} className="border-t border-emerald-100" />
-          </section>
-
-          <div className="space-y-3 lg:hidden">
-            {rows.map((row) => {
-              const person = renderPerson(row);
-              return (
-                <article key={row.employeeId || row.id} className="overflow-hidden rounded-2xl border border-graphite-200 bg-white shadow-xs">
-                  <div className="flex items-start gap-3 px-4 pt-4">
-                    {person.detailCount > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => toggleCollapsed(person.emp.employeeId)}
-                        aria-expanded={person.open}
-                        aria-label={`${person.open ? 'Hide' : 'Show'} adjustments for ${person.emp.name}`}
-                        className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-lg text-graphite-500 hover:bg-graphite-100"
-                      >
-                        <ChevronDown className={cx('size-4 transition-transform', person.open ? '' : '-rotate-90')} />
+        <section className="overflow-hidden rounded-2xl border border-graphite-200 bg-white shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1100px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-graphite-100 bg-graphite-50 text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+                  <th className="sticky left-0 z-10 bg-graphite-50 px-4 py-3">Employee</th>
+                  {SHORT.map((name, i) => (
+                    <th key={name} className="px-1 py-3 text-center font-semibold">
+                      <button type="button" onClick={() => selectColumn(i + 1)} className="rounded-md px-1 hover:bg-white hover:text-petrol-700" title={`Select due ${name}`}>
+                        {name}
                       </button>
-                    ) : null}
-                    <span className={cx('flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-1 ring-inset', avatarClass(person.emp.name))}>
-                      {initials(person.emp.name)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="truncate font-semibold text-graphite-900">{person.emp.name}</p>
-                        {showSlips ? <StatusBadge status={row.status} included={person.included} running={person.rowRunning} /> : null}
-                      </div>
-                      <p className="mt-0.5 truncate text-xs text-graphite-500">
-                        {person.meta}
-                        {person.countLabel ? `${person.meta ? ' · ' : ''}${person.countLabel}` : ''}
-                      </p>
-                      {person.months}
-                    </div>
-                  </div>
-
-                  <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 px-4">
-                    {[
-                      ['Gross', row.grossSalary],
-                      ['Advance ded.', row.advanceDeduation || row.advanceDeduction],
-                      ['Other ded.', row.otherDeduction],
-                      ['Addition', row.otherAddition],
-                    ].map(([label, value]) => (
-                      <div key={label}>
-                        <dt className="text-xs text-graphite-500">{label}</dt>
-                        <dd className="mt-0.5 text-sm font-semibold tabular-nums text-graphite-900">{fmt(value)}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <div className="mx-4 mt-3 flex items-center justify-between border-t border-graphite-100 py-3">
-                    <span className="text-sm font-medium text-graphite-600">Net salary</span>
-                    <span className="text-lg font-semibold tabular-nums text-graphite-950">{fmt(row.netSalary)}</span>
-                  </div>
-
-                  {person.open && (
-                    <div className="px-4 pb-3">
-                      <PayrollDetail
-                        person={person}
-                        removingId={removingAdjId}
-                        onRemove={handleRemoveAdjustment}
-                        onPause={handlePauseAdvance}
-                        pausingId={pausingAdvanceId}
-                      />
-                    </div>
-                  )}
-
-                  <div className="border-t border-graphite-100 px-4 py-3">
-                    {person.actions}
-                  </div>
-                </article>
-              );
-            })}
-            <PaidFooter paidCount={paidCount} totalCount={rows.length} total={totalPaid} className="rounded-2xl border border-emerald-100" />
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((row) => (
+                  <tr key={row.employeeId} className="border-b border-graphite-100 last:border-0">
+                    <td className="sticky left-0 z-10 bg-white px-4 py-2.5">
+                      <p className="truncate text-sm font-semibold text-graphite-950">{row.name}</p>
+                      <p className="truncate text-xs text-graphite-500">{[row.code, row.designation || row.department].filter(Boolean).join(' · ')}</p>
+                    </td>
+                    {row.months.map((cell) => {
+                      const on = focus?.row.employeeId === row.employeeId && focus?.cell.month === cell.month;
+                      const marked = selected.has(cellKey(row.employeeId, cell.month));
+                      const word = CELL_WORD[cell.state] || '';
+                      return (
+                        <td key={cell.month} className="px-1 py-1.5">
+                          <button
+                            type="button"
+                            disabled={cell.state === 'na' || cell.state === 'future'}
+                            onClick={(e) => {
+                              if (e.shiftKey || e.metaKey || e.ctrlKey) toggleSelect(row, cell);
+                              else setFocus({ row, cell });
+                            }}
+                            className={cx(
+                              'flex h-11 w-full flex-col items-center justify-center rounded-lg text-[11px] font-semibold leading-tight transition',
+                              CELL[cell.state] || CELL.future,
+                              on && 'ring-2 ring-petrol-600',
+                              marked && 'ring-2 ring-saffron-400',
+                              (cell.state === 'na' || cell.state === 'future') && 'cursor-default',
+                            )}
+                            title={cellTitle(cell)}
+                          >
+                            {word}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </>
+          {visible.length === 0 && <p className="px-4 py-8 text-center text-sm text-graphite-500">No employees.</p>}
+        </section>
+      )}
+
+      {focus && (
+        <MonthDrawer
+          year={year}
+          row={focus.row}
+          cell={focus.cell}
+          detail={detail}
+          detailError={detailError}
+          busy={busy}
+          onClose={() => setFocus(null)}
+          onPay={() => startPay([focus])}
+          onRecord={() => setMarkFor([focus])}
+          onUndo={handleUndo}
+          onPdf={handlePdfPerson}
+          onEmail={handleEmail}
+          onAdjust={() => setAdjustTarget({
+            employeeId: focus.row.employeeId,
+            name: focus.row.name,
+            code: focus.row.code,
+          })}
+          onPause={(adv) => pauseLine(adv)}
+        />
       )}
 
       {adjustTarget && (
         <AddAdjustmentModal
           employee={adjustTarget}
           year={year}
-          month={month}
+          month={focus?.cell.month || budgetMonth}
           onClose={() => setAdjustTarget(null)}
           onSaved={() => { setAdjustTarget(null); load(); }}
         />
       )}
       {payTarget && (
         <PayModal
-          title={payTarget === 'all'
-            ? `Pay ${draftCount} Draft Payslips`
-            : payTarget === 'pending'
-              ? `Pay ${pendingPayLabel} for ${pendingPayRows.length} employee${pendingPayRows.length === 1 ? '' : 's'}`
-              : `Pay ${payTarget.employee?.name}`}
-          slip={payTarget === 'all' || payTarget === 'pending' ? null : payTarget}
-          onClose={() => setPayTarget(null)}
+          title={payTarget === 'batch'
+            ? `Pay ${payQueue.length} months`
+            : `Pay ${payTarget.employee?.name || ''} · ${SHORT[(payTarget.month || 1) - 1]}`}
+          slip={payTarget === 'batch' ? null : payTarget}
+          onClose={() => { setPayTarget(null); setPayQueue([]); }}
           onConfirm={handlePay}
         />
       )}
-      {standingModalOpen && (
-        <StandingDeductionsModal
-          onClose={() => setStandingModalOpen(false)}
-          onChanged={load}
-        />
+      {standingOpen && (
+        <StandingDeductionsModal onClose={() => setStandingOpen(false)} onChanged={load} />
       )}
       {markFor && (
         <MarkPaidModal
-          people={markFor.everyone
-            ? rows.map((r) => ({
-              employeeId: r.employeeId,
-              name: r.employee?.name || r.name,
-              months: r.monthLedger?.pending || [],
-            })).filter((p) => p.months.length)
-            : [{
-              employeeId: markFor.employee.employeeId,
-              name: markFor.employee.name,
-              months: markFor.months || [],
-            }]}
+          people={peopleFrom(markFor, year)}
           onClose={() => setMarkFor(null)}
-          onSaved={async (result) => {
-            setMarkFor(null);
-            if (result?.skipped?.length && !result.marked) {
-              setError(result.skipped[0].reason || 'Those months are already paid.');
-            }
-            await load();
-          }}
+          onSaved={async () => { setMarkFor(null); setSelected(new Set()); await load(); }}
         />
       )}
     </PageShell>
+  );
+}
+
+function peopleFrom(markFor, year) {
+  return markFor.map(({ row, cell }) => ({
+    employeeId: row.employeeId,
+    name: row.name,
+    months: canRecordCell(cell) ? [{ year, month: cell.month, label: `${SHORT[cell.month - 1]} ${year}` }] : [],
+  })).filter((p) => p.months.length);
+}
+
+function cellTitle(cell) {
+  if (cell.state === 'included') return `Included in ${SHORT[(cell.settledByMonth || 1) - 1]} ${cell.settledByYear || ''}`.trim();
+  if (cell.state === 'recorded') return 'Recorded as already paid';
+  if (cell.state === 'partial') return `Part paid · ${fmt(cell.balanceCarried)} still due`;
+  if (cell.state === 'paid') return 'Paid';
+  if (cell.state === 'running') return 'This month is still open';
+  if (cell.state === 'na') return 'Before joining';
+  if (cell.state === 'future') return 'Not yet';
+  return 'Due';
+}
+
+function Legend() {
+  const items = [
+    ['bg-emerald-50 text-emerald-800 ring-emerald-100', 'Paid'],
+    ['bg-saffron-50 text-saffron-900 ring-saffron-100', 'Part'],
+    ['bg-amber-50 text-amber-800 ring-amber-100', 'Due'],
+    ['bg-graphite-100 text-graphite-700 ring-graphite-200', 'Open'],
+    ['bg-petrol-50 text-petrol-800 ring-petrol-100', 'Recorded'],
+    ['bg-sky-50 text-sky-800 ring-sky-100', 'In another month'],
+  ];
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {items.map(([cls, label]) => (
+        <span key={label} className={cx('rounded-md px-2 py-1 text-[11px] font-semibold ring-1 ring-inset', cls)}>{label}</span>
+      ))}
+    </div>
+  );
+}
+
+function MonthDrawer({ year, row, cell, detail, detailError, busy, onClose, onPay, onRecord, onUndo, onPdf, onEmail, onAdjust, onPause }) {
+  const name = SHORT[cell.month - 1];
+  const carry = detail?.salaryCarry || [];
+  const advances = detail?.advanceDetails || [];
+  const payable = canPayCell(cell);
+  const recordable = canRecordCell(cell);
+  const paid = cell.state === 'paid' || cell.state === 'partial';
+  return (
+    <div className="fixed inset-0 z-[10050] flex justify-end">
+      <button type="button" className="absolute inset-0 bg-slate-900/40" aria-label="Close" onClick={onClose} />
+      <aside className="relative flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
+        <header className="flex items-start justify-between gap-3 border-b border-graphite-100 px-5 py-4">
+          <div className="min-w-0">
+            <p className="truncate text-base font-semibold text-graphite-950">{row.name}</p>
+            <p className="text-sm text-graphite-500">{name} {year} · {CELL_WORD[cell.state] || '—'}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-graphite-400 hover:bg-graphite-100">
+            <X className="size-5" />
+          </button>
+        </header>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {detailError && <p className="text-sm text-rose-600">{detailError}</p>}
+          {!detail && !detailError && <p className="text-sm text-graphite-500">Loading…</p>}
+          {detail && (
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              <Stat label="Gross" value={fmt(detail.grossSalary)} />
+              <Stat label="Net" value={fmt(detail.netSalary)} />
+              <Stat label="Advance" value={fmt(detail.advanceDeduction)} />
+              <Stat label="Other ded." value={fmt(detail.otherDeduction)} />
+            </dl>
+          )}
+          {cell.state === 'partial' && <p className="text-sm text-saffron-800">{fmt(cell.amountPaid)} paid · {fmt(cell.balanceCarried)} still due</p>}
+          {cell.state === 'included' && <p className="text-sm text-sky-800">Included in {SHORT[(cell.settledByMonth || 1) - 1]} {cell.settledByYear}. Not paid again.</p>}
+          {cell.state === 'running' && <p className="text-sm text-graphite-600">This month is still open.</p>}
+          {carry.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-graphite-500">Carried in</p>
+              <ul className="mt-1 space-y-1">
+                {carry.map((l) => (
+                  <li key={l.key || l.label} className="flex justify-between text-sm text-graphite-800">
+                    <span>{l.title}</span><span className="tabular-nums">{fmt(l.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {advances.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-graphite-500">Advance / loan</p>
+              <ul className="mt-1 space-y-1">
+                {advances.map((a) => (
+                  <li key={a.key || a.advanceId} className="flex items-center justify-between gap-2 text-sm text-graphite-700">
+                    <span>{a.advanceType || 'Advance'} · {fmt(a.outstanding || a.full)} left{a.paused ? ' · paused' : ''}</span>
+                    {a.advanceId ? (
+                      <button type="button" onClick={() => onPause(a)} className="text-xs font-semibold text-petrol-700 hover:underline">
+                        {a.paused ? 'Resume' : 'Pause'}
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+        <footer className="flex flex-wrap gap-2 border-t border-graphite-100 px-5 py-4">
+          {payable && <button type="button" onClick={onPay} disabled={!!busy} className={btnPrimary}>Pay {name}</button>}
+          {recordable && <button type="button" onClick={onRecord} className={btnSecondary}>Record paid</button>}
+          {(paid || cell.state === 'recorded') && cell.slipId && (
+            <button type="button" onClick={onUndo} disabled={busy === 'undo'} className={btnDanger}>
+              {cell.state === 'recorded' ? 'Undo record' : 'Undo payment'}
+            </button>
+          )}
+          {cell.state !== 'na' && cell.state !== 'future' && (
+            <button type="button" onClick={onPdf} disabled={!!busy} className={btnSecondary}>PDF</button>
+          )}
+          {paid && row.email && <button type="button" onClick={onEmail} disabled={busy === 'email'} className={btnSecondary}>Email</button>}
+          {cell.state !== 'paid' && cell.state !== 'recorded' && cell.state !== 'included' && cell.state !== 'na' && (
+            <button type="button" onClick={onAdjust} className={btnSecondary}><Plus className="size-4" /> Adjust</button>
+          )}
+        </footer>
+      </aside>
+    </div>
+  );
+}
+
+function Stat({ label, value }) {
+  return (
+    <div className="rounded-lg bg-graphite-50 px-3 py-2">
+      <dt className="text-xs text-graphite-500">{label}</dt>
+      <dd className="font-semibold tabular-nums text-graphite-950">{value}</dd>
+    </div>
   );
 }

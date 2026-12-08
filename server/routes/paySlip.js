@@ -153,7 +153,9 @@ router.get('/preview', auth, async (req, res) => {
     const month = Number(req.query.month);
     if (!year || !month) return res.status(400).json({ message: 'year and month are required' });
 
-    const employees = await Employee.findAll({ where: { status: 'Active' }, order: [['name', 'ASC']] });
+    const whereEmp = { status: 'Active' };
+    if (req.query.employeeId) whereEmp.id = Number(req.query.employeeId);
+    const employees = await Employee.findAll({ where: whereEmp, order: [['name', 'ASC']] });
 
     const rows = [];
     for (const emp of employees) {
@@ -409,6 +411,78 @@ router.get('/', auth, async (req, res) => {
       order: [['year', 'DESC'], ['month', 'DESC'], ['id', 'DESC']],
     });
     res.json(rows);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// One row per active employee, twelve months. Status only — paying still uses the existing slip flow.
+router.get('/year-grid', auth, async (req, res) => {
+  try {
+    const year = Number(req.query.year);
+    if (!year) return res.status(400).json({ message: 'year is required' });
+    const today = dues.todayStr();
+    const currentYear = Number(today.slice(0, 4));
+    const currentMonth = Number(today.slice(5, 7));
+    const employees = await Employee.findAll({
+      where: { status: 'Active' },
+      order: [['name', 'ASC']],
+      attributes: ['id', 'name', 'code', 'department', 'designation', 'email', 'joiningDate'],
+    });
+    const ids = employees.map((e) => e.id);
+    const slips = ids.length
+      ? await PaySlip.findAll({
+        where: { year, employeeId: ids },
+        attributes: ['id', 'employeeId', 'month', 'status', 'netSalary', 'amountPaid', 'balanceCarried', 'markedPaid', 'settledByPaySlipId', 'settledByMonth', 'settledByYear'],
+      })
+      : [];
+    const byEmp = new Map();
+    for (const slip of slips) {
+      if (!byEmp.has(slip.employeeId)) byEmp.set(slip.employeeId, new Map());
+      byEmp.get(slip.employeeId).set(Number(slip.month), slip);
+    }
+    const rows = employees.map((emp) => {
+      const joined = emp.joiningDate ? String(emp.joiningDate).slice(0, 10) : null;
+      const joinKey = joined ? Number(joined.slice(0, 4)) * 12 + Number(joined.slice(5, 7)) : null;
+      const own = byEmp.get(emp.id) || new Map();
+      const months = [];
+      for (let month = 1; month <= 12; month += 1) {
+        const slip = own.get(month);
+        const key = year * 12 + month;
+        const nowKey = currentYear * 12 + currentMonth;
+        let state = 'pending';
+        if (joinKey && key < joinKey) state = 'na';
+        else if (slip && slip.status === 'Paid' && slip.markedPaid) state = 'recorded';
+        else if (slip && slip.status === 'Paid' && slip.settledByPaySlipId) state = 'included';
+        else if (slip && slip.status === 'Paid' && Number(slip.balanceCarried) > 0.004) state = 'partial';
+        else if (slip && slip.status === 'Paid') state = 'paid';
+        else if (key > nowKey) state = 'future';
+        else if (key === nowKey) state = 'running';
+        else state = slip ? 'draft' : 'pending';
+        months.push({
+          month,
+          state,
+          slipId: slip ? slip.id : null,
+          netSalary: slip ? Number(slip.netSalary) || 0 : null,
+          amountPaid: slip && slip.amountPaid != null && slip.amountPaid !== '' ? Number(slip.amountPaid) : null,
+          balanceCarried: slip ? Number(slip.balanceCarried) || 0 : 0,
+          markedPaid: !!(slip && slip.markedPaid),
+          settledByMonth: slip ? slip.settledByMonth : null,
+          settledByYear: slip ? slip.settledByYear : null,
+        });
+      }
+      return {
+        employeeId: emp.id,
+        name: emp.name,
+        code: emp.code,
+        email: emp.email,
+        department: emp.department,
+        designation: emp.designation,
+        joiningDate: joined,
+        months,
+      };
+    });
+    res.json({ year, currentYear, currentMonth, rows });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
