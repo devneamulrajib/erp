@@ -6,6 +6,7 @@ const auth = require('../middleware/auth');
 const { Employee } = require('../models/associations');
 const { getEmployeeServiceModels, sendServiceError } = require('../models/EmployeeServices');
 const { SUPPLY_CATALOG, SUPPLY_STATUSES, SUPPLY_TRANSITIONS, supplyJson, isValidDateStr } = require('../utils/employeeServices');
+const { buildOfficeSupplyPdf, slipNo } = require('../utils/officeSupplyPdf');
 const notify = require('../utils/notify');
 
 const notifyEmployee = (...args) =>
@@ -36,6 +37,27 @@ router.get('/', auth, async (req, res) => {
     const byId = Object.fromEntries(employees.map((e) => [e.id, e]));
     res.json(rows.map((r) => supplyJson(r, byId[r.employeeId] || null)));
   } catch (err) {
+    sendServiceError(res, err);
+  }
+});
+
+// Printable A4 slip for one request (hard-copy signature).
+router.get('/:id/pdf', auth, async (req, res) => {
+  try {
+    const { OfficeSupplyRequest } = getEmployeeServiceModels();
+    const row = await OfficeSupplyRequest.findByPk(req.params.id);
+    if (!row) return res.status(404).json({ message: 'Request not found' });
+    const employee = await Employee.findByPk(row.employeeId, {
+      attributes: ['id', 'name', 'code', 'department', 'designation'],
+    });
+    const buf = await buildOfficeSupplyPdf(supplyJson(row, employee));
+    const filename = `Office-Supply-${slipNo(row.id)}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buf.length);
+    res.end(buf);
+  } catch (err) {
+    if (res.headersSent) return;
     sendServiceError(res, err);
   }
 });

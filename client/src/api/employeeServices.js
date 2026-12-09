@@ -12,6 +12,27 @@ export async function updateOfficeSupplyStatus(id, status, adminNote = '') {
   return res.data;
 }
 
+export function officeSupplyPdfName(id) {
+  return `Office-Supply-OS-${String(id).padStart(4, '0')}.pdf`;
+}
+
+export async function getOfficeSupplyPdfBlob(id) {
+  const res = await api.get(`/office-supplies/${id}/pdf`, { responseType: 'blob' });
+  return res.data;
+}
+
+export async function downloadOfficeSupplyPdf(id) {
+  const blob = await getOfficeSupplyPdfBlob(id);
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', officeSupplyPdfName(id));
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 /* ---------- Lunch (HRM > Lunch Menu) ---------- */
 export async function getLunchWeek(from, days = 7) {
   const res = await api.get('/lunch/week', { params: { from, days } });

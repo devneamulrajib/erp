@@ -406,7 +406,7 @@ export default function Topbar({ hideModuleNav = false }) {
 
   return (
     <>
-      <header className="sticky top-0 z-[9999] w-full">
+      <header data-app-header className="sticky top-0 z-[9999] w-full">
         {/* Main Bar */}
         <div className={`relative z-20 h-16 w-full border-b bg-white/95 backdrop-blur-xl ${
           hideModuleNav ? 'border-slate-200' : 'border-transparent md:border-transparent max-md:border-slate-200'

@@ -279,10 +279,36 @@ export function useToast() {
   return [toast, setToast];
 }
 
+// Distance from the viewport top to the bottom of the sticky app header
+// (top bar + module menu). The header is z-[9999]; a full-screen drawer at
+// z-50 used to start at y=0, so the header painted over the drawer's title.
+function appHeaderOffset() {
+  if (typeof document === 'undefined') return 0;
+  const header = document.querySelector('[data-app-header]');
+  if (!header) return 0;
+  const bottom = header.getBoundingClientRect().bottom;
+  return bottom > 0 ? Math.round(bottom) : 0;
+}
+
 export function ViewDrawer({ open, title, onClose, children, footer }) {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (!open) return undefined;
+    const header = document.querySelector('[data-app-header]');
+    const measure = () => bump((n) => n + 1);
+    const observer = header && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (header && observer) observer.observe(header);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [open]);
+
   if (!open) return null;
+  const top = appHeaderOffset();
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-x-0 bottom-0 z-50 flex justify-end" style={{ top }}>
       <button type="button" className="absolute inset-0 bg-slate-900/30" aria-label="Close" onClick={onClose} />
       <aside className="relative z-10 flex h-full w-full max-w-xl flex-col bg-cream shadow-2xl">
         <header className="flex items-center justify-between border-b border-stone-200 bg-white px-5 py-4">

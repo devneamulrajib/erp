@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Clock, Loader2, PackageCheck, PackageOpen, Search, Truck } from 'lucide-react';
+import { CheckCircle2, Clock, Loader2, PackageCheck, PackageOpen, Printer, Search, Truck } from 'lucide-react';
 import {
   EmptyState, ErrorBanner, KpiCard, PageHeader, PageShell, TableSkeleton, Toast, ViewDrawer, useToast,
   btnDanger, btnOutline, btnPrimary, cardClass, inputClass,
 } from '../components/inventory/AdjustmentKit';
-import { getOfficeSupplyRequests, updateOfficeSupplyStatus } from '../api/employeeServices';
+import {
+  downloadOfficeSupplyPdf, getOfficeSupplyPdfBlob, getOfficeSupplyRequests, officeSupplyPdfName, updateOfficeSupplyStatus,
+} from '../api/employeeServices';
 
 const STATUSES = ['Pending', 'Approved', 'Delivered', 'Rejected', 'Cancelled'];
 const STATUS_CLS = {
@@ -14,13 +16,63 @@ const STATUS_CLS = {
   Rejected: 'bg-rose-50 text-rose-700 border-rose-200',
   Cancelled: 'bg-stone-50 text-slate-500 border-stone-200',
 };
-const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }) : '—');
+const DATE_OPTS = { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' };
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', DATE_OPTS) : '—');
+const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-GB', { ...DATE_OPTS, hour: 'numeric', minute: '2-digit', hour12: true }) : '—');
 const monthPrefix = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(0, 7);
 const errMsg = (err, fallback) => err?.response?.data?.message || fallback;
-const itemsText = (r) => (r.items || []).map((i) => `${i.name} ×${i.qty}`).join(', ');
+const slipNo = (id) => `OS-${String(id).padStart(4, '0')}`;
+const itemsText = (r) => (r.items || []).map((i) => `${i.name} ×${i.qty}${i.unit ? ` ${i.unit}` : ''}`).join(', ');
 
 function StatusBadge({ status }) {
   return <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_CLS[status] || STATUS_CLS.Cancelled}`}>{status}</span>;
+}
+
+function Field({ label, children }) {
+  const empty = children == null || children === '';
+  return (
+    <div>
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className={`mt-0.5 text-sm ${empty ? 'font-medium text-slate-500' : 'font-semibold text-slate-900'}`}>{empty ? '—' : children}</p>
+    </div>
+  );
+}
+
+function handoverRows(r) {
+  const rows = [{ label: 'Requested', value: fmtDateTime(r.createdAt) }];
+  if (r.reviewedBy || r.reviewedAt) {
+    const label = r.status === 'Approved' ? 'Approved by'
+      : r.status === 'Rejected' ? 'Rejected by'
+        : r.status === 'Delivered' ? 'Delivered by'
+          : 'Updated by';
+    rows.push({
+      label,
+      value: [r.reviewedBy, r.reviewedAt ? fmtDateTime(r.reviewedAt) : null].filter(Boolean).join(' · '),
+    });
+  } else if (r.status === 'Cancelled') {
+    rows.push({ label: 'Cancelled', value: 'Cancelled by the employee' });
+  } else {
+    rows.push({ label: 'Approval', value: 'Waiting for approval' });
+  }
+  if (r.deliveredAt && r.status === 'Delivered') {
+    const reviewed = r.reviewedAt ? new Date(r.reviewedAt).getTime() : 0;
+    const delivered = new Date(r.deliveredAt).getTime();
+    if (!reviewed || Math.abs(delivered - reviewed) > 60000) {
+      rows.push({ label: 'Handed over', value: fmtDateTime(r.deliveredAt) });
+    }
+  }
+  return rows;
+}
+
+async function readBlobError(err, fallback) {
+  const data = err?.response?.data;
+  if (data && typeof data.text === 'function') {
+    try {
+      const json = JSON.parse(await data.text());
+      if (json?.message) return json.message;
+    } catch { /* the body was not JSON */ }
+  }
+  return errMsg(err, fallback);
 }
 
 export default function OfficeSupplyRequestsPage() {
@@ -35,6 +87,8 @@ export default function OfficeSupplyRequestsPage() {
   const [adminNote, setAdminNote] = useState('');
   const [noteError, setNoteError] = useState('');
   const [busy, setBusy] = useState('');
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfRowId, setPdfRowId] = useState(null);
   const [toast, setToast] = useToast();
 
   const load = useCallback(() => {
@@ -51,7 +105,8 @@ export default function OfficeSupplyRequestsPage() {
     const q = search.trim().toLowerCase();
     return rows.filter((r) =>
       (!status || r.status === status) &&
-      (!q || r.employee?.name?.toLowerCase().includes(q) || r.employee?.code?.toLowerCase().includes(q) || itemsText(r).toLowerCase().includes(q)));
+      (!q || [r.employee?.name, r.employee?.code, r.employee?.department, r.employee?.designation, r.note, itemsText(r)]
+        .filter(Boolean).some((v) => String(v).toLowerCase().includes(q))));
   }, [rows, status, search]);
 
   const counts = useMemo(() => {
@@ -86,6 +141,34 @@ export default function OfficeSupplyRequestsPage() {
     }
   }
 
+  async function runPdf(row, mode) {
+    if (!row) return;
+    if (mode === 'download') setPdfRowId(row.id);
+    else setPdfBusy(true);
+    try {
+      if (mode === 'download') {
+        await downloadOfficeSupplyPdf(row.id);
+        return;
+      }
+      const blob = await getOfficeSupplyPdfBlob(row.id);
+      const url = window.URL.createObjectURL(blob);
+      const win = window.open(url, '_blank');
+      if (!win) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = officeSupplyPdfName(row.id);
+        link.click();
+        setToast({ type: 'ok', message: 'Popup blocked. The PDF was downloaded instead.' });
+      }
+      setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+      setToast({ type: 'err', message: await readBlobError(err, 'Could not make the PDF.') });
+    } finally {
+      if (mode === 'download') setPdfRowId(null);
+      else setPdfBusy(false);
+    }
+  }
+
   const reset = () => { setStatus(''); setSearch(''); setFrom(''); setTo(''); };
   const chip = (key, label, n) => (
     <button
@@ -97,6 +180,7 @@ export default function OfficeSupplyRequestsPage() {
       {label}{n !== undefined ? ` · ${n}` : ''}
     </button>
   );
+  const canAct = view && ['Pending', 'Approved'].includes(view.status);
 
   return (
     <PageShell>
@@ -158,17 +242,24 @@ export default function OfficeSupplyRequestsPage() {
               <tbody className="divide-y divide-stone-100">
                 {filtered.map((r) => (
                   <tr key={r.id} className="hover:bg-stone-50/60">
-                    <td className="px-4 py-3 text-slate-400">{r.id}</td>
+                    <td className="px-4 py-3 font-medium text-slate-500">{r.id}</td>
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-800">{r.employee?.name || '—'}</p>
-                      <p className="text-[11px] text-slate-400">{[r.employee?.code, r.employee?.department].filter(Boolean).join(' · ')}</p>
+                      <p className="font-semibold text-slate-900">{r.employee?.name || '—'}</p>
+                      <p className="mt-0.5 text-xs font-medium text-slate-700">ID {r.employee?.code || '—'}</p>
+                      <p className="text-xs text-slate-600">{[r.employee?.department, r.employee?.designation].filter(Boolean).join(' · ')}</p>
                     </td>
-                    <td className="max-w-[320px] px-4 py-3 text-slate-700"><p className="truncate">{itemsText(r)}</p></td>
-                    <td className="px-4 py-3 text-slate-500">{fmtDate(r.createdAt)}</td>
-                    <td className="px-4 py-3 text-slate-500">{r.neededBy ? fmtDate(r.neededBy) : '—'}</td>
+                    <td className="max-w-xs px-4 py-3 text-slate-800">
+                      <p className="whitespace-normal">{itemsText(r) || '—'}</p>
+                      {r.note ? <p className="mt-1 line-clamp-2 text-xs text-slate-600">{r.note}</p> : null}
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">{fmtDate(r.createdAt)}</td>
+                    <td className="px-4 py-3 text-slate-700">{r.neededBy ? fmtDate(r.neededBy) : '—'}</td>
                     <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
-                    <td className="px-4 py-3 text-right">
-                      <button type="button" onClick={() => open(r)} className="text-xs font-semibold text-forest hover:underline">View</button>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <button type="button" onClick={() => runPdf(r, 'download')} disabled={pdfRowId === r.id} className="text-xs font-semibold text-slate-700 hover:text-forest hover:underline disabled:opacity-60">
+                        {pdfRowId === r.id ? 'PDF…' : 'PDF'}
+                      </button>
+                      <button type="button" onClick={() => open(r)} className="ml-3 text-xs font-semibold text-forest hover:underline">View</button>
                     </td>
                   </tr>
                 ))}
@@ -176,14 +267,21 @@ export default function OfficeSupplyRequestsPage() {
             </table>
             <div className="divide-y divide-stone-100 md:hidden">
               {filtered.map((r) => (
-                <button key={r.id} type="button" onClick={() => open(r)} className="block w-full px-4 py-3 text-left">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-semibold text-slate-800">{r.employee?.name || '—'}</p>
-                    <StatusBadge status={r.status} />
-                  </div>
-                  <p className="mt-1 text-sm text-slate-600">{itemsText(r)}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">#{r.id} · {fmtDate(r.createdAt)}</p>
-                </button>
+                <div key={r.id} className="px-4 py-3">
+                  <button type="button" onClick={() => open(r)} className="block w-full text-left">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-semibold text-slate-900">{r.employee?.name || '—'}</p>
+                      <StatusBadge status={r.status} />
+                    </div>
+                    <p className="mt-1 text-xs font-medium text-slate-700">ID {r.employee?.code || '—'}{[r.employee?.department, r.employee?.designation].filter(Boolean).length ? ` · ${[r.employee?.department, r.employee?.designation].filter(Boolean).join(' · ')}` : ''}</p>
+                    <p className="mt-1 text-sm text-slate-800">{itemsText(r)}</p>
+                    {r.note ? <p className="mt-1 line-clamp-2 text-xs text-slate-600">{r.note}</p> : null}
+                    <p className="mt-0.5 text-xs text-slate-600">#{r.id} · {fmtDate(r.createdAt)}{r.neededBy ? ` · needed ${fmtDate(r.neededBy)}` : ''}</p>
+                  </button>
+                  <button type="button" onClick={() => runPdf(r, 'download')} disabled={pdfRowId === r.id} className="mt-2 text-xs font-semibold text-forest disabled:opacity-60">
+                    {pdfRowId === r.id ? 'Preparing PDF…' : 'PDF'}
+                  </button>
+                </div>
               ))}
             </div>
           </>
@@ -194,58 +292,105 @@ export default function OfficeSupplyRequestsPage() {
         open={!!view}
         title={view ? `Supply request #${view.id}` : ''}
         onClose={() => setView(null)}
-        footer={view && ['Pending', 'Approved'].includes(view.status) ? (
+        footer={view ? (
           <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={() => act('Rejected')} disabled={!!busy} className={btnDanger}>
-              {busy === 'Rejected' && <Loader2 className="size-4 animate-spin" />} Reject
+            <button type="button" onClick={() => runPdf(view, 'print')} disabled={pdfBusy} className={btnOutline}>
+              {pdfBusy ? <Loader2 className="size-4 animate-spin" /> : <Printer className="size-4" />} Print PDF
             </button>
-            {view.status === 'Pending' && (
-              <button type="button" onClick={() => act('Approved')} disabled={!!busy} className={btnOutline}>
-                {busy === 'Approved' && <Loader2 className="size-4 animate-spin" />} Approve
-              </button>
+            {canAct && (
+              <>
+                <button type="button" onClick={() => act('Rejected')} disabled={!!busy} className={btnDanger}>
+                  {busy === 'Rejected' && <Loader2 className="size-4 animate-spin" />} Reject
+                </button>
+                {view.status === 'Pending' && (
+                  <button type="button" onClick={() => act('Approved')} disabled={!!busy} className={btnOutline}>
+                    {busy === 'Approved' && <Loader2 className="size-4 animate-spin" />} Approve
+                  </button>
+                )}
+                <button type="button" onClick={() => act('Delivered')} disabled={!!busy} className={btnPrimary}>
+                  {busy === 'Delivered' ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Mark delivered
+                </button>
+              </>
             )}
-            <button type="button" onClick={() => act('Delivered')} disabled={!!busy} className={btnPrimary}>
-              {busy === 'Delivered' ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Mark delivered
-            </button>
           </div>
         ) : null}
       >
         {view && (
           <div className="space-y-4">
             <div className={`${cardClass} p-4`}>
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="font-semibold text-slate-900">{view.employee?.name || '—'}</p>
-                  <p className="text-xs text-slate-500">{[view.employee?.code, view.employee?.designation, view.employee?.department].filter(Boolean).join(' · ')}</p>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Employee</p>
+                  <p className="mt-0.5 text-base font-semibold text-slate-900">{view.employee?.name || '—'}</p>
                 </div>
                 <StatusBadge status={view.status} />
               </div>
-              <p className="mt-3 text-xs text-slate-500">Requested {fmtDate(view.createdAt)}{view.neededBy ? ` · needed by ${fmtDate(view.neededBy)}` : ''}</p>
-            </div>
-            <div className={`${cardClass} divide-y divide-stone-100`}>
-              {(view.items || []).map((i) => (
-                <div key={i.name} className="flex items-center justify-between px-4 py-2.5 text-sm">
-                  <span className="text-slate-800">{i.name}</span>
-                  <span className="font-semibold tabular-nums text-slate-900">{i.qty} {i.unit}</span>
-                </div>
-              ))}
-            </div>
-            {view.note && (
-              <div className={`${cardClass} p-4`}>
-                <p className="text-xs font-medium text-slate-500">Employee note</p>
-                <p className="mt-1 text-sm text-slate-800">{view.note}</p>
+              <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-stone-100 pt-3">
+                <Field label="Employee ID">{view.employee?.code}</Field>
+                <Field label="Slip no.">{slipNo(view.id)}</Field>
+                <Field label="Department">{view.employee?.department}</Field>
+                <Field label="Designation">{view.employee?.designation}</Field>
+                <Field label="Requested">{fmtDateTime(view.createdAt)}</Field>
+                <Field label="Needed by">{view.neededBy ? fmtDate(view.neededBy) : ''}</Field>
               </div>
-            )}
-            {['Pending', 'Approved'].includes(view.status) ? (
+            </div>
+
+            <div className={`${cardClass} overflow-hidden`}>
+              <table className="w-full text-sm">
+                <thead className="bg-stone-50 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2.5">Item</th>
+                    <th className="px-4 py-2.5 text-right">Qty</th>
+                    <th className="px-4 py-2.5 text-right">Unit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {(view.items || []).length === 0 ? (
+                    <tr><td colSpan={3} className="px-4 py-3 text-slate-500">No items on this request.</td></tr>
+                  ) : (view.items || []).map((item, index) => (
+                    <tr key={`${item.name}-${index}`}>
+                      <td className="px-4 py-2.5 font-medium text-slate-900">{item.name}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-slate-900">{item.qty}</td>
+                      <td className="px-4 py-2.5 text-right text-slate-700">{item.unit || 'pcs'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className={`${cardClass} p-4`}>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Reason / note</p>
+              <p className={`mt-1 whitespace-pre-wrap text-sm ${view.note?.trim() ? 'font-medium text-slate-900' : 'text-slate-600'}`}>
+                {view.note?.trim() ? view.note : 'No note from the employee.'}
+              </p>
+            </div>
+
+            <div className={`${cardClass} p-4`}>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Approval and handover</p>
+              <dl className="mt-2 space-y-2">
+                {handoverRows(view).map((row) => (
+                  <div key={row.label} className="flex items-baseline justify-between gap-3 text-sm">
+                    <dt className="text-slate-600">{row.label}</dt>
+                    <dd className="text-right font-semibold text-slate-900">{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            {canAct ? (
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">Note to employee <span className="text-xs font-normal text-slate-400">(needed when rejecting)</span></label>
-                <textarea rows={2} value={adminNote} onChange={(e) => setAdminNote(e.target.value)} maxLength={500} className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm outline-none focus:border-forest/50" />
+                <label className="mb-1 block text-sm font-medium text-slate-700">Note to employee <span className="text-xs font-normal text-slate-500">(needed when rejecting)</span></label>
+                <textarea rows={2} value={adminNote} onChange={(e) => setAdminNote(e.target.value)} maxLength={500} className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-forest/50" />
                 {noteError && <p className="mt-1 text-xs font-medium text-rose-600">{noteError}</p>}
               </div>
             ) : (
-              view.adminNote && <p className="text-sm text-slate-600">Admin note: {view.adminNote}</p>
+              <div className={`${cardClass} p-4`}>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Note to employee</p>
+                <p className={`mt-1 whitespace-pre-wrap text-sm ${view.adminNote ? 'font-medium text-slate-900' : 'text-slate-600'}`}>
+                  {view.adminNote || 'No note was sent to the employee.'}
+                </p>
+              </div>
             )}
-            {view.reviewedBy && <p className="text-xs text-slate-400">Last updated by {view.reviewedBy} on {fmtDate(view.reviewedAt)}</p>}
           </div>
         )}
       </ViewDrawer>

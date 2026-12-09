@@ -1,1 +1,0 @@
-import{kt as e}from"./index-D1x2aJfs.js";async function t(){return(await e.get(`/users`)).data}export{t};
