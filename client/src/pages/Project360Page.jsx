@@ -216,7 +216,7 @@ export default function Project360Page() {
           { label: project.name || 'Project' },
         ]}
         title={loading && !project.name ? 'Project' : (project.name || 'Project')}
-        subtitle={[project.code, project.location, project.projectManager].filter(Boolean).join(' · ')}
+        subtitle={[project.category === 'Land' ? 'Land' : (project.name ? 'Building' : ''), project.code, project.location].filter(Boolean).join(' · ')}
       >
         <input type="date" className={inputClass} value={from} onChange={(e) => setParam('from', e.target.value)} aria-label="From date" />
         <input type="date" className={inputClass} value={to} onChange={(e) => setParam('to', e.target.value)} aria-label="To date" />
@@ -243,6 +243,11 @@ export default function Project360Page() {
 
       {project.status && (
         <div className="flex flex-wrap items-center gap-2">
+          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
+            project.category === 'Land' ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200' : 'bg-[#EDF7F8] text-[#0F6E7C] ring-1 ring-[#D3ECEF]'
+          }`}>
+            {project.category === 'Land' ? 'Land' : 'Building'}
+          </span>
           <Pill status={project.status} />
           {project.budget != null && (
             <span className="text-xs text-slate-500">Budget {money(project.budget)} · {Number(data?.budgetUsedPct || 0).toLocaleString('en-BD', { maximumFractionDigits: 1 })}% used</span>
@@ -386,6 +391,7 @@ export default function Project360Page() {
                 <ActionLink to={links.addSale}>New sale</ActionLink>
                 <Link to={links.installments} className={`${btnOutline} h-8 text-xs`}>Installment report</Link>
               </TabActions>
+              <p className="text-sm leading-relaxed text-slate-600">Flats and land plots on this project, and the sales recorded against them. A sale is what the buyer agreed to pay.</p>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <KpiCard label="Units available" value={Number(data.units?.available || 0)} icon={Landmark} tone="lime" />
                 <KpiCard label="Sold / booked" value={`${Number(data.units?.sold || 0)} / ${Number(data.units?.booked || 0)}`} icon={Building2} />
@@ -555,12 +561,18 @@ export default function Project360Page() {
                 <ActionLink to={links.addExpense}>Add expense</ActionLink>
                 <Link to={links.pnl} className={`${btnOutline} h-8 text-xs`}>See on Project P&L</Link>
               </TabActions>
+              <p className="text-sm leading-relaxed text-slate-600">Other money spent on this project. The name is what it was for. If a payment names an account, that is shown as “paid from”, not as a debit or credit line.</p>
               <MiniTable
                 columns={[
                   { key: 'reference', label: 'Reference', render: (r) => r.reference || '—' },
                   { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },
-                  { key: 'source', label: 'Source', render: (r) => r.source },
-                  { key: 'head', label: 'Head', render: (r) => r.head || '—' },
+                  { key: 'source', label: 'Record', render: (r) => r.source },
+                  { key: 'head', label: 'What it was for', render: (r) => (
+                    <span>
+                      <span className="block">{r.head || '—'}</span>
+                      {r.paidFrom ? <span className="block text-xs text-slate-400">Paid from {r.paidFrom}</span> : null}
+                    </span>
+                  ) },
                   { key: 'amount', label: 'Amount', align: 'right', render: (r) => money(r.amount) },
                   { key: 'status', label: 'Status', render: (r) => r.status || '—' },
                 ]}

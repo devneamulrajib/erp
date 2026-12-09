@@ -96,6 +96,7 @@ export default function ProjectWiseIncomeStatement() {
   return (
     <InventoryReportShell
       title="Project Wise Income Statement"
+      description="Money earned and money spent for each project, and what is left as profit or loss. This is the same record as Project P&L, written as a statement."
       tabs={PROJECT_REPORT_TABS}
       moduleLabel="Project report"
       loading={loading}
@@ -113,6 +114,17 @@ export default function ProjectWiseIncomeStatement() {
       sections={sections}
       grandTotal={grandTotal}
       emptyText="No project income or cost in this period."
+      notes={(
+        <div>
+          <p className="font-medium text-[#0d5965]">How to read this</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>Revenue is money earned from flat and land sales, item sales, and client bills.</li>
+            <li>Cost of construction is materials, contractor and labour bills, and cash sent to the site.</li>
+            <li>Other expenses are payments recorded on the project that are not in those groups.</li>
+            <li>Net profit is revenue minus every cost. A loss is shown in red.</li>
+          </ul>
+        </div>
+      )}
       filters={(
         <>
           <FilterField label="From"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FilterField>
@@ -120,7 +132,7 @@ export default function ProjectWiseIncomeStatement() {
           <FilterField label="Project">
             <select value={project} onChange={(e) => setProject(e.target.value)}>
               <option value="">All projects</option>
-              {projects.map((p) => <option key={eid(p)} value={eid(p)}>{p.name}</option>)}
+              {projects.map((p) => <option key={eid(p)} value={eid(p)}>{p.name}{p.category ? ` · ${p.category === 'Land' ? 'Land' : 'Building'}` : ''}</option>)}
             </select>
           </FilterField>
         </>

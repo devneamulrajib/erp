@@ -30,7 +30,7 @@ const CATEGORY_HINT = {
   contractor: 'Contractor bills with their work lines',
   labour: 'Labour / worker bills with their lines',
   site: 'Paid fund requisitions (field cash) and their payments',
-  other: 'Expenses and payment vouchers by head',
+  other: 'Other expenses and payments. The name is what it was for, and “paid from” is the account the money left.',
 };
 
 const sum = (list) => list.reduce((s, l) => s + (Number(l.amount) || 0), 0);
@@ -446,6 +446,11 @@ export default function ProjectCostingView({ projectId, from, to, reloadKey, can
 
       {/* ===== Other ===== */}
       <Section id="other" label={labels.other} lines={byCat.other} total={total} isOpen={isOpen} toggle={toggle}>
+        <p className="px-6 pb-3 text-sm leading-relaxed text-slate-500">
+          These costs are not materials, contractor bills, labour or site cash.
+          The heading is the expense type or what the payment was for.
+          “Paid from” names the account the money left. You do not need to read debit and credit.
+        </p>
         <div className="space-y-2 px-6">
           {[...groupBy(byCat.other, (l) => `${l.source}|${l.subcategory}`).entries()]
             .sort((a, b) => sum(b[1]) - sum(a[1]))
@@ -457,7 +462,7 @@ export default function ProjectCostingView({ projectId, from, to, reloadKey, can
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="print:hidden">{rowOpen(gk) ? <ChevronDown className="size-4 text-slate-400" /> : <ChevronRight className="size-4 text-slate-400" />}</span>
                       <span className="truncate font-medium text-slate-800">{g[0].subcategory}</span>
-                      <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[11px] text-slate-500">{g[0].source === 'Expense' ? 'Expense category' : 'Voucher debit head'}</span>
+                      <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[11px] text-slate-500">{g[0].source === 'Expense' ? 'Expense type' : 'What the payment was for'}</span>
                       <span className="shrink-0 text-xs text-slate-400">{g.length} line{g.length === 1 ? '' : 's'}</span>
                     </span>
                     <span className="shrink-0 font-semibold tabular-nums text-slate-900">{money(sum(g))}</span>

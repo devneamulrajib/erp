@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Scale,
 } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import api from '../api/axios';
 import Topbar from '../components/Topbar';
 import { Skeleton } from '../components/dashboard/DashboardKit';
@@ -44,11 +45,27 @@ const COST_COLORS = { material: '#0d5965', contractor: '#1a8291', labour: '#f29a
 const REVENUE_COLORS = { flatSales: '#0d5965', sales: '#1a8291', invoices: '#f29a0f', receipts: '#fddb91' };
 
 const KIND_FILTERS = [
-  { key: 'all', label: 'All' },
-  { key: 'cost', label: 'Costs' },
-  { key: 'revenue', label: 'Revenue' },
-  { key: 'fund', label: 'Funds' },
+  { key: 'all', label: 'All records' },
+  { key: 'cost', label: 'Money spent' },
+  { key: 'revenue', label: 'Money earned' },
+  { key: 'fund', label: 'Money put in' },
 ];
+
+const COST_HINTS = {
+  material: 'Purchases and supplier bills saved on this project',
+  contractor: 'Contractor bills for work on this project',
+  labour: 'Labour and worker bills',
+  site: 'Cash sent to the site (paid fund requisitions)',
+  other: 'Other expenses and payments recorded on this project',
+};
+const REVENUE_HINTS = {
+  flatSales: 'Flat and land sale records',
+  sales: 'Item sales',
+  invoices: 'Client bills and invoices',
+  receipts: 'Money received that is not already on a sale or bill',
+};
+
+const PNL_INTRO = 'This is the full money record of the project: what was spent, what was earned from flats and land, and the money put in. Profit is money earned minus money spent. Each amount says which saved record it came from.';
 
 export default function ProjectFinancials() {
   const navigate = useNavigate();
@@ -76,7 +93,7 @@ export default function ProjectFinancials() {
   };
 
   useEffect(() => {
-    api.get('/projects/options').then((r) => setProjects(Array.isArray(r.data) ? r.data : [])).catch(() => setProjects([]));
+    api.get('/projects').then((r) => setProjects(Array.isArray(r.data) ? r.data : [])).catch(() => setProjects([]));
   }, []);
 
   useEffect(() => {
@@ -110,9 +127,15 @@ export default function ProjectFinancials() {
   }, [projectId]);
 
   const projectOptions = useMemo(() => {
-    const list = projects.map((p) => ({ id: String(p.id ?? p._id ?? p.value), name: p.name ?? p.label }));
+    const list = projects.map((p) => ({
+      id: String(p.id ?? p._id ?? p.value),
+      name: p.name ?? p.label,
+      category: p.category === 'Land' ? 'Land' : 'Building',
+    }));
     (overview?.projects || []).forEach((p) => {
-      if (!list.some((x) => x.id === String(p.id))) list.push({ id: String(p.id), name: p.name });
+      if (!list.some((x) => x.id === String(p.id))) {
+        list.push({ id: String(p.id), name: p.name, category: p.category === 'Land' ? 'Land' : 'Building' });
+      }
     });
     return list.filter((p) => p.id && p.id !== 'undefined');
   }, [projects, overview]);
@@ -192,10 +215,11 @@ export default function ProjectFinancials() {
             <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900">
               {showProject ? data.project.name : 'Project P&L'}
             </h1>
-            <p className="mt-0.5 text-sm text-slate-500">
+            <p className="mt-1 max-w-3xl text-sm leading-relaxed text-slate-600">{PNL_INTRO}</p>
+            <p className="mt-1 text-sm text-slate-500">
               {showProject
-                ? [data.project.code, data.project.location, data.project.status].filter(Boolean).join(' \u00b7 ')
-                : 'Cost to build, revenue earned and profit for every project'}
+                ? [data.project.category || 'Building', data.project.code, data.project.location, data.project.status].filter(Boolean).join(' \u00b7 ')
+                : 'Building and land projects together'}
               {(from || to) && ` \u00b7 ${from || 'start'} \u2192 ${to || 'today'}`}
             </p>
           </div>
@@ -203,7 +227,7 @@ export default function ProjectFinancials() {
             <select value={projectId} onChange={(e) => setParam('project', e.target.value)} className={`${inputClass} min-w-[200px]`} aria-label="Project">
               <option value="">All projects</option>
               {projectOptions.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
+                <option key={p.id} value={p.id}>{p.name}{p.category ? ` · ${p.category}` : ''}</option>
               ))}
             </select>
             <input type="date" value={from} onChange={(e) => setParam('from', e.target.value)} className={inputClass} aria-label="From date" />
@@ -344,7 +368,7 @@ function OverviewView({ overview, canGo, navigate, openProject }) {
               <tr key={p.id} onClick={() => openProject(p.id)} className="cursor-pointer transition-colors hover:bg-stone-50">
                 <td className="px-6 py-3">
                   <p className="font-medium text-slate-900">{p.name}</p>
-                  <p className="text-xs text-slate-400">{[p.code, p.location].filter(Boolean).join(' \u00b7 ')}</p>
+                  <p className="text-xs text-slate-400">{[p.category || 'Building', p.code, p.location].filter(Boolean).join(' \u00b7 ')}</p>
                 </td>
                 <td className="px-3 py-3 text-right tabular-nums">{money(p.funds)}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{money(p.cost)}</td>
@@ -398,11 +422,11 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
   const go = (path) => canGo(path) && navigate(path);
   const nc = data.notCounted || {};
   const notCountedRows = [
-    ['Open purchase orders', nc.openPurchaseOrders, 'committed, becomes cost once billed'],
-    ['Material usage', nc.materialUsage, 'stock consumed from purchases already counted'],
-    ['Journal vouchers', nc.journalVouchers, 'adjusting entries, not classified'],
-    ['Client work orders', nc.clientWorkOrders, 'contract value, revenue counts when billed'],
-    ['Contractor work orders', nc.contractorWorkOrders, 'committed, cost counts when billed'],
+    ['Open purchase orders', nc.openPurchaseOrders, 'ordered, but not a cost until the bill is saved'],
+    ['Material usage', nc.materialUsage, 'already counted inside purchases, so not added again'],
+    ['Journal entries', nc.journalVouchers, 'bookkeeping adjustments, kept out of the total'],
+    ['Client work orders', nc.clientWorkOrders, 'agreed work; it counts as income when a bill is saved'],
+    ['Contractor work orders', nc.contractorWorkOrders, 'agreed work; it counts as a cost when a bill is saved'],
     ['Agreements', nc.agreements, 'payment schedules only'],
   ].filter(([, v]) => v && v.count > 0);
   const revenueCta = units.total
@@ -448,7 +472,7 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-7" title="Cost breakdown" subtitle={`Cost to build \u00b7 ${money(cost.total)}`}>
           {cost.total > 0 ? (
-            <Breakdown values={cost} labels={labels.cost} colors={COST_COLORS} total={cost.total} />
+            <Breakdown values={cost} labels={labels.cost} hints={labels.costHint || COST_HINTS} colors={COST_COLORS} total={cost.total} />
           ) : (
             <EmptyBlock
               icon={Hammer}
@@ -503,8 +527,8 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card
           className="lg:col-span-5"
-          title="Sales report"
-          subtitle={`Revenue earned \u00b7 ${money(revenue.total)}`}
+          title="Flat and land sales"
+          subtitle={`Money earned from sales \u00b7 ${money(revenue.total)}`}
           action={canGo('/inventory-module/flat-sale') && <TextLink onClick={() => go('/inventory-module/flat-sale')}>Flat sales</TextLink>}
         >
           <div className="grid grid-cols-4 gap-2 text-center">
@@ -520,10 +544,11 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
               </div>
             ))}
           </div>
-          {units.total > 0 && <p className="mt-3 text-xs text-slate-500">Unsold stock value {money(units.unsoldValue)}</p>}
+          {units.total > 0 && <p className="mt-3 text-xs text-slate-500">Value of flats and plots not yet sold {money(units.unsoldValue)}</p>}
+          <p className="mt-3 text-xs leading-relaxed text-slate-500">These amounts come from the sale and bill records, not from account names.</p>
           <div className="mt-5">
             {revenue.total > 0 ? (
-              <Breakdown values={revenue} labels={labels.revenue} colors={REVENUE_COLORS} total={revenue.total} />
+              <Breakdown values={revenue} labels={labels.revenue} hints={labels.revenueHint || REVENUE_HINTS} colors={REVENUE_COLORS} total={revenue.total} />
             ) : (
               <EmptyBlock
                 icon={ArrowUpRight}
@@ -542,14 +567,14 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
           )}
         </Card>
 
-        <Card className="lg:col-span-7" title="Monthly trend" subtitle="Cost vs revenue by month">
+        <Card className="lg:col-span-7" title="Spent and earned by month" subtitle="Teal is money spent to build. Amber is money earned.">
           <TrendChart months={data.monthly || []} />
         </Card>
       </div>
 
       <Card
-        title="Transactions"
-        subtitle={`${number(data.transactionCount)} counted record${data.transactionCount === 1 ? '' : 's'}`}
+        title="Full record"
+        subtitle={`${number(data.transactionCount)} saved record${data.transactionCount === 1 ? '' : 's'}. Each row is one purchase, bill, sale or payment.`}
         action={
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <div className="inline-flex rounded-lg bg-stone-100 p-0.5">
@@ -566,8 +591,8 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
                 </button>
               ))}
             </div>
-            <select value={source} onChange={(e) => setSource(e.target.value)} className={`${inputClass} h-8 text-xs`} aria-label="Source">
-              <option value="">All sources</option>
+            <select value={source} onChange={(e) => setSource(e.target.value)} className={`${inputClass} h-8 text-xs`} aria-label="Record type">
+              <option value="">Every record type</option>
               {sources.map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
@@ -585,12 +610,10 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
             <thead>
               <tr className="border-y border-stone-100 bg-stone-50/60 text-left text-xs font-medium text-slate-500">
                 <th className="px-6 py-2.5">Date</th>
-                <th className="px-3 py-2.5">Source</th>
-                <th className="px-3 py-2.5">Reference</th>
-                <th className="px-3 py-2.5">Description</th>
-                <th className="px-3 py-2.5">Category</th>
+                <th className="px-3 py-2.5">Record</th>
+                <th className="px-3 py-2.5">What it was</th>
                 <th className="px-3 py-2.5 text-right">Amount</th>
-                <th className="px-6 py-2.5 text-right">Paid / collected</th>
+                <th className="px-6 py-2.5 text-right">Already paid</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
@@ -603,20 +626,22 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
                         t.kind === 'cost' ? 'bg-orange-50 text-orange-700' : t.kind === 'revenue' ? 'bg-lime-100 text-forest' : 'bg-stone-100 text-slate-600'
                       }`}
                     >
-                      {t.source}
+                      {t.comesFrom || t.source}
+                    </span>
+                    <span className="mt-1 block">
+                      {t.link && canGo(t.link) ? (
+                        <button type="button" onClick={() => navigate(t.link)} className="font-medium text-forest hover:underline">
+                          {t.ref}
+                        </button>
+                      ) : (
+                        <span className="font-medium text-slate-700">{t.ref}</span>
+                      )}
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5">
-                    {t.link && canGo(t.link) ? (
-                      <button type="button" onClick={() => navigate(t.link)} className="font-medium text-forest hover:underline">
-                        {t.ref}
-                      </button>
-                    ) : (
-                      <span className="font-medium text-slate-700">{t.ref}</span>
-                    )}
+                  <td className="max-w-[360px] px-3 py-2.5 text-slate-600">
+                    <p className="truncate" title={t.description}>{t.description || t.categoryLabel}</p>
+                    {t.categoryLabel && <p className="mt-0.5 text-xs text-slate-400">{t.categoryLabel}</p>}
                   </td>
-                  <td className="max-w-[280px] truncate px-3 py-2.5 text-slate-600" title={t.description}>{t.description}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-slate-500">{t.categoryLabel}</td>
                   <td className={`whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums ${t.kind === 'cost' ? 'text-slate-900' : 'text-forest'}`}>
                     {t.kind === 'cost' ? '\u2212' : '+'}
                     {money(t.amount)}
@@ -676,7 +701,7 @@ function SummaryLine({ cost, revenue, profit, label }) {
   );
 }
 
-function Breakdown({ values, labels, colors, total }) {
+function Breakdown({ values, labels, hints = {}, colors, total }) {
   const entries = Object.keys(labels).map((k) => [k, Number(values[k]) || 0]);
   return (
     <div>
@@ -689,10 +714,13 @@ function Breakdown({ values, labels, colors, total }) {
       </div>
       <div className="mt-4 space-y-2.5">
         {entries.map(([k, v]) => (
-          <div key={k} className="flex items-center justify-between gap-3 text-sm">
-            <span className={`flex min-w-0 items-center gap-2 ${v ? 'text-slate-600' : 'text-slate-400'}`}>
-              <span className="size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: colors[k] }} />
-              <span className="truncate">{labels[k]}</span>
+          <div key={k} className="flex items-start justify-between gap-3 text-sm">
+            <span className={`flex min-w-0 items-start gap-2 ${v ? 'text-slate-600' : 'text-slate-400'}`}>
+              <span className="mt-1.5 size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: colors[k] }} />
+              <span className="min-w-0">
+                <span className="block truncate">{labels[k]}</span>
+                {hints[k] && <span className="block text-xs leading-snug text-slate-400">{hints[k]}</span>}
+              </span>
             </span>
             <span className="shrink-0 tabular-nums">
               <span className={`font-medium ${v ? 'text-slate-900' : 'text-slate-400'}`}>{money(v)}</span>
@@ -705,12 +733,6 @@ function Breakdown({ values, labels, colors, total }) {
   );
 }
 
-function niceMax(v) {
-  if (v <= 0) return 1;
-  const p = 10 ** Math.floor(Math.log10(v));
-  const f = v / p;
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
-}
 function compact(v) {
   const n = Math.abs(Number(v) || 0);
   if (n >= 1e7) return `\u09f3${(n / 1e7).toFixed(2)} Cr`;
@@ -720,64 +742,28 @@ function compact(v) {
 }
 
 function TrendChart({ months }) {
-  const [hover, setHover] = useState(null);
   const values = months.flatMap((m) => [m.cost, m.revenue]);
   if (!months.length || !values.some((v) => v > 0)) {
-    return <EmptyBlock icon={Layers} title="No monthly activity" text="Costs and revenue will chart here by month" />;
+    return <EmptyBlock icon={Layers} title="No monthly activity" text="Spent and earned amounts will show here by month" />;
   }
-  const top = niceMax(Math.max(...values));
-  const h = (v) => (v > 0 ? Math.max(1.5, (v / top) * 100) : 0);
-  const step = Math.max(1, Math.ceil(months.length / 12));
+  const step = Math.max(1, Math.ceil(months.length / 8));
   return (
     <div>
-      <div className="relative h-56 pl-14">
-        {[1, 0.5, 0].map((t) => (
-          <div key={t} className="absolute left-14 right-0 border-t border-stone-100" style={{ bottom: `${t * 100}%` }}>
-            <span className="absolute -left-14 -translate-y-1/2 text-[11px] tabular-nums text-slate-400">{compact(top * t)}</span>
-          </div>
-        ))}
-        <div className="relative flex h-full items-end gap-1 sm:gap-2">
-          {months.map((m, i) => (
-            <div
-              key={m.month}
-              className="relative flex h-full min-w-0 flex-1 items-end justify-center"
-              onMouseEnter={() => setHover(i)}
-              onMouseLeave={() => setHover(null)}
-            >
-              <div className={`absolute inset-0 rounded-md transition-colors ${hover === i ? 'bg-stone-100/70' : ''}`} />
-              <div className="relative flex h-full w-full items-end justify-center gap-0.5">
-                <span className="w-full max-w-[16px] rounded-t bg-forest" style={{ height: `${h(m.cost)}%` }} />
-                <span className="w-full max-w-[16px] rounded-t bg-lime-400" style={{ height: `${h(m.revenue)}%` }} />
-              </div>
-              {hover === i && (
-                <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs shadow-lg">
-                  <p className="font-medium text-slate-900">{m.label}</p>
-                  <p className="mt-1 flex items-center gap-1.5 tabular-nums text-slate-600">
-                    <span className="size-2 rounded-sm bg-forest" /> Cost {money(m.cost)}
-                  </p>
-                  <p className="flex items-center gap-1.5 tabular-nums text-slate-600">
-                    <span className="size-2 rounded-sm bg-lime-400" /> Revenue {money(m.revenue)}
-                  </p>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="mt-2 flex gap-1 pl-14 sm:gap-2">
-        {months.map((m, i) => (
-          <span key={m.month} className="min-w-0 flex-1 truncate text-center text-[11px] text-slate-400">
-            {i % step === 0 ? m.label : ''}
-          </span>
-        ))}
-      </div>
-      <div className="mt-4 flex items-center gap-4 text-xs text-slate-500">
-        <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-sm bg-forest" /> Cost
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-sm bg-lime-400" /> Revenue
-        </span>
+      <p className="mb-3 text-sm leading-relaxed text-slate-600">
+        Each pair of bars is one month. Teal is money spent to build. Amber is money earned from sales and bills. They are not added together.
+      </p>
+      <div className="h-64">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={months} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid stroke="#e2e5ea" vertical={false} />
+            <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#5F6979' }} axisLine={false} tickLine={false} interval={step - 1} />
+            <YAxis tick={{ fontSize: 11, fill: '#5F6979' }} axisLine={false} tickLine={false} tickFormatter={compact} width={64} />
+            <Tooltip formatter={(v, name) => [money(v), name === 'cost' ? 'Spent to build' : 'Earned']} labelStyle={{ color: '#151A22' }} />
+            <Legend formatter={(value) => (value === 'cost' ? 'Spent to build' : 'Earned')} />
+            <Bar dataKey="cost" fill="#0F6E7C" radius={[4, 4, 0, 0]} maxBarSize={16} />
+            <Bar dataKey="revenue" fill="#F9AF2E" radius={[4, 4, 0, 0]} maxBarSize={16} />
+          </BarChart>
+        </ResponsiveContainer>
       </div>
     </div>
   );

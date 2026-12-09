@@ -134,6 +134,7 @@ export default function AmountUsageReport() {
   return (
     <InventoryReportShell
       title="Amount Usage Report"
+      description="Where the project's money went. Lines are grouped so the largest spends are easy to see, and each line names the record it came from."
       tabs={PROJECT_REPORT_TABS}
       moduleLabel="Project report"
       loading={loading}
@@ -158,7 +159,7 @@ export default function AmountUsageReport() {
           <FilterField label="Project">
             <select value={project} onChange={(e) => setProject(e.target.value)}>
               <option value="">All projects</option>
-              {projects.map((p) => <option key={eid(p)} value={eid(p)}>{p.name}</option>)}
+              {projects.map((p) => <option key={eid(p)} value={eid(p)}>{p.name}{p.category ? ` · ${p.category === 'Land' ? 'Land' : 'Building'}` : ''}</option>)}
             </select>
           </FilterField>
           <FilterField label="Search">

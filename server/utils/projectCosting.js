@@ -256,18 +256,23 @@ async function projectCosting(id, query = {}) {
   // ---------- Other: expenses and payment vouchers ----------
   expenses.forEach((e) => {
     push({
-      category: 'other', subcategory: e.category || 'General', source: 'Expense', docKey: `exp-${e.id}`, key: `ex-${e.id}`,
-      ref: e.reference || `EXP-${e.id}`, date: e.date, party: '', item: e.category ? `${e.category} expense` : 'Expense',
-      description: [e.drAccount && `Dr ${e.drAccount}`, e.crAccount && `Cr ${e.crAccount}`, e.status].filter(Boolean).join(' \u00b7 '),
+      category: 'other', subcategory: e.category || e.drAccount || 'General', source: 'Expense', docKey: `exp-${e.id}`, key: `ex-${e.id}`,
+      ref: e.reference || `EXP-${e.id}`, date: e.date, party: e.crAccount ? `Paid from ${e.crAccount}` : '',
+      item: e.category || e.drAccount || 'Expense',
+      description: [e.drAccount && e.drAccount !== e.category ? `Booked under ${e.drAccount}` : '', e.status].filter(Boolean).join(' · '),
       qty: null, unit: '', rate: null, amount: num(e.amount), link: `/accounts-module/expense/${e.id}`,
     });
   });
   pvs.forEach((v) => {
+    const what = v.titleOfWork || v.item || v.debitAccount || 'Payment';
     push({
-      category: 'other', subcategory: v.debitAccount || 'Payment voucher', source: 'Payment voucher', docKey: `pv-${v.id}`, key: `pv-${v.id}`,
+      category: 'other', subcategory: what, source: 'Payment voucher', docKey: `pv-${v.id}`, key: `pv-${v.id}`,
       ref: v.voucherNo || `PV-${v.id}`, date: v.date, party: v.creditAccount ? `Paid from ${v.creditAccount}` : '',
-      item: v.titleOfWork || v.item || 'Payment',
-      description: [v.task, v.site && `Site ${v.site}`, strip(v.comment), v.status].filter(Boolean).join(' \u00b7 '),
+      item: what,
+      description: [
+        v.debitAccount && v.debitAccount !== what ? `For ${v.debitAccount}` : '',
+        v.task, v.site && `Site ${v.site}`, strip(v.comment),
+      ].filter(Boolean).join(' · '),
       qty: null, unit: '', rate: null, amount: num(v.amount), link: '/accounts-module/payment-list',
     });
   });

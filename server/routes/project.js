@@ -9,8 +9,45 @@ const Sale = require('../models/Sale');
 const ProjectManager = require('../models/ProjectManager');
 const Area = require('../models/Area');
 
-function generateCode() {
-  return 'P' + Math.floor(1000000 + Math.random() * 9000000);
+const CATEGORIES = ['Building', 'Land'];
+
+function normalizeCategory(value) {
+  return String(value || '').trim().toLowerCase() === 'land' ? 'Land' : 'Building';
+}
+
+// Short readable codes: B-01, B-02 for buildings and L-01, L-02 for land.
+// Existing long codes (P1234567 and similar) are left untouched.
+async function generateShortCode(category) {
+  const prefix = category === 'Land' ? 'L' : 'B';
+  const rows = await Project.findAll({
+    attributes: ['code'],
+    where: { code: { [Op.like]: `${prefix}-%` } },
+  });
+  let max = 0;
+  const re = new RegExp(`^${prefix}-(\\d+)$`, 'i');
+  rows.forEach((row) => {
+    const match = String(row.code || '').trim().match(re);
+    if (match) max = Math.max(max, parseInt(match[1], 10));
+  });
+  let n = max + 1;
+  let code = `${prefix}-${String(n).padStart(2, '0')}`;
+  while (await Project.findOne({ where: { code }, attributes: ['id'] })) {
+    n += 1;
+    code = `${prefix}-${String(n).padStart(2, '0')}`;
+    if (n > max + 1000) break;
+  }
+  return code;
+}
+
+function cleanCode(code) {
+  const value = String(code || '').trim();
+  if (!value) return '';
+  if (value.length > 16) {
+    const err = new Error('Project code is too long. Use a short code such as B-01 or L-03.');
+    err.status = 400;
+    throw err;
+  }
+  return value;
 }
 
 function formatDuration(startDate, endDate) {
@@ -25,11 +62,20 @@ function formatDuration(startDate, endDate) {
 
 function withDuration(p) {
   const plain = p.toJSON ? p.toJSON() : p;
-  return { ...plain, duration: formatDuration(plain.startDate, plain.endDate) };
+  return {
+    ...plain,
+    category: plain.category === 'Land' ? 'Land' : 'Building',
+    duration: formatDuration(plain.startDate, plain.endDate),
+  };
 }
 
 router.get('/next-code', auth, async (req, res) => {
-  res.json({ code: generateCode() });
+  try {
+    const category = normalizeCategory(req.query.category);
+    res.json({ code: await generateShortCode(category), category });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 });
 
 router.get('/options', auth, async (req, res) => {
@@ -52,6 +98,7 @@ router.get('/options', auth, async (req, res) => {
 
     res.json({
       statuses: ['Active', 'Inactive', 'Complete', 'On Proposed'],
+      categories: CATEGORIES,
       areas: Array.from(areaSet).sort((a, b) => a.localeCompare(b)),
       projectManagers: managers.map((m) => ({ id: m.id, name: m.name })),
     });
@@ -62,10 +109,11 @@ router.get('/options', auth, async (req, res) => {
 
 router.get('/', auth, async (req, res) => {
   try {
-    const { status, area, search } = req.query;
+    const { status, area, search, category } = req.query;
     const where = {};
     if (status && status !== 'All Status') where.status = status;
     if (area) where.area = area;
+    if (category === 'Building' || category === 'Land') where.category = category;
     if (search) {
       where[Op.or] = [
         { name: { [Op.like]: `%${search}%` } },
@@ -83,7 +131,7 @@ router.get('/', auth, async (req, res) => {
 router.post('/', auth, async (req, res) => {
   try {
     const {
-      name, code, projectManager, description,
+      name, code, projectManager, description, category,
       budget, location, status, area, assignUser, startDate, endDate, image,
     } = req.body;
 
@@ -91,9 +139,11 @@ router.post('/', auth, async (req, res) => {
       return res.status(400).json({ message: 'Project Name is required' });
     }
 
+    const projectCategory = normalizeCategory(category);
     const newProject = await Project.create({
-      code: code || generateCode(),
+      code: cleanCode(code) || await generateShortCode(projectCategory),
       name: name.trim(),
+      category: projectCategory,
       projectManager: projectManager || '',
       description: description || '',
       budget: budget || null,
@@ -108,6 +158,10 @@ router.post('/', auth, async (req, res) => {
 
     res.status(201).json(withDuration(newProject));
   } catch (err) {
+    if (err.status === 400) return res.status(400).json({ message: err.message });
+    if (err.name === 'SequelizeUniqueConstraintError') {
+      return res.status(400).json({ message: 'That project code is already used. Pick another short code.' });
+    }
     res.status(500).json({ message: err.message });
   }
 });
@@ -134,6 +188,8 @@ router.put('/:id', auth, async (req, res) => {
     fields.forEach((f) => {
       if (req.body[f] !== undefined) item[f] = req.body[f];
     });
+    // Category can change. The stored code is not rewritten, so older references stay valid.
+    if (req.body.category !== undefined) item.category = normalizeCategory(req.body.category);
 
     await item.save();
     res.json(withDuration(item));

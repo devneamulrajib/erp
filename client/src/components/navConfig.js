@@ -123,45 +123,45 @@ export const PROJECT_SUBPAGES = [
   { key: 'project', label: 'Projects', route: '/project-module/projects' },
   { key: 'project-financials', label: 'Project P&L', route: '/project-module/project-financials' },
   {
-    key: 'units-sales',
-    label: 'Units & Sales',
-    route: null,
-    children: [
-      { key: 'flat-land-item', label: 'Flat/Land', route: '/inventory-module/flat' },
-      { key: 'flat-land-sale', label: 'Flat/Land Sale', route: '/inventory-module/flat-sale' },
-      { key: 'installment-report', label: 'Installment Report', route: '/inventory-module/installment-report' },
-    ],
-  },
-  {
-    key: 'parties',
-    label: 'Parties & Agreements',
-    route: null,
-    children: [
-      { key: 'agreement', label: 'Agreement', route: '/accounts-module/agreement_list' },
-      { key: 'party-list', label: 'Party List', route: '/accounts-module/party_list' },
-    ],
-  },
-  {
-    key: 'share-project',
-    label: 'Share Project',
-    route: null,
-    children: [
-      { key: 'assign-share', label: 'Assign Share', route: '/project-module/share-project/assign-share' },
-      { key: 'share-report', label: 'Share Report', route: '/project-module/share-project/share-report' },
-      { key: 'penalty-report', label: 'Penalty Report', route: '/project-module/share-project/penalty-report', comingSoon: true },
-      { key: 'project-share-configuration', label: 'Project Share Configuration', route: '/project-module/share-project/configuration', comingSoon: true },
-    ],
-  },
-  {
     key: 'reports',
     label: 'Reports',
     icon: FileBarChart2,
     route: null,
     children: [
-      { key: 'project-summary-report', label: 'Project Summary Report', route: '/project-module/reports/project-summary' },
-      { key: 'project-progress-report', label: 'Project Progress Report', route: '/project-module/reports/project-progress' },
-      { key: 'project-wise-income-statement', label: 'Project Wise Income Statement', route: '/project-module/reports/project-wise-income' },
-      { key: 'amount-usage-report', label: 'Amount Usage Report', route: '/project-module/reports/amount-usage' },
+      { key: 'project-summary-report', label: 'Summary', route: '/project-module/reports/project-summary' },
+      { key: 'project-progress-report', label: 'Progress', route: '/project-module/reports/project-progress' },
+      { key: 'project-wise-income-statement', label: 'Income & cost', route: '/project-module/reports/project-wise-income' },
+      { key: 'amount-usage-report', label: 'Where money went', route: '/project-module/reports/amount-usage' },
+    ],
+  },
+  {
+    key: 'units-sales',
+    label: 'Flats & land',
+    route: null,
+    children: [
+      { key: 'flat-land-item', label: 'Flats & plots', route: '/inventory-module/flat' },
+      { key: 'flat-land-sale', label: 'Sales', route: '/inventory-module/flat-sale' },
+      { key: 'installment-report', label: 'Installments', route: '/inventory-module/installment-report' },
+    ],
+  },
+  {
+    key: 'parties',
+    label: 'Parties & agreements',
+    route: null,
+    children: [
+      { key: 'agreement', label: 'Agreements', route: '/accounts-module/agreement_list' },
+      { key: 'party-list', label: 'Parties', route: '/accounts-module/party_list' },
+    ],
+  },
+  {
+    key: 'share-project',
+    label: 'Shares',
+    route: null,
+    children: [
+      { key: 'assign-share', label: 'Assign share', route: '/project-module/share-project/assign-share' },
+      { key: 'share-report', label: 'Share report', route: '/project-module/share-project/share-report' },
+      { key: 'penalty-report', label: 'Penalty report', route: '/project-module/share-project/penalty-report', comingSoon: true },
+      { key: 'project-share-configuration', label: 'Share settings', route: '/project-module/share-project/configuration', comingSoon: true },
     ],
   },
 ];

@@ -31,10 +31,10 @@ export const REPORT_TABS = [
 ];
 
 export const PROJECT_REPORT_TABS = [
-  { to: '/project-module/reports/project-summary', label: 'Project Summary', short: 'Summary' },
-  { to: '/project-module/reports/project-progress', label: 'Project Progress', short: 'Progress' },
-  { to: '/project-module/reports/project-wise-income', label: 'Project Wise Income', short: 'Project P&L' },
-  { to: '/project-module/reports/amount-usage', label: 'Amount Usage', short: 'Usage' },
+  { to: '/project-module/reports/project-summary', label: 'Summary', short: 'Summary' },
+  { to: '/project-module/reports/project-progress', label: 'Progress', short: 'Progress' },
+  { to: '/project-module/reports/project-wise-income', label: 'Income & cost', short: 'Income' },
+  { to: '/project-module/reports/amount-usage', label: 'Where money went', short: 'Usage' },
 ];
 
 const CHART_COLORS = ['#0d5965', '#1a8291', '#f29a0f', '#f59e0b', '#5f6979', '#838c9a', '#365c51', '#cbd0d8'];
@@ -292,7 +292,7 @@ function LedgerSection({ sec, cols, onRowClick }) {
 }
 
 function ReportPaper({
-  title, period, generatedAt, reportNo, filterSummary,
+  title, period, generatedAt, reportNo, filterSummary, description,
   summary, charts, columns, sections, grandTotal, emptyText, onRowClick, notes, paperRef,
   companySub = COMPANY_SUB,
 }) {
@@ -319,6 +319,10 @@ function ReportPaper({
           </div>
         </div>
       </header>
+
+      {description ? (
+        <p className="mt-3 max-w-3xl text-[12px] leading-relaxed text-stone-600">{description}</p>
+      ) : null}
 
       {filterSummary ? (
         <p className="mt-3 text-[11px] text-stone-500">
@@ -683,6 +687,7 @@ function PreviewModal({ title, onClose, children }) {
 
 export default function InventoryReportShell({
   title,
+  description = '',
   tabs = REPORT_TABS,
   moduleLabel = 'Inventory report',
   companySub = COMPANY_SUB,
@@ -713,7 +718,7 @@ export default function InventoryReportShell({
   const [preview, setPreview] = useState(false);
 
   const paperProps = {
-    title, period, generatedAt, reportNo, filterSummary,
+    title, description, period, generatedAt, reportNo, filterSummary,
     summary, charts, columns, sections, grandTotal, emptyText, notes,
     companySub,
   };
@@ -800,7 +805,12 @@ export default function InventoryReportShell({
                 <LayoutDashboard className="size-3.5" /> {moduleLabel}
               </p>
               <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#0d5965]">{title}</h1>
-              <p className="mt-1 text-sm text-stone-500">
+              {description ? (
+                <p className="mt-2 max-w-3xl rounded-xl border border-[#d3ecef] bg-[#edf7f8] px-4 py-3 text-sm leading-relaxed text-[#151a22]">
+                  {description}
+                </p>
+              ) : null}
+              <p className="mt-2 text-sm text-stone-500">
                 {period ? <>Period: <span className="font-medium text-stone-700">{period}</span></> : 'All dates'}
                 {generatedAt ? <><span className="mx-1.5 text-stone-300">·</span>Generated {generatedAt}</> : null}
                 {reportNo ? <><span className="mx-1.5 text-stone-300">·</span><span className="font-mono text-xs text-stone-500">{reportNo}</span></> : null}

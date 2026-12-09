@@ -5,12 +5,11 @@ import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
 import SelectColumnsDropdown from '../components/SelectColumnsDropdown';
 import ToolbarButton from '../components/ToolbarButton';
-import { getProjectManagers, createProjectManager, deleteProjectManager } from '../api/projectManager';
 import { getAreas } from '../api/area';
 import {
   Pencil, Trash2, Copy, FileSpreadsheet, Plus, Search, X,
-  Calendar, MapPin, Wallet, LayoutGrid, List, Tag, Users, FileText,
-  Image as ImageIcon, ImagePlus, Eye, Check, Layers, Clock,
+  Calendar, MapPin, Wallet, LayoutGrid, List, FileText,
+  Image as ImageIcon, ImagePlus, Eye, Check, Layers, Clock, Building2, Landmark, ChevronDown,
 } from 'lucide-react';
 
 const COLUMNS = [
@@ -27,10 +26,15 @@ const COLUMNS = [
 const ALL_VISIBLE = COLUMNS.reduce((acc, c) => ({ ...acc, [c.key]: true }), {});
 
 const EMPTY_FORM = {
-  projectManager: '', code: '', name: '', description: '',
+  projectManager: '', code: '', name: '', category: 'Building', description: '',
   budget: '', location: '', status: 'Active', area: '', assignUser: '', startDate: '', endDate: '',
   image: '',
 };
+
+const PROJECT_CATEGORIES = [
+  { value: 'Building', title: 'Building', text: 'A construction project.', icon: Building2 },
+  { value: 'Land', title: 'Land', text: 'জমিজমা — land or plots.', icon: Landmark },
+];
 
 const AVATAR_COLORS = [
   'bg-indigo-100 text-indigo-700', 'bg-teal-100 text-teal-700', 'bg-amber-100 text-amber-700',
@@ -134,7 +138,6 @@ export default function Project() {
   const [rows, setRows] = useState([]);
   const [options, setOptions] = useState({ statuses: [], areas: [] });
   const [crmAreas, setCrmAreas] = useState([]);
-  const [projectManagers, setProjectManagers] = useState([]);
   const [error, setError] = useState(null);
 
   const [filterStatus, setFilterStatus] = useState('All Status');
@@ -157,13 +160,10 @@ export default function Project() {
 
   const [viewingProject, setViewingProject] = useState(null);
 
-  const [showManagerPanel, setShowManagerPanel] = useState(false);
-  const [newManagerName, setNewManagerName] = useState('');
-  const [savingManager, setSavingManager] = useState(false);
+  const [showMore, setShowMore] = useState(false);
 
   useEffect(() => {
     loadOptions();
-    loadManagers();
     loadAreas();
   }, []);
 
@@ -191,13 +191,6 @@ export default function Project() {
     } catch (err) { console.error(err); }
   }
 
-  async function loadManagers() {
-    try {
-      const data = await getProjectManagers();
-      setProjectManagers(Array.isArray(data) ? data : []);
-    } catch (err) { console.error(err); }
-  }
-
   async function loadRows() {
     try {
       const params = {};
@@ -222,39 +215,50 @@ export default function Project() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [options.areas, crmAreas, rows]);
 
+  function loadNextCode(category) {
+    api.get('/projects/next-code', { params: { category } }).then((res) => {
+      setForm((f) => {
+        const current = (f.code || '').trim();
+        if (current && !/^[BL]-\d{2,}$/i.test(current)) return f;
+        return { ...f, code: res.data.code };
+      });
+    }).catch(() => {});
+  }
+
   function openCreateModal() {
     setEditingId(null);
     setForm(EMPTY_FORM);
     setEndDateNotFixed(false);
     setCustomAreaMode(allAreas.length === 0);
     setImageError('');
-    setShowManagerPanel(false);
-    setNewManagerName('');
+    setShowMore(false);
     setModalOpen(true);
-    api.get('/projects/next-code').then((res) => {
-      setForm((f) => ({ ...f, code: res.data.code }));
-    }).catch(() => {});
+    loadNextCode('Building');
   }
 
   function openEditModal(row) {
     setViewingProject(null);
     setEditingId(row.id);
-    setShowManagerPanel(false);
-    setNewManagerName('');
     setImageError('');
     const rowEndDate = row.endDate ? String(row.endDate).slice(0, 10) : '';
     const rowArea = row.area || '';
     setEndDateNotFixed(!rowEndDate);
     setCustomAreaMode(Boolean(rowArea) && !allAreas.includes(rowArea));
-    setForm({
+    const next = {
       projectManager: row.projectManager || '',
-      code: row.code || '', name: row.name || '', description: row.description || '',
+      code: row.code || '', name: row.name || '', category: row.category === 'Land' ? 'Land' : 'Building',
+      description: row.description || '',
       budget: row.budget || '', location: row.location || '', status: row.status || 'Active',
       area: rowArea, assignUser: row.assignUser || '',
       startDate: row.startDate ? String(row.startDate).slice(0, 10) : '',
       endDate: rowEndDate,
       image: row.image || '',
-    });
+    };
+    setForm(next);
+    setShowMore(Boolean(
+      next.description || next.budget || next.location || next.area || next.assignUser
+      || next.startDate || next.endDate || next.image || (next.status && next.status !== 'Active')
+    ));
     setModalOpen(true);
   }
 
@@ -283,8 +287,7 @@ export default function Project() {
     setEndDateNotFixed(false);
     setCustomAreaMode(false);
     setImageError('');
-    setShowManagerPanel(false);
-    setNewManagerName('');
+    setShowMore(false);
     if (opts.leave === false) return;
     if (formOnly) {
       if (isEditRoute && editId) navigate(`/project-module/projects/${editId}`);
@@ -329,26 +332,9 @@ export default function Project() {
     setImageError('');
   }
 
-  async function handleAddManager() {
-    if (!newManagerName.trim()) return;
-    setSavingManager(true);
-    try {
-      const created = await createProjectManager({ name: newManagerName.trim() });
-      setProjectManagers((prev) => [...prev, created]);
-      setNewManagerName('');
-    } catch (err) {
-      alert(err.response?.data?.message || 'Failed to add manager');
-    } finally { setSavingManager(false); }
-  }
-
-  async function handleDeleteManager(id) {
-    if (!window.confirm('Delete this project manager?')) return;
-    try {
-      await deleteProjectManager(id);
-      setProjectManagers((prev) => prev.filter((m) => m.id !== id));
-    } catch (err) {
-      alert(err.response?.data?.message || 'Failed to delete');
-    }
+  function chooseCategory(category) {
+    setForm((f) => ({ ...f, category }));
+    if (!editingId) loadNextCode(category);
   }
 
   async function handleSubmit(e) {
@@ -362,11 +348,13 @@ export default function Project() {
     try {
       const payload = {
         ...form,
+        category: form.category === 'Land' ? 'Land' : 'Building',
         area: (form.area || '').trim(),
         endDate: endDateNotFixed ? '' : (form.endDate || ''),
         budget: form.budget === '' ? null : Number(form.budget),
         image: form.image || null,
       };
+      if (editingId) delete payload.code;
       let savedId = editingId;
       if (editingId) {
         const res = await api.put(`/projects/${editingId}`, payload);
@@ -449,6 +437,10 @@ export default function Project() {
   return (
     <div className={`min-h-screen w-full text-left ${formOnly ? "bg-cream" : "bg-slate-50"}`}>
       <Topbar />
+
+      {formOnly && !modalOpen && (
+        <p className="mx-auto max-w-xl px-4 py-10 text-sm text-slate-500">Loading project…</p>
+      )}
 
       {!formOnly && (
       <>
@@ -1046,122 +1038,88 @@ export default function Project() {
       </>
       )}
 
-      {/* Create / Edit Modal */}
+      {/* Create / Edit */}
       {modalOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center z-[9999] p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col">
+        <div className={formOnly
+          ? 'mx-auto flex w-full max-w-xl items-start justify-center px-4 py-8'
+          : 'fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]'}>
+          <div className={`flex w-full max-w-xl flex-col rounded-2xl bg-white shadow-xl ${formOnly ? 'border border-slate-200' : 'max-h-[90vh]'}`}>
 
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0">
-              <h2 className="text-lg font-semibold text-slate-900">{editingId ? 'Edit Project' : 'New Project'}</h2>
-              <button onClick={closeModal} className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">{editingId ? 'Edit project' : 'New project'}</h2>
+                <p className="mt-1 text-sm text-slate-500">A project needs a name and a category: Building or Land. Everything else can wait.</p>
+              </div>
+              <button onClick={closeModal} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600">
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-              <div className="p-6 overflow-y-auto">
+            <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
+              <div className="overflow-y-auto p-6">
 
-                <div className="mb-5">
-                  <div className="flex items-center gap-2 mb-3">
-                    <div className="w-6 h-6 rounded-md bg-indigo-50 flex items-center justify-center shrink-0">
-                      <ImageIcon size={13} className="text-indigo-600" />
-                    </div>
-                    <h3 className="text-[13px] font-semibold text-slate-700">Project Image</h3>
-                  </div>
-                  <div className="bg-slate-50/70 border border-slate-100 rounded-xl p-4">
-                    {form.image ? (
-                      <div className="relative w-full h-44 rounded-lg overflow-hidden group">
-                        <img src={form.image} alt="Project" className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors" />
-                        <button type="button" onClick={removeImage}
-                          className="absolute top-2 right-2 w-8 h-8 flex items-center justify-center rounded-lg bg-white/90 hover:bg-white text-slate-500 hover:text-red-600 shadow-sm transition-colors">
-                          <Trash2 size={14} />
+                <FormField label="Project name" required>
+                  <input value={form.name} onChange={(e) => updateField('name', e.target.value)}
+                    placeholder="e.g. Proshanti Residences" required autoFocus className={inputClass} />
+                </FormField>
+
+                <div className="mt-4">
+                  <p className="mb-1.5 text-xs font-medium text-slate-500">Category</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {PROJECT_CATEGORIES.map((opt) => {
+                      const Icon = opt.icon;
+                      const selected = form.category === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => chooseCategory(opt.value)}
+                          className={`rounded-xl border px-3 py-3 text-left transition-colors ${
+                            selected ? 'border-forest bg-forest/5 ring-2 ring-forest/30' : 'border-slate-200 bg-white hover:border-slate-300'
+                          }`}
+                        >
+                          <span className={`mb-2 flex h-8 w-8 items-center justify-center rounded-lg ${selected ? 'bg-forest text-white' : 'bg-slate-100 text-slate-500'}`}>
+                            <Icon size={16} />
+                          </span>
+                          <span className="block text-sm font-semibold text-slate-900">{opt.title}</span>
+                          <span className="mt-0.5 block text-xs text-slate-500">{opt.text}</span>
                         </button>
-                        <label className="absolute bottom-2 right-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/90 hover:bg-white text-xs font-medium text-slate-600 shadow-sm cursor-pointer transition-colors">
-                          <ImagePlus size={13} /> Replace
-                          <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
-                        </label>
-                      </div>
-                    ) : (
-                      <label className="flex flex-col items-center justify-center gap-2 w-full h-44 rounded-lg border-2 border-dashed border-slate-200 hover:border-indigo-300 bg-white cursor-pointer transition-colors">
-                        <ImagePlus size={22} className="text-slate-400" />
-                        <span className="text-xs text-slate-500">Click to upload a project image</span>
-                        <span className="text-[11px] text-slate-400">PNG or JPG, up to {MAX_IMAGE_MB}MB</span>
-                        <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
-                      </label>
-                    )}
-                    {imageError && <p className="text-xs text-red-500 mt-2">{imageError}</p>}
+                      );
+                    })}
                   </div>
                 </div>
 
-                <FormSection icon={Tag} title="Project Code">
-                  <FormField label="Code" span>
-                    <input value={form.code} readOnly className={`${inputClass} bg-slate-50 text-slate-500 font-mono`} />
+                <div className="mt-4">
+                  <FormField label="Project code">
+                    <input
+                      value={form.code}
+                      onChange={(e) => { if (!editingId) updateField('code', e.target.value.slice(0, 16)); }}
+                      readOnly={Boolean(editingId)}
+                      maxLength={16}
+                      placeholder="B-01"
+                      className={`${inputClass} font-mono ${editingId ? 'bg-slate-50 text-slate-500' : ''}`}
+                    />
                   </FormField>
-                </FormSection>
-
-                <div className="mb-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-md bg-indigo-50 flex items-center justify-center shrink-0">
-                        <Users size={13} className="text-indigo-600" />
-                      </div>
-                      <h3 className="text-[13px] font-semibold text-slate-700">Project Manager</h3>
-                    </div>
-                    <button type="button"
-                      onClick={() => { setShowManagerPanel((s) => !s); setNewManagerName(''); }}
-                      className="text-xs text-indigo-600 hover:text-indigo-700 hover:underline">
-                      {showManagerPanel ? 'Done' : 'Manage'}
-                    </button>
-                  </div>
-
-                  {showManagerPanel ? (
-                    <div className="border border-slate-200 rounded-lg p-3 space-y-2 bg-slate-50">
-                      <div className="flex gap-2">
-                        <input
-                          value={newManagerName}
-                          onChange={(e) => setNewManagerName(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddManager(); } }}
-                          placeholder="Manager name"
-                          className="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-forest/30"
-                        />
-                        <button type="button" onClick={handleAddManager} disabled={savingManager}
-                          className="px-4 py-2 bg-forest hover:bg-forest/90 text-white text-xs font-medium rounded-lg disabled:opacity-50 transition-colors">
-                          {savingManager ? '...' : 'Add'}
-                        </button>
-                      </div>
-                      <div className="max-h-40 overflow-y-auto space-y-1">
-                        {projectManagers.length === 0
-                          ? <p className="text-xs text-slate-400 text-center py-2">No managers yet — add one above</p>
-                          : projectManagers.map((m) => (
-                            <div key={m.id} className="flex items-center justify-between px-3 py-2 bg-white rounded-lg border border-slate-100">
-                              <span className="inline-flex items-center gap-2 text-sm text-slate-700">
-                                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-semibold ${avatarColor(m.name)}`}>
-                                  {initials(m.name)}
-                                </span>
-                                {m.name}
-                              </span>
-                              <button type="button" onClick={() => handleDeleteManager(m.id)}
-                                className="w-6 h-6 flex items-center justify-center rounded-md hover:bg-red-50 text-red-400 hover:text-red-600 transition-colors">
-                                <Trash2 size={13} />
-                              </button>
-                            </div>
-                          ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <select value={form.projectManager} onChange={(e) => updateField('projectManager', e.target.value)} className={inputClass}>
-                      <option value="">Select Project Manager</option>
-                      {projectManagers.map((m) => <option key={m.id} value={m.name}>{m.name}</option>)}
-                    </select>
-                  )}
+                  <p className="mt-1.5 text-xs text-slate-400">
+                    {editingId
+                      ? 'This code stays as it is, so older records still match this project.'
+                      : 'A short code is filled in for you, such as B-01 or L-03. You can change it.'}
+                  </p>
                 </div>
 
-                <FormSection icon={FileText} title="Naming, Budget & Description">
-                  <FormField label="Project Name" required span>
-                    <input value={form.name} onChange={(e) => updateField('name', e.target.value)}
-                      placeholder="e.g. Proshanti Residences" required className={inputClass} />
-                  </FormField>
+                <button
+                  type="button"
+                  onClick={() => setShowMore((v) => !v)}
+                  className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-forest hover:underline"
+                >
+                  <ChevronDown size={16} className={`transition-transform ${showMore ? 'rotate-180' : ''}`} />
+                  {showMore ? 'Hide extra details' : 'Add location, budget or a photo'}
+                </button>
+
+                {showMore && (
+                <>
+                <div className="mt-4">
+                <FormSection icon={FileText} title="Budget & description">
                   <FormField label="Budget">
                     <input type="number" min="0" step="any" value={form.budget}
                       onChange={(e) => updateField('budget', e.target.value)} placeholder="0" className={inputClass} />
@@ -1170,6 +1128,28 @@ export default function Project() {
                     <input value={form.description} onChange={(e) => updateField('description', e.target.value)}
                       placeholder="Short description" className={inputClass} />
                   </FormField>
+                </FormSection>
+                </div>
+
+                <FormSection icon={ImageIcon} title="Photo">
+                  <div className="sm:col-span-2">
+                    {form.image ? (
+                      <div className="group relative h-36 w-full overflow-hidden rounded-lg">
+                        <img src={form.image} alt="Project" className="h-full w-full object-cover" />
+                        <button type="button" onClick={removeImage}
+                          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white/90 text-slate-500 shadow-sm transition-colors hover:bg-white hover:text-red-600">
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ) : (
+                      <label className="flex h-28 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-slate-200 bg-white transition-colors hover:border-forest/40">
+                        <ImagePlus size={20} className="text-slate-400" />
+                        <span className="text-xs text-slate-500">Optional photo, up to {MAX_IMAGE_MB}MB</span>
+                        <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
+                      </label>
+                    )}
+                    {imageError && <p className="mt-2 text-xs text-red-500">{imageError}</p>}
+                  </div>
                 </FormSection>
 
                 <FormSection icon={MapPin} title="Location & Status">
@@ -1253,6 +1233,8 @@ export default function Project() {
                     )}
                   </FormField>
                 </FormSection>
+                </>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 px-6 py-4 border-t border-slate-100 shrink-0 bg-white rounded-b-2xl">

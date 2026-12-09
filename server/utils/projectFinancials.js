@@ -83,6 +83,40 @@ const REVENUE_LABELS = {
   receipts: 'Other receipts',
 };
 const FUND_LABELS = { investors: 'Investor capital', shares: 'Share money' };
+const COST_HINTS = {
+  material: 'Purchases and supplier bills saved on this project',
+  contractor: 'Contractor bills for work on this project',
+  labour: 'Labour and worker bills',
+  site: 'Cash sent to the site (paid fund requisitions)',
+  other: 'Other expenses and payments recorded on this project',
+};
+const REVENUE_HINTS = {
+  flatSales: 'Flat and land sale records',
+  sales: 'Item sales',
+  invoices: 'Client bills and invoices',
+  receipts: 'Money received that is not already on a sale or bill',
+};
+const FUND_HINTS = {
+  investors: 'Investor money put into this project',
+  shares: 'Share money collected for this project',
+};
+const COMES_FROM = {
+  Investment: 'Investor record',
+  Share: 'Share record',
+  Purchase: 'Purchase record',
+  'Supplier bill': 'Supplier bill',
+  Bill: 'Client bill',
+  'Contractor bill': 'Contractor bill',
+  'Labour bill': 'Labour bill',
+  'Fund requisition': 'Fund requisition (site cash)',
+  Expense: 'Expense record',
+  'Payment voucher': 'Payment record',
+  'Flat sale': 'Flat or land sale',
+  Sale: 'Item sale',
+  'Adjustment bill': 'Adjustment bill',
+  'Period bill': 'Period bill',
+  'Receipt voucher': 'Money received',
+};
 
 function parseRange(query = {}) {
   const from = toDate(query.from);
@@ -133,6 +167,7 @@ async function collect(project, range) {
       kind,
       category,
       categoryLabel: (kind === 'cost' ? COST_LABELS : kind === 'revenue' ? REVENUE_LABELS : FUND_LABELS)[category],
+      comesFrom: COMES_FROM[source] || source,
       source,
       ref: f.ref || `${source} #${r.id}`,
       description: f.description || '',
@@ -183,18 +218,29 @@ async function collect(project, range) {
   });
   expenses.forEach((r) => add('cost', 'other', 'Expense', r, {
     date: r.date, amount: r.amount, settled: /approved/i.test(r.status) ? r.amount : 0, ref: r.reference || `EXP-${r.id}`,
-    description: r.category ? `${r.category} expense` : 'Expense', link: `/accounts-module/expense/${r.id}`,
+    description: [
+      r.category || r.drAccount || 'Expense',
+      r.crAccount ? `Paid from ${r.crAccount}` : '',
+    ].filter(Boolean).join(' · '),
+    link: `/accounts-module/expense/${r.id}`,
   }));
   pVouchers.forEach((r) => {
     if (r.invoiceBill) return; // settles a bill that is already counted
+    const what = r.titleOfWork || r.item || r.comment || r.debitAccount || 'Payment';
     add('cost', 'other', 'Payment voucher', r, {
-      date: r.date, amount: r.amount, ref: r.voucherNo || `PV-${r.id}`, description: r.titleOfWork || r.item || r.comment || 'Payment',
+      date: r.date, amount: r.amount, ref: r.voucherNo || `PV-${r.id}`,
+      description: [
+        what,
+        r.debitAccount && r.debitAccount !== what ? `For ${r.debitAccount}` : '',
+        r.creditAccount ? `Paid from ${r.creditAccount}` : '',
+      ].filter(Boolean).join(' · '),
       link: '/accounts-module/payment-list',
     });
   });
 
   flatSales.forEach((r) => add('revenue', 'flatSales', 'Flat sale', r, {
-    date: r.date, amount: r.grandTotal, settled: r.paid, ref: r.code || r.bookingNo, description: `Flat / land sale (${r.status || 'Booked'})`,
+    date: r.date, amount: r.grandTotal, settled: r.paid, ref: r.code || r.bookingNo,
+    description: `Sale of a flat or land plot (${r.status || 'Booked'})`,
     link: `/inventory-module/flat-sale/add/${r.id}`,
   }));
   sales.forEach((r) => add('revenue', 'sales', 'Sale', r, {
@@ -316,11 +362,16 @@ async function projectFinancials(id, query = {}) {
   const budget = num(project.budget);
   return {
     project: {
-      id: project.id, code: project.code, name: project.name, location: project.location, status: project.status,
+      id: project.id, code: project.code, name: project.name,
+      category: project.category === 'Land' ? 'Land' : 'Building',
+      location: project.location, status: project.status,
       projectManager: project.projectManager, startDate: project.startDate, endDate: project.endDate, budget,
     },
     range: { from: query.from || null, to: query.to || null },
-    labels: { cost: COST_LABELS, revenue: REVENUE_LABELS, funds: FUND_LABELS },
+    labels: {
+      cost: COST_LABELS, revenue: REVENUE_LABELS, funds: FUND_LABELS,
+      costHint: COST_HINTS, revenueHint: REVENUE_HINTS, fundHint: FUND_HINTS,
+    },
     ...totals,
     budgetUsedPct: budget > 0 ? Math.round((totals.cost.total / budget) * 1000) / 10 : null,
     ...info,
@@ -357,7 +408,8 @@ async function projectsFinancialOverview(query = {}) {
   for (const p of projects) {
     const t = totalsOf(await collect(p, range));
     list.push({
-      id: p.id, code: p.code, name: p.name, location: p.location, status: p.status, budget: num(p.budget),
+      id: p.id, code: p.code, name: p.name, category: p.category === 'Land' ? 'Land' : 'Building',
+      location: p.location, status: p.status, budget: num(p.budget),
       funds: t.funds.total, cost: t.cost.total, costPaid: t.cost.paid, revenue: t.revenue.total,
       collected: t.revenue.collected, profit: t.profit, margin: t.margin,
     });

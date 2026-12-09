@@ -121,6 +121,7 @@ export default function ProjectSummaryReport() {
   return (
     <InventoryReportShell
       title="Project Summary Report"
+      description="Everything spent on the project: materials, contractor and labour work, and other expenses. Each line is one saved record."
       tabs={PROJECT_REPORT_TABS}
       moduleLabel="Project report"
       loading={loading}
@@ -145,7 +146,7 @@ export default function ProjectSummaryReport() {
           <FilterField label="Project">
             <select value={project} onChange={(e) => setProject(e.target.value)}>
               <option value="">All projects</option>
-              {projects.map((p) => <option key={eid(p)} value={eid(p)}>{p.name}</option>)}
+              {projects.map((p) => <option key={eid(p)} value={eid(p)}>{p.name}{p.category ? ` · ${p.category === 'Land' ? 'Land' : 'Building'}` : ''}</option>)}
             </select>
           </FilterField>
           <FilterField label="Search">

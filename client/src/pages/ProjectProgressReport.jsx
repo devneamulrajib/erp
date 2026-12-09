@@ -124,6 +124,7 @@ export default function ProjectProgressReport() {
   return (
     <InventoryReportShell
       title="Project Progress Report"
+      description="How far each project has moved, next to its budget and what has actually been spent."
       tabs={PROJECT_REPORT_TABS}
       moduleLabel="Project report"
       loading={loading}
@@ -148,7 +149,7 @@ export default function ProjectProgressReport() {
           <FilterField label="Project">
             <select value={project} onChange={(e) => setProject(e.target.value)}>
               <option value="">All projects</option>
-              {projects.map((p) => <option key={eid(p)} value={eid(p)}>{p.name}</option>)}
+              {projects.map((p) => <option key={eid(p)} value={eid(p)}>{p.name}{p.category ? ` · ${p.category === 'Land' ? 'Land' : 'Building'}` : ''}</option>)}
             </select>
           </FilterField>
           <FilterField label="Search">

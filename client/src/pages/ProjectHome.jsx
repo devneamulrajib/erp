@@ -29,6 +29,23 @@ import {
 
 const money = (v) => `${Number(v) < 0 ? '-' : ''}\u09f3${Math.abs(Number(v) || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
 
+const CATEGORIES = [
+  { key: 'all', label: 'All types' },
+  { key: 'Building', label: 'Building' },
+  { key: 'Land', label: 'Land' },
+];
+
+function CategoryPill({ category }) {
+  const land = category === 'Land';
+  return (
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
+      land ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200' : 'bg-petrol-50 text-petrol-700 ring-1 ring-petrol-100'
+    }`}>
+      {land ? 'Land' : 'Building'}
+    </span>
+  );
+}
+
 const CHIPS = [
   { key: 'all', label: 'All' },
   { key: 'active', label: 'Active' },
@@ -89,6 +106,7 @@ export default function ProjectHome() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [chip, setChip] = useState('all');
+  const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
   const [view, setView] = useState('cards');
 
@@ -107,11 +125,12 @@ export default function ProjectHome() {
     const q = search.trim().toLowerCase();
     return (data?.projects || []).filter((row) => {
       if (!matchesChip(row, chip)) return false;
+      if (category !== 'all' && (row.category || 'Building') !== category) return false;
       if (!q) return true;
-      const hay = `${row.name || ''} ${row.code || ''} ${row.location || ''} ${row.status || ''}`.toLowerCase();
+      const hay = `${row.name || ''} ${row.code || ''} ${row.location || ''} ${row.status || ''} ${row.category || ''}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [data, chip, search]);
+  }, [data, chip, category, search]);
 
   const totals = data?.totals || {};
   const openProject = (id) => navigate(`/project-module/projects/${id}`);
@@ -121,7 +140,7 @@ export default function ProjectHome() {
       <PageHeader
         crumbs={[{ label: 'Project' }, { label: 'Projects' }]}
         title="Projects"
-        subtitle="Track budget, spend, collections and what needs attention for every project."
+        subtitle="Building projects and land (জমিজমা) in one list. Open a project for its cost, sales and full money record."
       >
         <button type="button" className={btnPrimary} onClick={() => navigate('/project-module/projects/new')}>
           <Plus className="size-4" />
@@ -179,6 +198,20 @@ export default function ProjectHome() {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-stone-200 bg-white p-0.5">
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={() => setCategory(c.key)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    category === c.key ? 'bg-forest text-white' : 'text-slate-600 hover:bg-stone-50'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
             <div className="relative min-w-[200px] flex-1">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -223,7 +256,7 @@ export default function ProjectHome() {
             actionLabel={data?.projects?.length ? undefined : 'New project'}
             onAction={data?.projects?.length ? undefined : () => navigate('/project-module/projects/new')}
             resetLabel={data?.projects?.length ? 'Clear filters' : undefined}
-            onReset={data?.projects?.length ? () => { setChip('all'); setSearch(''); } : undefined}
+            onReset={data?.projects?.length ? () => { setChip('all'); setCategory('all'); setSearch(''); } : undefined}
           />
         </div>
       ) : view === 'cards' ? (
@@ -243,7 +276,10 @@ export default function ProjectHome() {
                     {row.location ? ` · ${row.location}` : ''}
                   </p>
                 </div>
-                <StatusPill status={row.status} />
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <CategoryPill category={row.category} />
+                  <StatusPill status={row.status} />
+                </div>
               </div>
               {(row.attention || []).length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
@@ -292,6 +328,7 @@ export default function ProjectHome() {
               <thead className="border-b border-stone-200 bg-stone-50/80 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Project</th>
+                  <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Budget / spent</th>
                   <th className="px-4 py-3 text-right">Revenue / collected</th>
@@ -317,6 +354,7 @@ export default function ProjectHome() {
                         <ProgressBar pct={row.budgetUsedPct} over={(row.attention || []).some((a) => a.key === 'overBudget')} />
                       </div>
                     </td>
+                    <td className="px-4 py-3"><CategoryPill category={row.category} /></td>
                     <td className="px-4 py-3"><StatusPill status={row.status} /></td>
                     <td className="px-4 py-3 text-right tabular-nums">{money(row.budget)}<br /><span className="text-slate-500">{money(row.cost)}</span></td>
                     <td className="px-4 py-3 text-right tabular-nums">{money(row.revenue)}<br /><span className="text-slate-500">{money(row.collected)}</span></td>
