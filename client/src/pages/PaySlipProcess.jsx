@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Plus, Banknote, X, Undo2, Settings2, Trash2, Ban, RefreshCcw,
-  Loader2, Download, Check,
+  Loader2, Download, Check, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { PageHeader, PageShell } from '../components/inventory/AdjustmentKit';
 import api from '../api/axios';
@@ -691,6 +691,7 @@ function canRecordCell(cell) {
 export default function PaySlipProcess() {
   const today = dhakaParts();
   const [year, setYear] = useState(today.year);
+  const [month, setMonth] = useState(today.month);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -754,7 +755,6 @@ export default function PaySlipProcess() {
   }, [focus, year]);
 
   useEffect(() => {
-    const month = focus?.cell.month || (year === today.year ? today.month : 1);
     setBudgetMonth(month);
     getMonthlyBudgetSummary(year, month)
       .then((summary) => {
@@ -762,7 +762,7 @@ export default function PaySlipProcess() {
         setSalaryBudget(salary || null);
       })
       .catch(() => setSalaryBudget(null));
-  }, [year, focus, today.year, today.month]);
+  }, [year, month]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -781,17 +781,25 @@ export default function PaySlipProcess() {
     });
   }
 
-  function selectColumn(month) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      const keys = visible.flatMap((row) => {
-        const cell = row.months[month - 1];
-        return canPayCell(cell) || canRecordCell(cell) ? [cellKey(row.employeeId, month)] : [];
-      });
-      const allOn = keys.length > 0 && keys.every((k) => next.has(k));
-      keys.forEach((k) => (allOn ? next.delete(k) : next.add(k)));
-      return next;
+  function goMonth(nextMonth, nextYear = year) {
+    setYear(nextYear);
+    setMonth(nextMonth);
+    setSelected(new Set());
+    if (nextYear !== year) return;
+    setFocus((cur) => {
+      if (!cur) return null;
+      const row = rows.find((r) => r.employeeId === cur.row.employeeId) || cur.row;
+      const cell = row.months?.[nextMonth - 1];
+      return cell && cell.state !== 'na' && cell.state !== 'future' ? { row, cell } : null;
     });
+  }
+
+  function shiftMonth(delta) {
+    let y = year;
+    let m = month + delta;
+    if (m < 1) { m = 12; y -= 1; }
+    if (m > 12) { m = 1; y += 1; }
+    goMonth(m, y);
   }
 
   function chosenCells() {
@@ -982,8 +990,11 @@ export default function PaySlipProcess() {
     }
   }
 
-  const years = Array.from({ length: 6 }, (_, i) => today.year - i);
+  const years = Array.from(new Set([year, ...Array.from({ length: 7 }, (_, i) => today.year - 5 + i)])).sort((a, b) => a - b);
   const picked = chosenCells();
+  const monthRows = visible.map((row) => ({ row, cell: row.months[month - 1] })).filter((x) => x.cell);
+  const dueThisMonth = monthRows.filter((x) => canPayCell(x.cell));
+  const recordThisMonth = monthRows.filter((x) => canRecordCell(x.cell));
   const budgetPending = Boolean(salaryBudget?.monthlyBudgetId && salaryBudget.status === 'Pending');
 
   return (
@@ -1003,9 +1014,20 @@ export default function PaySlipProcess() {
             <Undo2 className="size-4" /> Undo budget
           </button>
         )}
-        <select className={cx(selectCls, 'w-[5.75rem]')} value={year} aria-label="Year" onChange={(e) => setYear(Number(e.target.value))}>
-          {years.map((y) => <option key={y} value={y}>{y}</option>)}
-        </select>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => shiftMonth(-1)} className={cx(btnSecondary, 'w-10 px-0')} aria-label="Previous month">
+            <ChevronLeft className="size-4" />
+          </button>
+          <select className={cx(selectCls, 'min-w-[8.5rem]')} value={month} aria-label="Month" onChange={(e) => goMonth(Number(e.target.value))}>
+            {SHORT.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
+          </select>
+          <select className={cx(selectCls, 'w-[5.75rem]')} value={year} aria-label="Year" onChange={(e) => setYear(Number(e.target.value))}>
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+          <button type="button" onClick={() => shiftMonth(1)} className={cx(btnSecondary, 'w-10 px-0')} aria-label="Next month">
+            <ChevronRight className="size-4" />
+          </button>
+        </div>
       </PageHeader>
 
       {error && <div role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
@@ -1013,6 +1035,19 @@ export default function PaySlipProcess() {
       <div className="flex flex-wrap items-center gap-3">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search employee" className={cx(fieldCls, 'max-w-xs')} />
         <Legend />
+        <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-petrol-100 bg-petrol-50 px-3 py-2 sm:ml-auto sm:w-auto">
+          <p className="text-sm font-semibold text-petrol-800">{SHORT[month - 1]} {year}</p>
+          <span className="text-sm text-petrol-700">{dueThisMonth.length} due</span>
+          <button type="button" onClick={() => startPay(dueThisMonth)} disabled={!dueThisMonth.length} className={btnPrimary}>
+            Pay {SHORT[month - 1]}
+          </button>
+          <button type="button" onClick={() => setMarkFor(recordThisMonth)} disabled={!recordThisMonth.length} className={btnSecondary}>
+            <Check className="size-4" /> Record paid
+          </button>
+          <button type="button" onClick={() => downloadPayrollReportPdf({ year, month }).catch((err) => setError(err.response?.data?.message || 'Could not download this month'))} className={btnSecondary}>
+            <Download className="size-4" /> Month PDF
+          </button>
+        </div>
         {picked.length > 0 && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="text-sm text-graphite-600">{picked.length} selected</span>
@@ -1033,8 +1068,8 @@ export default function PaySlipProcess() {
                 <tr className="border-b border-graphite-100 bg-graphite-50 text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
                   <th className="sticky left-0 z-10 bg-graphite-50 px-4 py-3">Employee</th>
                   {SHORT.map((name, i) => (
-                    <th key={name} className="px-1 py-3 text-center font-semibold">
-                      <button type="button" onClick={() => selectColumn(i + 1)} className="rounded-md px-1 hover:bg-white hover:text-petrol-700" title={`Select due ${name}`}>
+                    <th key={name} className={cx('px-1 py-3 text-center font-semibold', month === i + 1 && 'bg-petrol-50 text-petrol-800')}>
+                      <button type="button" onClick={() => goMonth(i + 1)} className={cx('rounded-md px-2 py-1', month === i + 1 ? 'bg-petrol-600 text-white' : 'hover:bg-white hover:text-petrol-700')} aria-pressed={month === i + 1}>
                         {name}
                       </button>
                     </th>
@@ -1058,14 +1093,16 @@ export default function PaySlipProcess() {
                             type="button"
                             disabled={cell.state === 'na' || cell.state === 'future'}
                             onClick={(e) => {
+                              setMonth(cell.month);
                               if (e.shiftKey || e.metaKey || e.ctrlKey) toggleSelect(row, cell);
                               else setFocus({ row, cell });
                             }}
                             className={cx(
                               'flex h-11 w-full flex-col items-center justify-center rounded-lg text-[11px] font-semibold leading-tight transition',
                               CELL[cell.state] || CELL.future,
-                              on && 'ring-2 ring-petrol-600',
-                              marked && 'ring-2 ring-saffron-400',
+                              cell.month === month && 'outline outline-2 outline-petrol-600',
+                              on && 'outline-petrol-800',
+                              marked && 'outline outline-2 outline-saffron-400',
                               (cell.state === 'na' || cell.state === 'future') && 'cursor-default',
                             )}
                             title={cellTitle(cell)}
