@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Banknote, Printer, RotateCcw, Search, Wallet } from 'lucide-react';
 import logo from '../assets/trikon-logo.png';
 import { downloadInstallmentReceipt, getInstallmentReport } from '../api/flatSale';
@@ -20,10 +21,22 @@ function asList(data) {
   return Array.isArray(data) ? data : listOf(data);
 }
 
+function addDays(iso, n) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
 function isOverdue(row, today) {
   if (num(row.installmentDue) <= 0) return false;
   const d = row.installmentDate ? String(row.installmentDate).slice(0, 10) : '';
   return d && d < today;
+}
+
+function isUpcoming(row, today) {
+  if (num(row.installmentDue) <= 0 || isOverdue(row, today)) return false;
+  const d = row.installmentDate ? String(row.installmentDate).slice(0, 10) : '';
+  return Boolean(d) && d <= addDays(today, 30);
 }
 
 function instStatus(row, today) {
@@ -78,7 +91,11 @@ export default function InstallmentReport() {
 
   const [filterProject, setFilterProject] = useState('');
   const [filterCustomer, setFilterCustomer] = useState('');
-  const [filterStatus, setFilterStatus] = useState('');
+  const [params] = useSearchParams();
+  const initialStatus = params.get('status');
+  const [filterStatus, setFilterStatus] = useState(
+    ['Overdue', 'Upcoming', 'Due', 'Paid'].includes(initialStatus) ? initialStatus : '',
+  );
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [search, setSearch] = useState('');
@@ -117,7 +134,9 @@ export default function InstallmentReport() {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
       if (filterCustomer && r.customerName !== filterCustomer) return false;
-      if (filterStatus && instStatus(r, today) !== filterStatus) return false;
+      if (filterStatus === 'Upcoming') {
+        if (!isUpcoming(r, today)) return false;
+      } else if (filterStatus && instStatus(r, today) !== filterStatus) return false;
       if (!q) return true;
       return [r.customerName, projectName(r, projects), unitNo(r), r.salesBy]
         .filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
@@ -252,7 +271,7 @@ export default function InstallmentReport() {
           <div className={`${cardClass} p-4`}>
             <div className="flex flex-wrap items-center gap-2">
               <Chip active={!filterStatus} onClick={() => setFilterStatus('')}>All</Chip>
-              {['Due', 'Overdue', 'Paid'].map((s) => (
+              {['Upcoming', 'Due', 'Overdue', 'Paid'].map((s) => (
                 <Chip key={s} active={filterStatus === s} onClick={() => setFilterStatus(s)}>{s}</Chip>
               ))}
               {projects.length > 0 && (

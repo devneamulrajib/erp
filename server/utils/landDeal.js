@@ -25,9 +25,10 @@ const HOW = {
   salesReceived: 'Sales received is cash already collected from buyers. The sale price is the full agreed amount, including what is still due.',
   upcoming: 'Upcoming collections are customer installments (and land-sale dates) due in the next 30 days, including today.',
   overdue: 'Overdue is customer money whose date has passed and is not fully paid.',
-  profit: 'Profit is the sale price minus total invested, added up where the sale price is higher.',
-  loss: 'Loss is total invested minus the sale price, added up where the cost is higher.',
-  landOnce: 'When a building uses our own land, that land cost is shown on the building. The total at the top counts it once. Profit on that building uses the land cost; the land project does not subtract it again.',
+  profit: 'Profit is the sale price of what is already sold, minus that share of the cost, added up where the sale price is higher.',
+  loss: 'Loss is that same comparison where the sold share cost more than its sale price. Unsold land and unsold flats are not a loss.',
+  unsold: 'Unsold investment is money still in land and buildings that have not been sold. Sell above that amount to make a profit.',
+  landOnce: 'When a building uses our own land, that land cost is shown on the building. The company total counts it once.',
 };
 
 function unitLabel(value) {
@@ -345,6 +346,124 @@ function soldStatusOf(project, sales) {
   return 'Part sold';
 }
 
+// Profit and loss are realised only. A missing sale price is not treated as zero.
+// Land part-sales use area. Buildings use an equal share of cost per flat.
+// Without a way to split the cost, only a fully sold deal is counted.
+function judgeSale({ invested, salePrice, share, fullySold, canProrate }) {
+  const price = round2(salePrice);
+  const cost = round2(Math.max(0, invested));
+  const hasPrice = price > 0.5;
+  const canCount = fullySold || (canProrate && share > 0 && hasPrice);
+  if (!hasPrice || !canCount) {
+    return {
+      realised: null,
+      profitAmount: 0,
+      lossAmount: 0,
+      unsoldInvestment: cost,
+      breakEven: cost,
+      outcome: 'unsold',
+      soldShare: 0,
+    };
+  }
+  const used = fullySold ? 1 : Math.min(1, Math.max(0, share));
+  const costSold = round2(cost * used);
+  const realised = round2(price - costSold);
+  let outcome = 'sold-even';
+  if (!fullySold && used < 0.999) outcome = 'partial';
+  else if (realised > 0.5) outcome = 'sold-profit';
+  else if (realised < -0.5) outcome = 'sold-loss';
+  return {
+    realised,
+    profitAmount: realised > 0.5 ? realised : 0,
+    lossAmount: realised < -0.5 ? round2(-realised) : 0,
+    unsoldInvestment: round2(Math.max(0, cost - costSold)),
+    breakEven: round2(Math.max(0, cost - price)),
+    outcome,
+    soldShare: used,
+  };
+}
+
+function saleFacts(row, landSales, flatPrice, units) {
+  const sales = landSales || [];
+  const area = num(row.areaValue);
+  const soldArea = sales.reduce((s, r) => s + (r.whole ? (area || num(r.saleArea)) : num(r.saleArea)), 0);
+  const landPrice = round2(sales.reduce((s, r) => s + num(r.salePrice), 0));
+  const whole = sales.some((r) => r.whole) || (area > 0 && soldArea + 0.0001 >= area && sales.length > 0);
+  if (row.category === 'Land') {
+    return {
+      salePrice: landPrice,
+      share: area > 0 ? soldArea / area : 0,
+      fullySold: whole && landPrice > 0.5,
+      canProrate: area > 0 && soldArea > 0 && !whole,
+    };
+  }
+  const sold = num(units?.sold);
+  const listed = num(units?.total);
+  const planned = num(row.totalUnits);
+  const total = listed > 0 ? listed : planned;
+  const fully = total > 0 && sold >= total && listed > 0 && num(units?.available) === 0 && num(units?.booked) === 0;
+  return {
+    salePrice: round2(flatPrice),
+    share: total > 0 ? sold / total : 0,
+    fullySold: fully && flatPrice > 0.5,
+    canProrate: total > 0 && sold > 0 && !fully,
+  };
+}
+
+// Own-cost judgement first, then a building takes the unsold cost of land it uses
+// so that money is not counted twice and is not called a loss before it is sold.
+function finishRealised(rows, nameOf = new Map()) {
+  const judged = new Map();
+  rows.forEach((row) => {
+    const facts = saleFacts(row, row._landSales, row._flatPrice, row.units);
+    const own = judgeSale({ invested: num(row.cost), ...facts });
+    judged.set(Number(row.id), { facts, own });
+    Object.assign(row, own, { salePrice: facts.salePrice });
+    row.invested = round2(num(row.cost));
+    row.linkedLandCost = 0;
+    row.costInBuilding = false;
+    row.countedInBuilding = null;
+    row.linkedLand = null;
+  });
+
+  const claimed = new Set();
+  rows.filter((r) => r.category === 'Building' && r.linkedLandId).forEach((building) => {
+    const landId = Number(building.linkedLandId);
+    const land = rows.find((r) => Number(r.id) === landId);
+    if (!land || claimed.has(landId)) {
+      building.landAlreadyUsed = claimed.has(landId);
+      return;
+    }
+    const landJudge = judged.get(landId);
+    if (!landJudge || landJudge.own.outcome === 'sold-profit' || landJudge.own.outcome === 'sold-loss' || landJudge.own.outcome === 'sold-even') {
+      return;
+    }
+    claimed.add(landId);
+    const moved = land.unsoldInvestment;
+    land.unsoldInvestment = 0;
+    land.costInBuilding = true;
+    land.breakEven = 0;
+    const meta = nameOf.get(landId) || { id: landId, name: land.name, code: land.code };
+    building.linkedLand = { id: meta.id, name: meta.name, code: meta.code };
+    building.linkedLandCost = moved;
+    building.countedInBuilding = null;
+    land.countedInBuilding = { id: building.id, name: building.name, code: building.code };
+    const facts = judged.get(Number(building.id)).facts;
+    const combined = judgeSale({ invested: num(building.cost) + moved, ...facts });
+    Object.assign(building, combined);
+    building.invested = round2(num(building.cost) + moved);
+    building.salePrice = facts.salePrice;
+  });
+
+  rows.forEach((row) => {
+    if (row.outcome === 'partial' && row.realised != null && row.realised > 0.5) row.partialTone = 'profit';
+    else if (row.outcome === 'partial' && row.realised != null && row.realised < -0.5) row.partialTone = 'loss';
+    else row.partialTone = null;
+    delete row._landSales;
+    delete row._flatPrice;
+  });
+}
+
 function nextPayDate(installments, today) {
   const open = (installments || [])
     .filter((r) => num(r.amount) - num(r.paidAmount) > 0.009 && r.dueDate)
@@ -535,7 +654,7 @@ async function enrichTracking(rows) {
     }).catch(() => []) : [],
     ids.length && FlatSale ? FlatSale.findAll({
       where: { projectId: { [Op.in]: ids } },
-      attributes: ['id', 'projectId'],
+      attributes: ['id', 'projectId', 'grandTotal'],
       raw: true,
     }).catch(() => []) : [],
   ]);
@@ -639,39 +758,15 @@ async function enrichTracking(rows) {
     }
   });
 
-  const costOf = new Map(rows.map((r) => [Number(r.id), num(r.cost)]));
-  const claimed = new Set();
-  rows.filter((r) => r.category === 'Building' && r.linkedLandId).forEach((r) => {
-    const landId = Number(r.linkedLandId);
-    if (claimed.has(landId) || !costOf.has(landId)) {
-      r.linkedLandCost = 0;
-      r.landAlreadyUsed = claimed.has(landId);
-      return;
-    }
-    claimed.add(landId);
-    r.linkedLandCost = costOf.get(landId);
-    const land = nameOf.get(landId);
-    r.linkedLand = land ? { id: land.id, name: land.name, code: land.code } : { id: landId };
+  const flatPrice = {};
+  flatSales.forEach((s) => {
+    flatPrice[s.projectId] = num(flatPrice[s.projectId]) + num(s.grandTotal);
   });
-  rows.forEach((r) => {
-    if (r.linkedLandCost == null) r.linkedLandCost = 0;
-    const absorbed = r.category === 'Land' && claimed.has(Number(r.id));
-    r.costInBuilding = absorbed;
-    if (absorbed) {
-      const building = rows.find((b) => Number(b.linkedLandId) === Number(r.id) && b.linkedLandCost > 0);
-      r.countedInBuilding = building ? { id: building.id, name: building.name, code: building.code } : null;
-    } else {
-      r.countedInBuilding = null;
-    }
-    const basis = absorbed ? 0 : round2(num(r.cost) + num(r.linkedLandCost));
-    r.invested = r.category === 'Building'
-      ? round2(num(r.cost) + num(r.linkedLandCost))
-      : round2(num(r.cost));
-    const result = round2(num(r.revenue) - basis);
-    r.result = result;
-    r.profitAmount = result > 0 ? result : 0;
-    r.lossAmount = result < 0 ? round2(-result) : 0;
+  rows.forEach((row) => {
+    row._landSales = salesByProject.get(Number(row.id)) || [];
+    row._flatPrice = num(flatPrice[row.id]);
   });
+  finishRealised(rows, nameOf);
 
   const landProjects = rows.filter((r) => r.category === 'Land');
   const sum = (list, key) => round2(list.reduce((s, r) => s + num(r[key]), 0));
@@ -690,6 +785,8 @@ async function enrichTracking(rows) {
       overdueAmount: sum(rows, 'overdueAmount'),
       profitAmount: sum(rows, 'profitAmount'),
       lossAmount: sum(rows, 'lossAmount'),
+      realisedNet: round2(sum(rows, 'profitAmount') - sum(rows, 'lossAmount')),
+      unsoldInvestment: sum(rows, 'unsoldInvestment'),
       landSold: landProjects.filter((r) => r.soldStatus === 'Sold').length,
       landAvailable: landProjects.filter((r) => r.soldStatus !== 'Sold').length,
       landPartSold: landProjects.filter((r) => r.soldStatus === 'Part sold').length,
@@ -702,6 +799,103 @@ async function enrichTracking(rows) {
   };
 }
 
+// Used by Project P&L and the project dashboard so profit/loss means the same
+// thing as on the Projects page. `cost` and `revenue` on each row stay the
+// accounting figures. Realised fields are added beside them.
+async function applyRealised(rows) {
+  if (!rows.length) {
+    return { profitAmount: 0, lossAmount: 0, realisedNet: 0, unsoldInvestment: 0 };
+  }
+  const { Project, Flat, FlatSale } = models();
+  const ids = rows.map((r) => Number(r.id)).filter(Boolean);
+  const meta = await Project.findAll({
+    where: { id: { [Op.in]: ids.length ? ids : [0] } },
+    attributes: ['id', 'name', 'code', 'category', 'areaValue', 'linkedLandId', 'totalUnits'],
+    raw: true,
+  });
+  const metaById = new Map(meta.map((p) => [Number(p.id), p]));
+  const linkedIds = meta.map((p) => Number(p.linkedLandId)).filter((id) => id && !metaById.has(id));
+  if (linkedIds.length) {
+    const extra = await Project.findAll({
+      where: { id: { [Op.in]: linkedIds } },
+      attributes: ['id', 'name', 'code', 'category', 'areaValue', 'linkedLandId', 'totalUnits'],
+      raw: true,
+    });
+    extra.forEach((p) => metaById.set(Number(p.id), p));
+  }
+  const allIds = [...metaById.keys()];
+  const [landSales, flats, flatSales] = await Promise.all([
+    loadSales(allIds),
+    Flat ? Flat.findAll({
+      where: { projectId: { [Op.in]: allIds.length ? allIds : [0] } },
+      attributes: ['projectId', 'status'],
+      raw: true,
+    }).catch(() => []) : [],
+    FlatSale ? FlatSale.findAll({
+      where: { projectId: { [Op.in]: allIds.length ? allIds : [0] } },
+      attributes: ['projectId', 'grandTotal'],
+      raw: true,
+    }).catch(() => []) : [],
+  ]);
+  const salesBy = groupBy(landSales, 'projectId');
+  const units = {};
+  flats.forEach((f) => {
+    const cur = units[f.projectId] || { total: 0, available: 0, booked: 0, sold: 0 };
+    cur.total += 1;
+    if (f.status === 'Sold') cur.sold += 1;
+    else if (f.status === 'Booked') cur.booked += 1;
+    else cur.available += 1;
+    units[f.projectId] = cur;
+  });
+  const flatPrice = {};
+  flatSales.forEach((s) => {
+    flatPrice[s.projectId] = num(flatPrice[s.projectId]) + num(s.grandTotal);
+  });
+  const present = new Set(rows.map((r) => Number(r.id)));
+  const work = rows.map((row) => {
+    const info = metaById.get(Number(row.id)) || {};
+    row.category = row.category || (info.category === 'Land' ? 'Land' : 'Building');
+    row.areaValue = row.areaValue == null ? info.areaValue : row.areaValue;
+    row.linkedLandId = row.linkedLandId == null ? info.linkedLandId : row.linkedLandId;
+    row.totalUnits = row.totalUnits == null ? info.totalUnits : row.totalUnits;
+    row.name = row.name || info.name;
+    row.code = row.code || info.code;
+    row.units = row.units || units[row.id] || { total: 0, available: 0, booked: 0, sold: 0 };
+    row._landSales = salesBy.get(Number(row.id)) || [];
+    row._flatPrice = num(flatPrice[row.id]);
+    return row;
+  });
+  linkedIds.forEach((id) => {
+    if (present.has(id)) return;
+    const info = metaById.get(id);
+    if (!info) return;
+    work.push({
+      id,
+      name: info.name,
+      code: info.code,
+      category: info.category === 'Land' ? 'Land' : 'Building',
+      areaValue: info.areaValue,
+      linkedLandId: info.linkedLandId,
+      totalUnits: info.totalUnits,
+      cost: 0,
+      units: units[id] || { total: 0, available: 0, booked: 0, sold: 0 },
+      _landSales: salesBy.get(id) || [],
+      _flatPrice: num(flatPrice[id]),
+    });
+  });
+  // Linked land that is not in this list has no cost here. Callers that need
+  // the building to include it pass that land row with its own cost.
+  finishRealised(work, metaById);
+  const mine = work.filter((r) => present.has(Number(r.id)));
+  const sum = (key) => round2(mine.reduce((s, r) => s + num(r[key]), 0));
+  return {
+    profitAmount: sum('profitAmount'),
+    lossAmount: sum('lossAmount'),
+    realisedNet: round2(sum('profitAmount') - sum('lossAmount')),
+    unsoldInvestment: sum('unsoldInvestment'),
+  };
+}
+
 module.exports = {
   HOW,
   UNITS,
@@ -711,6 +905,7 @@ module.exports = {
   dealOptions,
   dealSnapshot,
   enrichTracking,
+  applyRealised,
   areaLabel,
   paidToSeller,
   stillOwed,

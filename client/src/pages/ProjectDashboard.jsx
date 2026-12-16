@@ -24,7 +24,7 @@ export default function ProjectDashboard() {
     <DashFrame
       nav={<ProjectSubNav />}
       title="Project"
-      description={`Revenue, cost and profit for ${period.toLowerCase()}. The same figures as Project P&L.`}
+      description={`Revenue and cost for ${period.toLowerCase()}. Profit counts only what is already sold.`}
       actions={(
         <>
           <RangeTabs value={range} onChange={setRange} />
@@ -43,7 +43,7 @@ export default function ProjectDashboard() {
             <Kpi label="Running" value={formatCount(data.running)} hint={`${formatCount(data.total)} projects`} icon={FolderKanban} tone="blue" to="/project-module/projects" />
             <Kpi label="Revenue" value={formatTaka(data.revenue)} hint={period} icon={TrendingUp} tone="green" to="/project-module/project-financials" />
             <Kpi label="Total invested" value={formatTaka(data.cost)} hint={period} icon={Wallet} tone="amber" to="/project-module/project-financials" />
-            <Kpi label="Profit" value={formatTaka(data.profit)} hint={`Sales received ${formatTaka(data.collected)}`} icon={Scale} tone={data.profit < 0 ? 'red' : 'green'} to="/project-module/project-financials" />
+            <Kpi label="Profit / loss" value={formatTaka(data.profit)} hint="Only on deals already sold" icon={Scale} tone={data.profit < 0 ? 'red' : 'green'} to="/project-module/projects?result=profit" />
             <Kpi label="Needs attention" value={formatCount(data.attention)} hint="Over budget, on hold, or past the end date" icon={AlertTriangle} tone="red" />
           </KpiRow>
 
@@ -99,7 +99,7 @@ export default function ProjectDashboard() {
                   },
                   { key: 'revenue', label: 'Revenue', align: 'right', render: (p) => formatTaka(p.revenue) },
                   { key: 'cost', label: 'Cost', align: 'right', render: (p) => formatTaka(p.cost) },
-                  { key: 'profit', label: 'Profit', align: 'right', render: (p) => formatTaka(p.profit) },
+                  { key: 'profit', label: 'Profit / loss', align: 'right', render: (p) => (p.profit == null ? 'Not sold' : formatTaka(p.profit)) },
                   {
                     key: 'tasks',
                     label: 'Tasks',

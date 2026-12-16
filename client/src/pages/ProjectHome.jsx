@@ -1,7 +1,7 @@
 // Projects — land deals and buildings in one list.
 // Money figures come from GET /api/projects/tracking/summary, which uses Project P&L.
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Building2,
@@ -21,7 +21,6 @@ import { getProjectsTrackingSummary } from '../api/project';
 import {
   EmptyState,
   ErrorBanner,
-  KpiCard,
   PageHeader,
   PageShell,
   TableSkeleton,
@@ -29,6 +28,7 @@ import {
   cardClass,
   inputClass,
 } from '../components/inventory/AdjustmentKit';
+import KpiLink, { MiniBar, MiniRing, KPI_TONE } from '../components/KpiLink';
 
 const money = (v) => `${Number(v) < 0 ? '-' : ''}\u09f3${Math.abs(Number(v) || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
 const count = (v) => Number(v || 0).toLocaleString('en-BD');
@@ -55,6 +55,9 @@ const CHIPS = [
   { key: 'overBudget', label: 'Over budget' },
   { key: 'overdue', label: 'Overdue' },
   { key: 'complete', label: 'Complete' },
+  { key: 'profit', label: 'In profit' },
+  { key: 'loss', label: 'At a loss' },
+  { key: 'unsold', label: 'Unsold' },
 ];
 
 const STATUS_PILL = {
@@ -92,7 +95,40 @@ function matchesChip(row, chip) {
   if (chip === 'overdue') {
     return Number(row.overdueAmount) > 0 || (row.attention || []).some((a) => a.key === 'overdue' || a.key === 'sellerOverdue');
   }
+  if (chip === 'profit') return row.outcome === 'sold-profit' || row.partialTone === 'profit';
+  if (chip === 'loss') return row.outcome === 'sold-loss' || row.partialTone === 'loss';
+  if (chip === 'unsold') return row.outcome === 'unsold' || row.outcome === 'partial' || Number(row.unsoldInvestment) > 0;
   return true;
+}
+
+function resultCopy(row) {
+  if (row.costInBuilding) {
+    return {
+      text: `This land’s cost is included in ${row.countedInBuilding?.name || 'the building'}. Company total counts it once.`,
+      tone: 'text-slate-500',
+    };
+  }
+  if (row.outcome === 'sold-profit') {
+    return { text: `Profit ${money(row.profitAmount)}`, tone: 'text-emerald-800' };
+  }
+  if (row.outcome === 'sold-loss') {
+    return { text: `Loss ${money(row.lossAmount)}`, tone: 'text-rose-700' };
+  }
+  if (row.outcome === 'sold-even') {
+    return { text: 'Sold · the sale price matches the cost', tone: 'text-slate-500' };
+  }
+  if (row.outcome === 'partial') {
+    const bit = row.partialTone === 'profit'
+      ? `Sold part is a profit of ${money(row.profitAmount)}. `
+      : row.partialTone === 'loss'
+        ? `Sold part is a loss of ${money(row.lossAmount)}. `
+        : '';
+    return {
+      text: `${bit}Sell the rest for at least ${money(row.breakEven)} to make a profit.`,
+      tone: 'text-slate-600',
+    };
+  }
+  return { text: `Sell above ${money(row.breakEven ?? row.invested)} to make a profit`, tone: 'text-slate-600' };
 }
 
 function Fact({ label, value, warn }) {
@@ -176,23 +212,10 @@ function ProjectCard({ row, onOpen }) {
             label="Flats sold / available"
             value={`${count(row.units?.sold)} / ${count(row.units?.available)}`}
           />
-          <Fact
-            label={row.result < 0 ? 'Loss' : 'Profit'}
-            value={money(Math.abs(row.result || 0))}
-            warn={row.result < 0}
-          />
         </dl>
       )}
 
-      {land && (
-        <p className={`mt-3 text-xs ${row.result < 0 ? 'text-rose-700' : 'text-slate-500'}`}>
-          {row.costInBuilding
-            ? `This land’s cost is included in ${row.countedInBuilding?.name || 'the building'}. Company total counts it once.`
-            : row.result < 0
-              ? `Loss ${money(Math.abs(row.result))} · sale price minus total invested`
-              : `Profit ${money(row.result || 0)} · sale price minus total invested`}
-        </p>
-      )}
+      <p className={`mt-3 text-xs ${resultCopy(row).tone}`}>{resultCopy(row).text}</p>
       {!land && row.linkedLandCost > 0 && (
         <p className="mt-3 text-xs text-slate-500">
           Includes {money(row.linkedLandCost)} already paid for the land. Not added again in the company total.
@@ -210,13 +233,31 @@ function ProjectCard({ row, onOpen }) {
 
 export default function ProjectHome() {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const category = params.get('type') === 'Land' || params.get('type') === 'Building' ? params.get('type') : 'all';
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [chip, setChip] = useState('all');
-  const [category, setCategory] = useState('all');
+  const [chip, setChip] = useState(() => {
+    const r = params.get('result');
+    return r === 'profit' || r === 'loss' || r === 'unsold' ? r : 'all';
+  });
   const [search, setSearch] = useState('');
   const [view, setView] = useState('cards');
+
+  const setType = (type) => {
+    const next = new URLSearchParams(params);
+    if (!type || type === 'all') next.delete('type');
+    else next.set('type', type);
+    setParams(next, { replace: true });
+  };
+  const chooseChip = (key) => {
+    setChip(key);
+    const next = new URLSearchParams(params);
+    if (key === 'profit' || key === 'loss' || key === 'unsold') next.set('result', key);
+    else next.delete('result');
+    setParams(next, { replace: true });
+  };
 
   const load = () => {
     setLoading(true);
@@ -260,32 +301,90 @@ export default function ProjectHome() {
       {error && <ErrorBanner message={error} onRetry={load} />}
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <KpiCard label="Total invested" value={loading ? '—' : money(totals.invested)} hint="Money already paid · matches P&L" icon={Scale} tone="forest" loading={loading} />
-        <KpiCard label="Sales received" value={loading ? '—' : money(totals.salesReceived)} hint={loading ? '' : `Sale price ${money(totals.salesValue)}`} icon={Wallet} tone="lime" loading={loading} />
-        <KpiCard label="Upcoming collections" value={loading ? '—' : money(totals.upcomingCollections)} hint="Customers, next 30 days" icon={CalendarClock} tone="slate" loading={loading} />
-        <KpiCard label="Overdue amount" value={loading ? '—' : money(totals.overdueAmount)} hint="Customer money past its date" icon={AlertTriangle} tone="amber" loading={loading} />
-        <KpiCard
+        <KpiLink
+          to="/project-module/project-financials"
+          label="Total invested"
+          value={loading ? '—' : money(totals.invested)}
+          hint="Money already paid · matches P&L"
+          icon={Scale}
+          tone="forest"
+          loading={loading}
+          bar={<MiniBar value={Number(totals.invested) - Number(totals.unsoldInvestment || 0)} total={totals.invested} color={KPI_TONE.forest.bar} />}
+        />
+        <KpiLink
+          to="/sell"
+          label="Sales received"
+          value={loading ? '—' : money(totals.salesReceived)}
+          hint={loading ? '' : `Sale price ${money(totals.salesValue)}`}
+          icon={Wallet}
+          tone="lime"
+          loading={loading}
+          bar={<MiniBar value={totals.salesReceived} total={totals.salesValue} color={KPI_TONE.lime.bar} />}
+        />
+        <KpiLink
+          to="/inventory-module/installment-report?status=Upcoming"
+          label="Upcoming collections"
+          value={loading ? '—' : money(totals.upcomingCollections)}
+          hint="Customers, next 30 days"
+          icon={CalendarClock}
+          tone="slate"
+          loading={loading}
+          bar={<MiniBar value={totals.upcomingCollections} total={Number(totals.upcomingCollections || 0) + Number(totals.overdueAmount || 0)} color={KPI_TONE.slate.bar} />}
+        />
+        <KpiLink
+          to="/inventory-module/installment-report?status=Overdue"
+          label="Overdue amount"
+          value={loading ? '—' : money(totals.overdueAmount)}
+          hint="Customer money past its date"
+          icon={AlertTriangle}
+          tone="amber"
+          loading={loading}
+          bar={<MiniBar value={totals.overdueAmount} total={Number(totals.upcomingCollections || 0) + Number(totals.overdueAmount || 0)} color={KPI_TONE.amber.bar} />}
+        />
+        <KpiLink
           label="Land sold / available"
           value={loading ? '—' : `${count(totals.landSold)} / ${count(totals.landAvailable)}`}
-          hint={totals.landPartSold ? `${count(totals.landPartSold)} partly sold, still counted as available` : 'Whole land deals'}
+          hint={totals.landPartSold ? `${count(totals.landPartSold)} partly sold` : 'Whole land deals'}
           icon={Landmark}
           tone="slate"
           loading={loading}
+          onClick={() => setType('Land')}
+          ring={<MiniRing value={totals.landSold} total={Number(totals.landSold || 0) + Number(totals.landAvailable || 0)} color={KPI_TONE.forest.bar} />}
         />
-        <KpiCard
+        <KpiLink
+          to="/inventory-module/flat"
           label="Flats sold / available"
           value={loading ? '—' : `${count(totals.flatsSold)} / ${count(totals.flatsAvailable)}`}
           hint={totals.flatsBooked ? `${count(totals.flatsBooked)} booked` : 'From flats & plots'}
           icon={Building2}
           tone="slate"
           loading={loading}
+          ring={<MiniRing value={totals.flatsSold} total={Number(totals.flatsSold || 0) + Number(totals.flatsAvailable || 0) + Number(totals.flatsBooked || 0)} color={KPI_TONE.lime.bar} />}
         />
-        <KpiCard label="Profit" value={loading ? '—' : money(totals.profitAmount)} hint="Sale price above total invested" icon={TrendingUp} tone="forest" loading={loading} />
-        <KpiCard label="Loss" value={loading ? '—' : money(totals.lossAmount)} hint="Total invested above the sale price" icon={TrendingDown} tone="rose" loading={loading} />
+        <KpiLink
+          label="Profit / loss"
+          value={loading ? '—' : money(totals.realisedNet)}
+          hint={loading ? '' : `Profit ${money(totals.profitAmount)} · loss ${money(totals.lossAmount)} · sold only`}
+          icon={Number(totals.realisedNet) < 0 ? TrendingDown : TrendingUp}
+          tone={Number(totals.realisedNet) < 0 ? 'rose' : 'forest'}
+          loading={loading}
+          onClick={() => chooseChip(Number(totals.realisedNet) < 0 ? 'loss' : 'profit')}
+          bar={<MiniBar value={Math.abs(Number(totals.realisedNet) || 0)} total={Number(totals.profitAmount || 0) + Number(totals.lossAmount || 0)} color={Number(totals.realisedNet) < 0 ? KPI_TONE.rose.bar : KPI_TONE.forest.bar} />}
+        />
+        <KpiLink
+          label="Unsold investment"
+          value={loading ? '—' : money(totals.unsoldInvestment)}
+          hint="Sell above this to make a profit"
+          icon={Landmark}
+          tone="amber"
+          loading={loading}
+          onClick={() => chooseChip('unsold')}
+          bar={<MiniBar value={totals.unsoldInvestment} total={totals.invested} color={KPI_TONE.amber.bar} />}
+        />
       </div>
 
       <p className="text-xs leading-relaxed text-slate-500">
-        Total invested is money already paid, and it matches Project P&L. Sales received is cash from buyers. Profit is the sale price minus total invested; loss is the shortfall when the cost is higher. A building on our own land shows that land’s cost, and the total above counts it once.
+        Total invested is money already paid, and it matches Project P&L. Profit and loss count only what is already sold: the sale price of that part, minus its share of the cost. Unsold land and unsold flats are not a loss. Unsold investment is the money still waiting for a sale — sell above it to make a profit. A part sale uses the land area, or an equal share of the cost per flat. A building on our own land includes that land’s cost once.
       </p>
 
       {payments.length > 0 && (
@@ -319,7 +418,7 @@ export default function ProjectHome() {
               <button
                 key={c.key}
                 type="button"
-                onClick={() => setChip(c.key)}
+                onClick={() => chooseChip(c.key)}
                 className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                   chip === c.key ? 'bg-forest text-lime-200' : 'bg-stone-100 text-slate-600 hover:bg-stone-200'
                 }`}
@@ -334,7 +433,7 @@ export default function ProjectHome() {
                 <button
                   key={c.key}
                   type="button"
-                  onClick={() => setCategory(c.key)}
+                  onClick={() => setType(c.key)}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                     category === c.key ? 'bg-forest text-white' : 'text-slate-600 hover:bg-stone-50'
                   }`}
@@ -377,7 +476,7 @@ export default function ProjectHome() {
             actionLabel={data?.projects?.length ? undefined : 'New project'}
             onAction={data?.projects?.length ? undefined : () => navigate('/project-module/projects/new')}
             resetLabel={data?.projects?.length ? 'Clear filters' : undefined}
-            onReset={data?.projects?.length ? () => { setChip('all'); setCategory('all'); setSearch(''); } : undefined}
+            onReset={data?.projects?.length ? () => { chooseChip('all'); setType('all'); setSearch(''); } : undefined}
           />
         </div>
       ) : view === 'cards' ? (
@@ -394,7 +493,7 @@ export default function ProjectHome() {
                 <th className="px-4 py-3 text-right">Total invested</th>
                 <th className="px-4 py-3 text-right">Sales received</th>
                 <th className="px-4 py-3 text-right">Still owed / overdue</th>
-                <th className="px-4 py-3 text-right">Profit / loss</th>
+                  <th className="px-4 py-3 text-right">Result</th>
               </tr>
             </thead>
             <tbody>
@@ -413,9 +512,7 @@ export default function ProjectHome() {
                     {row.category === 'Land' ? money(row.stillOwed) : money(row.overdueAmount)}
                     {row.nextPayDate && row.category === 'Land' ? <p className="text-[11px] text-slate-500">{fmtDate(row.nextPayDate)}</p> : null}
                   </td>
-                  <td className={`px-4 py-3 text-right tabular-nums ${row.result < 0 ? 'text-rose-700' : 'text-slate-800'}`}>
-                    {row.result < 0 ? `Loss ${money(Math.abs(row.result))}` : money(row.result || 0)}
-                  </td>
+                  <td className={`px-4 py-3 text-right text-xs ${resultCopy(row).tone}`}>{resultCopy(row).text}</td>
                 </tr>
               ))}
             </tbody>
