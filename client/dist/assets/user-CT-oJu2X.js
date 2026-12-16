@@ -1,1 +1,0 @@
-import{Mt as e}from"./index-Cs07zyN0.js";async function t(){return(await e.get(`/users`)).data}export{t};

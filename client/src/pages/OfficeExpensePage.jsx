@@ -6,7 +6,6 @@ import {
   Check,
   AlertCircle,
   X,
-  Receipt,
   FileText,
   ArrowLeft,
   HelpCircle,
@@ -20,7 +19,6 @@ import {
   XCircle,
   Search,
   Lock,
-  RotateCcw,
   ChevronDown,
   SlidersHorizontal,
   Wallet,
@@ -55,15 +53,15 @@ const LAST_CREDIT_KEY = 'officeExpense:lastCreditByMethod';
 const LIST_PREVIEW_ROWS = 10;
 
 const inputClass =
-  'w-full bg-white border border-stone-200 rounded-lg px-3 h-10 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-forest/15 focus:border-forest transition-colors';
-const labelClass = 'block text-xs font-medium text-slate-600 mb-1.5';
+  'h-10 w-full rounded-lg border border-stone-200 bg-white px-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-forest/40 focus:ring-4 focus:ring-forest/10';
+const labelClass = 'mb-1.5 block text-[13px] font-medium text-slate-700';
 const cardClass = 'rounded-2xl border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]';
 const btnOutline =
-  'inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-stone-50 disabled:opacity-60';
+  'inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-3.5 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 disabled:opacity-60';
 const btnPrimary =
-  'inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-forest px-3.5 text-sm font-medium text-white transition-colors hover:bg-forest-900 disabled:opacity-60';
+  'inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-forest px-4 text-sm font-semibold text-white transition hover:bg-forest-900 disabled:opacity-60';
 const filterInput =
-  'h-9 rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-forest/15 focus:border-forest';
+  'h-9 w-full rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-slate-700 outline-none focus:border-forest/40 focus:ring-4 focus:ring-forest/10 md:w-auto';
 
 const STATUS = {
   approved: {
@@ -126,6 +124,13 @@ function fmtDate(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function fmtInputDate(value) {
+  if (!value) return '—';
+  const [y, m, d] = String(value).slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return fmtDate(value);
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 function fmtDateTime(value) {
@@ -488,12 +493,30 @@ export default function OfficeExpensePage() {
   const drProblem = !isViewMode && chartReady && !!budgetCategory && !drAccount;
   const crProblem = !isViewMode && chartReady && !!paymentMethod && !crAccount;
   const showAdvanced = showDebitEdit || drProblem || crProblem;
-  const todayLabel = new Date().toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+
+  const headOptions = useMemo(() => {
+    const opts = [];
+    budgetCategories.filter((c) => !c.parentId).forEach((top) => {
+      opts.push({ value: String(top.id), label: top.name, group: top.name });
+      budgetCategories.filter((c) => c.parentId === top.id).forEach((sub) => {
+        opts.push({ value: String(sub.id), label: sub.name, group: top.name, child: true });
+      });
+    });
+    return opts;
+  }, [budgetCategories]);
+
+  const accountOptions = useMemo(
+    () => accounts.map((a) => ({ value: a.name, label: a.name })),
+    [accounts],
+  );
+
+  const creditPickerOptions = useMemo(() => {
+    const opts = creditOptions.map((a) => ({ value: a.name, label: a.name }));
+    if (crAccount && !opts.some((o) => o.value === crAccount)) {
+      opts.push({ value: crAccount, label: crAccount });
+    }
+    return opts;
+  }, [creditOptions, crAccount]);
 
   const recentRows = useMemo(() => todayRows.slice(0, 5), [todayRows]);
 
@@ -730,41 +753,36 @@ export default function OfficeExpensePage() {
     );
   }
 
+  const pageTitle = isEdit && !isViewMode ? 'Edit office expense' : 'Office expense';
+  const pageDescription = isViewMode
+    ? 'Read-only voucher and accounting record.'
+    : isEdit
+    ? 'Update this voucher. Debit, credit, and posting stay on the same rules.'
+    : 'Record a daily office payment. Debit and credit fill in from the head and the payment method.';
+
   return (
     <div className="min-h-screen w-full bg-cream font-sans text-left text-slate-800">
       <Topbar />
 
-      <div className="w-full max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
-        <Breadcrumb
-          items={[
-            { label: 'Home', to: '/dashboard' },
-            { label: 'Accounts Module', to: '/dashboard' },
-            { label: 'Office Budget', to: '/accounts-module/office-budget' },
-            {
-              label: isViewMode
-                ? 'View Office Expense'
-                : isEdit
-                ? 'Edit Office Expense'
-                : 'Daily Expense Entry',
-            },
-          ]}
-        />
+      <div className={`mx-auto w-full max-w-[1440px] space-y-5 px-4 py-5 sm:px-6 lg:px-8 ${isViewMode ? '' : 'pb-28'}`}>
+        <div className="-mx-4">
+          <Breadcrumb
+            items={[
+              { label: 'Home', to: '/dashboard' },
+              { label: 'Accounts Module', to: '/dashboard' },
+              { label: 'Office Budget', to: '/accounts-module/office-budget' },
+              { label: pageTitle },
+            ]}
+          />
+        </div>
 
-        {/* Header */}
-        <header className="flex flex-wrap items-end justify-between gap-x-3 gap-y-4">
-          <div className="min-w-0 space-y-1">
-            <p className="text-xs font-medium text-slate-500">{todayLabel}</p>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-              {isViewMode ? 'Office Expense Voucher' : isEdit ? 'Edit Daily Expense' : 'Daily Expense Entry'}
-            </h1>
-            <p className="text-sm text-slate-500">
-              {isViewMode
-                ? 'Read-only voucher and accounting record.'
-                : 'Pick the head, enter the amount and save. Debit and credit fill in automatically.'}
-            </p>
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-[22px] font-semibold tracking-tight text-slate-950">{pageTitle}</h1>
+            <p className="mt-1 max-w-2xl text-sm text-slate-500">{pageDescription}</p>
           </div>
 
-          <div className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {isViewMode ? (
               <>
                 <button type="button" onClick={() => navigate('/accounts-module/office-expense-list')} className={btnOutline}>
@@ -777,29 +795,13 @@ export default function OfficeExpensePage() {
                 )}
               </>
             ) : (
-              <>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="h-9 rounded-lg border border-stone-200 bg-white px-3 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-forest/15 focus:border-forest"
-                  />
-                </div>
-                {reference && (
-                  <span className="inline-flex h-9 items-center rounded-lg border border-stone-200 bg-white px-3 font-mono text-xs font-semibold text-slate-700">
-                    {reference}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => (isEdit ? navigate('/accounts-module/office-expense') : resetForm())}
-                  className={btnPrimary}
-                >
-                  <Plus className="size-4" /> New expense
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => (isEdit ? navigate('/accounts-module/office-expense') : resetForm())}
+                className={btnPrimary}
+              >
+                <Plus className="size-4" /> New expense
+              </button>
             )}
           </div>
         </header>
@@ -811,116 +813,70 @@ export default function OfficeExpensePage() {
           </div>
         )}
         {notice && (
-          <div className="flex items-center gap-3 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+          <div role="status" className="flex items-center gap-3 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
             <Check size={18} className="shrink-0 text-emerald-600" />
             <span>{notice}</span>
           </div>
         )}
 
-        {/* View Mode Layout */}
         {isViewMode ? (
           <>
-            <div className={`${cardClass} overflow-hidden`}>
-              <div className="bg-stone-50/80 px-6 py-5 border-b border-stone-200 flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs uppercase tracking-wider font-bold text-slate-400">
-                    Payment Voucher
-                  </span>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-0.5">
-                    {reference || '—'}
-                  </div>
+            <article className={`${cardClass} overflow-hidden`}>
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-100 px-5 py-4">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Voucher</p>
+                  <p className="mt-1 font-mono text-lg font-semibold text-slate-950">{reference || '—'}</p>
                 </div>
-                <div className="flex items-center gap-6">
+                <div className="flex flex-wrap items-center gap-6">
                   <div>
-                    <div className="text-xs text-slate-400 font-medium">Voucher Date</div>
-                    <div className="text-sm font-semibold text-slate-800">{fmtDate(date)}</div>
+                    <p className="text-[11px] font-medium text-slate-400">Date</p>
+                    <p className="text-sm font-semibold text-slate-800">{fmtDate(date)}</p>
                   </div>
-                  {status && (
-                    <div>
-                      <div className="text-xs text-slate-400 font-medium">Status</div>
-                      <div className="mt-0.5">
-                        <StatusBadge status={status} />
-                      </div>
-                    </div>
-                  )}
+                  {status && <StatusBadge status={status} />}
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-6 border-b border-stone-100 bg-white">
-                <div className="bg-stone-50/70 p-4 rounded-xl border border-stone-100">
-                  <span className="text-xs text-slate-500 font-medium block">Total Paid</span>
-                  <span className="text-2xl font-bold font-mono text-slate-900">৳ {money(amount)}</span>
-                  <span className="text-[11px] text-slate-400 block mt-1 truncate" title={words}>
-                    {words}
-                  </span>
-                </div>
-                <div className="bg-stone-50/70 p-4 rounded-xl border border-stone-100">
-                  <span className="text-xs text-slate-500 font-medium block">Expense Head</span>
-                  <span className="text-base font-semibold text-forest block mt-1 truncate">
-                    {budgetCategoryName}
-                  </span>
-                </div>
-                <div className="bg-stone-50/70 p-4 rounded-xl border border-stone-100">
-                  <span className="text-xs text-slate-500 font-medium block">Paid Method</span>
-                  <span className="text-base font-semibold text-slate-800 block mt-1">
-                    {paymentMethod || 'Cash'}
-                  </span>
-                  <span className="text-xs text-slate-400 block truncate">{crAccount}</span>
-                </div>
-                <div className="bg-stone-50/70 p-4 rounded-xl border border-stone-100">
-                  <span className="text-xs text-slate-500 font-medium block">Payee Receiver</span>
-                  <span className="text-base font-semibold text-slate-800 block mt-1">
-                    {paidTo || '-'}
-                  </span>
-                  {billNo && <span className="text-xs text-slate-400 block">Bill #{billNo}</span>}
-                </div>
+              <div className="grid grid-cols-2 gap-3 border-b border-stone-100 p-4 md:grid-cols-4 md:p-5">
+                <FactTile label="Total paid" value={`৳ ${money(amount)}`} hint={words} />
+                <FactTile label="Expense head" value={budgetCategoryName} accent />
+                <FactTile label="Paid method" value={paymentMethod || 'Cash'} hint={crAccount} />
+                <FactTile label="Paid to" value={paidTo || '-'} hint={billNo ? `Bill #${billNo}` : ''} />
               </div>
 
-              <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 gap-6 p-5 md:grid-cols-2">
                 <div className="space-y-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Expense Summary
-                  </h3>
-                  <div className="space-y-3 text-sm">
+                  <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Expense summary</h2>
+                  <div>
+                    <p className={labelClass}>Description</p>
+                    <p className="rounded-lg border border-stone-100 bg-stone-50 px-3 py-2.5 text-sm font-medium text-slate-800">{title}</p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <ViewField label="Bill / Invoice No." value={billNo} mono />
+                    <ViewField label="Transaction / Cheque Ref" value={paymentRef} mono />
+                    <ViewField label="Created By" value={addedBy} />
                     <div>
-                      <label className={labelClass}>Description</label>
-                      <p className="text-slate-800 font-medium bg-stone-50 p-3 rounded-xl border border-stone-100">
-                        {title}
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <ViewField label="Bill / Invoice No." value={billNo} mono />
-                      <ViewField label="Transaction / Cheque Ref" value={paymentRef} mono />
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <ViewField label="Created By" value={addedBy} />
-                      <div>
-                        <label className={labelClass}>Receipt Document</label>
-                        {attachmentUrl ? (
-                          <a
-                            href={resolveFileUrl(attachmentUrl)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 text-sm font-semibold text-forest hover:underline mt-1"
-                          >
-                            <Paperclip size={14} /> Open attachment
-                          </a>
-                        ) : (
-                          <p className="text-sm text-slate-400 mt-1">No file attached</p>
-                        )}
-                      </div>
+                      <p className={labelClass}>Receipt Document</p>
+                      {attachmentUrl ? (
+                        <a
+                          href={resolveFileUrl(attachmentUrl)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold text-forest hover:underline"
+                        >
+                          <Paperclip size={14} /> Open attachment
+                        </a>
+                      ) : (
+                        <p className="text-sm text-slate-400">No file attached</p>
+                      )}
                     </div>
                   </div>
                 </div>
-
                 <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-                    Accounting Double-Entry
-                  </h3>
+                  <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Accounting double-entry</h2>
                   <LedgerCard drAccount={drAccount} crAccount={crAccount} amount={amount} />
                 </div>
               </div>
-            </div>
+            </article>
 
             <ApprovalPanel
               item={{ id, status, title, reference, amount }}
@@ -937,133 +893,21 @@ export default function OfficeExpensePage() {
           </>
         ) : (
           <>
-            {/* Today at a glance */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <KpiCard
-                icon={<FileText className="size-[18px]" />}
-                label="Spent today"
-                value={summary ? `৳ ${money0(summary.today.total)}` : '—'}
-                hint={summary?.today?.count != null ? `${summary.today.count} entries` : ''}
-              />
-              <KpiCard
-                icon={<TrendingUp className="size-[18px]" />}
-                label="This month"
-                value={summary ? `৳ ${money0(summary.month.total)}` : '—'}
-              />
-              <KpiCard
-                icon={<Clock className="size-[18px]" />}
-                label="Pending approval"
-                value={summary ? `৳ ${money0(summary.pending.total)}` : '—'}
-                hint={summary?.pending?.count != null ? `${summary.pending.count} waiting` : ''}
-              />
-            </div>
-
-            {/* Entry form + today's panels */}
             <form onSubmit={handleSubmit}>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                {/* LEFT: entry form in simple steps */}
-                <div className="lg:col-span-7 space-y-4">
-                  <section className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                    <StepTitle n={1} title="What is this expense for?" hint="Choose the expense head. The accounts fill in by themselves." />
-                    <Field label="Expense Head" required anchor="head" error={fieldErrors.head}>
-                      <select
-                        value={budgetCategory}
-                        onChange={(e) => { handleCategoryChange(e.target.value); clearErr('head'); }}
-                        className={inputClass}
-                      >
-                        <option value="">Select expense head</option>
-                        {budgetCategories
-                          .filter((c) => !c.parentId)
-                          .map((top) => (
-                            <optgroup key={top.id} label={top.name}>
-                              <option value={top.id}>{top.name}</option>
-                              {budgetCategories
-                                .filter((c) => c.parentId === top.id)
-                                .map((sub) => (
-                                  <option key={sub.id} value={sub.id}>
-                                    — {sub.name}
-                                  </option>
-                                ))}
-                            </optgroup>
-                          ))}
-                      </select>
-                    </Field>
-                    <Field label="Description" required anchor="title" error={fieldErrors.title}>
-                      <textarea
-                        value={title}
-                        onChange={(e) => { setTitle(e.target.value); clearErr('title'); }}
-                        maxLength={255}
-                        rows={3}
-                        className={`${inputClass} h-auto py-2.5 resize-none`}
-                        placeholder="e.g. Monthly electricity bill for head office"
-                      />
-                    </Field>
-                  </section>
-
-                  <section className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                    <StepTitle n={2} title="How much, and how was it paid?" />
-                    <Field label="Amount (৳)" required anchor="amount" error={fieldErrors.amount}>
-                      <div className="relative">
-                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">৳</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          inputMode="decimal"
-                          value={amount}
-                          onChange={(e) => { setAmount(e.target.value); clearErr('amount'); }}
-                          placeholder="0.00"
-                          className={`${inputClass} h-12 pl-8 text-lg font-semibold tabular-nums text-slate-900`}
-                        />
-                      </div>
-                    </Field>
-                    {words && (
-                      <p className="-mt-2 text-xs text-slate-500">
-                        <span className="font-medium text-slate-600">In words:</span> {words}
-                      </p>
-                    )}
-
-                    <Field label="Payment method" required>
-                      <div className="grid grid-cols-3 gap-2">
-                        {METHODS.map((m) => {
-                          const Icon = m.id === 'Cash' ? Wallet : m.id === 'Bank' ? Landmark : BookOpen;
-                          const on = paymentMethod === m.id;
-                          return (
-                            <button
-                              key={m.id}
-                              type="button"
-                              onClick={() => applyMethod(m.id, accounts)}
-                              className={`flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors ${
-                                on
-                                  ? 'border-forest bg-forest text-white'
-                                  : 'border-stone-200 bg-white text-slate-700 hover:bg-stone-50'
-                              }`}
-                            >
-                              <Icon className="size-4" /> {m.id === 'Bank' ? 'Bank' : m.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </Field>
-
-                    {needsRef && (
-                      <Field label={paymentMethod === 'Cheque' ? 'Cheque leaf number' : 'Transaction ref / ID'}>
-                        <input
-                          value={paymentRef}
-                          onChange={(e) => setPaymentRef(e.target.value)}
-                          className={inputClass}
-                          placeholder={paymentMethod === 'Cheque' ? 'e.g. CQ-9920141' : 'Bank txn ID'}
+              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+                <div className={`${cardClass} lg:col-span-8`}>
+                  <Step n={1} title="Where and who" hint="Expense head, who was paid, and the date.">
+                    <div className="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-2">
+                      <Field label="Expense head" required anchor="head" error={fieldErrors.head} hint="The debit account follows this head.">
+                        <Picker
+                          value={budgetCategory}
+                          onChange={(value) => { handleCategoryChange(value); clearErr('head'); }}
+                          options={headOptions}
+                          placeholder="Select expense head"
+                          invalid={!!fieldErrors.head}
                         />
                       </Field>
-                    )}
-
-                    <BudgetMeter info={budgetInfo} amount={amt} />
-                  </section>
-
-                  <section className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                    <StepTitle n={3} title="Details" hint="Optional, but helps when someone checks the voucher later." />
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <Field label="Paid to (vendor)">
+                      <Field label="Paid to">
                         <input
                           value={paidTo}
                           onChange={(e) => setPaidTo(e.target.value)}
@@ -1071,6 +915,100 @@ export default function OfficeExpensePage() {
                           placeholder="Vendor, contractor, or person"
                         />
                       </Field>
+                      <Field label="Date">
+                        <input
+                          type="date"
+                          value={date}
+                          onChange={(e) => setDate(e.target.value)}
+                          className={inputClass}
+                        />
+                      </Field>
+                      <div>
+                        <p className={labelClass}>Voucher no.</p>
+                        <p className="flex h-10 items-center rounded-lg border border-stone-200 bg-stone-50 px-3 font-mono text-sm text-slate-700">
+                          {reference || '—'}
+                        </p>
+                      </div>
+                    </div>
+                  </Step>
+
+                  <Step n={2} title="What" hint="What the money was for.">
+                    <Field label="Description" required anchor="title" error={fieldErrors.title}>
+                      <textarea
+                        value={title}
+                        onChange={(e) => { setTitle(e.target.value); clearErr('title'); }}
+                        maxLength={255}
+                        rows={2}
+                        className={`${inputClass} h-auto resize-none py-2.5 ${fieldErrors.title ? 'border-rose-300' : ''}`}
+                        placeholder="e.g. Monthly electricity bill for head office"
+                      />
+                    </Field>
+                  </Step>
+
+                  <Step n={3} title="Money" hint="Amount and how it left the office.">
+                    <div className="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-2">
+                      <Field label="Amount (৳)" required anchor="amount" error={fieldErrors.amount}>
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">৳</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            inputMode="decimal"
+                            value={amount}
+                            onChange={(e) => { setAmount(e.target.value); clearErr('amount'); }}
+                            placeholder="0.00"
+                            className={`${inputClass} pl-8 font-semibold tabular-nums text-slate-950 ${fieldErrors.amount ? 'border-rose-300' : ''}`}
+                          />
+                        </div>
+                      </Field>
+                      <Field label="Payment method">
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {METHODS.map((m) => {
+                            const Icon = m.id === 'Cash' ? Wallet : m.id === 'Bank' ? Landmark : BookOpen;
+                            const on = paymentMethod === m.id;
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                aria-pressed={on}
+                                onClick={() => applyMethod(m.id, accounts)}
+                                className={`flex h-10 items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition-colors ${
+                                  on
+                                    ? 'border-forest bg-forest text-white'
+                                    : 'border-stone-200 bg-white text-slate-700 hover:bg-stone-50'
+                                }`}
+                              >
+                                <Icon className="size-3.5 shrink-0" />
+                                <span className="truncate">{m.id === 'Bank' ? 'Bank' : m.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </Field>
+                      {words && (
+                        <p className="text-xs text-slate-500 md:col-span-2">
+                          <span className="font-medium text-slate-600">In words:</span> {words}
+                        </p>
+                      )}
+                      {needsRef && (
+                        <Field label={paymentMethod === 'Cheque' ? 'Cheque leaf number' : 'Transaction ref / ID'} className="md:col-span-2">
+                          <input
+                            value={paymentRef}
+                            onChange={(e) => setPaymentRef(e.target.value)}
+                            className={inputClass}
+                            placeholder={paymentMethod === 'Cheque' ? 'e.g. CQ-9920141' : 'Bank txn ID'}
+                          />
+                        </Field>
+                      )}
+                      <div className="md:col-span-2">
+                        <BudgetMeter info={budgetInfo} amount={amt} />
+                      </div>
+                    </div>
+                  </Step>
+
+                  <Step n={4} title="Details" hint="Optional. Useful when someone checks the voucher later.">
+                    <div className="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-2">
                       <Field label="Bill / invoice no.">
                         <input
                           value={billNo}
@@ -1079,80 +1017,76 @@ export default function OfficeExpensePage() {
                           placeholder="e.g. INV-2026-081"
                         />
                       </Field>
-                    </div>
-
-                    <div>
-                      <label className={labelClass}>Receipt / bill</label>
-                      <label className="flex items-center gap-3 rounded-lg border border-dashed border-stone-300 px-4 py-3 cursor-pointer transition-colors hover:border-forest hover:bg-forest-50/60">
-                        <Paperclip size={18} className="shrink-0 text-slate-400" />
-                        <span className="min-w-0">
-                          <span className="block text-sm font-medium text-slate-700">
+                      <div>
+                        <p className={labelClass}>Receipt / bill</p>
+                        <label className="flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-stone-300 px-3 transition-colors hover:border-forest hover:bg-forest-50/50">
+                          <Paperclip size={15} className="shrink-0 text-slate-400" />
+                          <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
                             {attachmentFile ? 'Replace file' : 'Upload receipt or bill'}
                           </span>
-                          <span className="block text-[11px] text-slate-400">JPG, PNG or PDF</span>
-                        </span>
-                        <input
-                          key={fileKey}
-                          type="file"
-                          accept="image/*,.pdf"
-                          onChange={(e) => setAttachmentFile(e.target.files?.[0] || null)}
-                          className="hidden"
-                        />
-                      </label>
-                      {attachmentFile && (
-                        <span className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs text-slate-700">
-                          <FileText size={12} className="shrink-0 text-forest" />
-                          <span className="truncate">{attachmentFile.name}</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAttachmentFile(null);
-                              setFileKey((k) => k + 1);
-                            }}
-                            className="text-slate-400 hover:text-rose-500"
+                          <span className="shrink-0 text-[11px] text-slate-400">JPG, PNG, PDF</span>
+                          <input
+                            key={fileKey}
+                            type="file"
+                            accept="image/*,.pdf"
+                            onChange={(e) => setAttachmentFile(e.target.files?.[0] || null)}
+                            className="hidden"
+                          />
+                        </label>
+                        {attachmentFile && (
+                          <span className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs text-slate-700">
+                            <FileText size={12} className="shrink-0 text-forest" />
+                            <span className="truncate">{attachmentFile.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttachmentFile(null);
+                                setFileKey((k) => k + 1);
+                              }}
+                              className="text-slate-400 hover:text-rose-500"
+                              aria-label="Remove file"
+                            >
+                              <X size={13} />
+                            </button>
+                          </span>
+                        )}
+                        {attachmentUrl && !attachmentFile && (
+                          <a
+                            href={resolveFileUrl(attachmentUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-2 inline-block text-xs font-semibold text-forest hover:underline"
                           >
-                            <X size={13} />
-                          </button>
-                        </span>
-                      )}
-                      {attachmentUrl && !attachmentFile && (
-                        <a
-                          href={resolveFileUrl(attachmentUrl)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-2 inline-block text-xs font-semibold text-forest hover:underline"
-                        >
-                          View existing file
-                        </a>
-                      )}
+                            View existing file
+                          </a>
+                        )}
+                      </div>
                     </div>
-                  </section>
+                  </Step>
 
-                  {/* Accounts: automatic, with an Advanced box to change them */}
-                  <section id="oe-field-accounts" className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                    <StepTitle
-                      n={4}
-                      title="Where it is posted"
-                      hint="Debit comes from the expense head, credit from the payment method."
-                      right={
-                        <button
-                          type="button"
-                          onClick={() => setShowDebitEdit((v) => !v)}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-stone-50"
-                        >
-                          <SlidersHorizontal size={13} /> Advanced
-                          <ChevronDown size={13} className={`transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
-                        </button>
-                      }
-                    />
+                  <section id="oe-field-accounts" className="border-t border-stone-100 px-4 py-4 sm:px-5">
+                    <div className="mb-3 flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-semibold text-slate-900">Accounting</h2>
+                        <p className="mt-0.5 text-xs text-slate-500">Debit comes from the expense head, credit from the payment method.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowDebitEdit((v) => !v)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-stone-50"
+                      >
+                        <SlidersHorizontal size={13} /> Advanced
+                        <ChevronDown size={13} className={`transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
 
                     {drAccount && crAccount ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
-                        <div className="rounded-lg bg-stone-50 px-3.5 py-2.5 min-w-0">
+                      <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                        <div className="min-w-0 rounded-lg bg-stone-50 px-3.5 py-2.5">
                           <p className="text-[11px] font-medium text-slate-500">Debit (expense)</p>
                           <p className="truncate font-medium text-slate-800">{drAccount}</p>
                         </div>
-                        <div className="rounded-lg bg-stone-50 px-3.5 py-2.5 min-w-0">
+                        <div className="min-w-0 rounded-lg bg-stone-50 px-3.5 py-2.5">
                           <p className="text-[11px] font-medium text-slate-500">Credit (paid from)</p>
                           <p className="truncate font-medium text-slate-800">{crAccount}</p>
                         </div>
@@ -1164,7 +1098,7 @@ export default function OfficeExpensePage() {
                     )}
 
                     {drProblem && (
-                      <div className="flex items-start gap-2.5 rounded-lg border border-amber-200/70 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
+                      <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-amber-200/70 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
                         <AlertCircle size={16} className="mt-0.5 shrink-0" />
                         <p>
                           {drMissing
@@ -1183,7 +1117,7 @@ export default function OfficeExpensePage() {
                       </div>
                     )}
                     {crProblem && (
-                      <div className="flex items-start gap-2.5 rounded-lg border border-amber-200/70 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
+                      <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-amber-200/70 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
                         <AlertCircle size={16} className="mt-0.5 shrink-0" />
                         <p>
                           No {paymentMethod.toLowerCase()} account is set as the default. Choose one below
@@ -1192,64 +1126,51 @@ export default function OfficeExpensePage() {
                       </div>
                     )}
                     {fieldErrors.accounts && (
-                      <p className="flex items-center gap-1 text-xs font-medium text-rose-600">
+                      <p className="mt-3 flex items-center gap-1 text-xs font-medium text-rose-600">
                         <AlertCircle size={12} className="shrink-0" /> {fieldErrors.accounts}
                       </p>
                     )}
                     {drSource === 'default' && drAccount && !showAdvanced && (
-                      <p className="text-xs text-slate-400">Debit taken from the head's default account.</p>
+                      <p className="mt-2 text-xs text-slate-400">Debit taken from the head's default account.</p>
                     )}
                     {drSource === 'name' && drAccount && !showAdvanced && (
-                      <p className="text-xs text-slate-400">Debit taken from the account named like the head.</p>
+                      <p className="mt-2 text-xs text-slate-400">Debit taken from the account named like the head.</p>
                     )}
                     {drSource === 'history' && drAccount && !showAdvanced && (
-                      <p className="text-xs text-slate-400">Debit taken from your last expense in this head.</p>
+                      <p className="mt-2 text-xs text-slate-400">Debit taken from your last expense in this head.</p>
                     )}
 
                     {showAdvanced && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-stone-200/80 bg-stone-50/60 p-4">
+                      <div className="mt-3 grid grid-cols-1 gap-4 rounded-xl border border-stone-200/80 bg-stone-50/70 p-4 sm:grid-cols-2">
                         <Field label="Debit account (expense, charge to)">
-                          <select
+                          <Picker
                             value={drAccount}
-                            onChange={(e) => { handleDebitChange(e.target.value); clearErr('accounts'); }}
-                            className={inputClass}
-                          >
-                            <option value="">Select expense account</option>
-                            {accounts.map((a) => (
-                              <option key={a.id} value={a.name}>
-                                {a.name}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(value) => { handleDebitChange(value); clearErr('accounts'); }}
+                            options={accountOptions}
+                            placeholder="Select expense account"
+                            invalid={!!fieldErrors.accounts}
+                          />
                         </Field>
                         <div>
-                          <div className="flex items-center justify-between">
-                            <label className={labelClass}>{creditLabel} (paid from)</label>
+                          <div className="mb-1.5 flex items-center justify-between gap-2">
+                            <p className="text-[13px] font-medium text-slate-700">{creditLabel} (paid from)</p>
                             {filteredByMethod && (
                               <button
                                 type="button"
                                 onClick={() => setShowAllCredit((v) => !v)}
-                                className="text-[11px] font-medium text-forest hover:underline mb-1.5"
+                                className="text-[11px] font-medium text-forest hover:underline"
                               >
                                 {showAllCredit ? 'Filter by method' : 'Show all accounts'}
                               </button>
                             )}
                           </div>
-                          <select
+                          <Picker
                             value={crAccount}
-                            onChange={(e) => { setCrAccount(e.target.value); clearErr('accounts'); }}
-                            className={inputClass}
-                          >
-                            <option value="">Select account</option>
-                            {creditOptions.map((a) => (
-                              <option key={a.id} value={a.name}>
-                                {a.name}
-                              </option>
-                            ))}
-                            {crAccount && !creditOptions.some((a) => a.name === crAccount) && (
-                              <option value={crAccount}>{crAccount}</option>
-                            )}
-                          </select>
+                            onChange={(value) => { setCrAccount(value); clearErr('accounts'); }}
+                            options={creditPickerOptions}
+                            placeholder="Select account"
+                            invalid={!!fieldErrors.accounts}
+                          />
                           {creditIsDefault && (
                             <p className="mt-1 text-[11px] font-medium text-forest">
                               Default {paymentMethod.toLowerCase()} account.
@@ -1259,252 +1180,114 @@ export default function OfficeExpensePage() {
                       </div>
                     )}
                   </section>
-
-                  {/* Action bar */}
-                  <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white/95 px-4 py-3 shadow-[0_6px_20px_rgba(16,24,40,0.08)] backdrop-blur">
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-medium text-slate-500">Total</p>
-                      <p className="text-lg font-semibold tabular-nums leading-tight text-slate-900">৳ {amt > 0 ? money(amt) : '0.00'}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {isEdit ? (
-                        <button type="button" onClick={() => navigate('/accounts-module/office-expense-list')} className={btnOutline}>
-                          Cancel
-                        </button>
-                      ) : (
-                        <button type="button" onClick={resetForm} className={btnOutline}>
-                          <RotateCcw size={14} /> Reset
-                        </button>
-                      )}
-                      <button type="submit" disabled={submitting} className={`${btnPrimary} px-5`}>
-                        {submitting ? 'Saving...' : isEdit ? 'Update expense' : 'Save expense'}
-                      </button>
-                    </div>
-                  </div>
                 </div>
 
-                {/* RIGHT: Recent expenses + quick summary */}
-                <div className="lg:col-span-5 space-y-5">
-                  <div className={`${cardClass} p-5`}>
-                    <div className="flex items-center justify-between mb-3">
-                      <h2 className="text-sm font-semibold text-slate-900">Recent Expenses (Today)</h2>
-                      <Link
-                        to="/accounts-module/office-expense-list"
-                        className="text-xs font-semibold text-forest hover:underline"
-                      >
-                        View All
-                      </Link>
+                <aside className={`${cardClass} overflow-hidden lg:sticky lg:top-28 lg:col-span-4 lg:max-h-[calc(100vh-12rem)] lg:self-start lg:overflow-y-auto`}>
+                  <div className="px-4 py-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">This entry</p>
+                      {reference && <p className="font-mono text-[11px] font-semibold text-forest">{reference}</p>}
                     </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="bg-stone-50 text-[11px] font-semibold text-slate-500">
-                            <th className="py-2 px-3 rounded-l-lg">#</th>
-                            <th className="py-2 px-3">Expense Head</th>
-                            <th className="py-2 px-3 text-right">Amount (৳)</th>
-                            <th className="py-2 px-3">Paid To</th>
-                            <th className="py-2 px-3 rounded-r-lg">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-stone-100">
-                          {recentRows.length === 0 ? (
-                            <tr>
-                              <td colSpan={5} className="py-6 text-center text-slate-400">
-                                No expenses recorded today.
-                              </td>
-                            </tr>
-                          ) : (
-                            recentRows.map((r, i) => (
-                              <tr key={r.id}>
-                                <td className="py-2.5 px-3 text-slate-500">{i + 1}</td>
-                                <td className="py-2.5 px-3 text-slate-800">{r.budgetCategory?.name || '—'}</td>
-                                <td className="py-2.5 px-3 text-right font-mono text-slate-900">{money0(r.amount)}</td>
-                                <td className="py-2.5 px-3 text-slate-600 truncate max-w-[110px]">{r.paidTo || '—'}</td>
-                                <td className="py-2.5 px-3"><StatusBadge status={r.status} /></td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
+                    <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-slate-950">
+                      ৳ {amt > 0 ? money(amt) : '0.00'}
+                    </p>
+                    {words && <p className="mt-1 text-xs leading-snug text-slate-500">{words}</p>}
+                    <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3">
+                      <PreviewFact label="Head" value={budgetCategory ? budgetCategoryName : '—'} />
+                      <PreviewFact label="Paid to" value={paidTo || '—'} />
+                      <PreviewFact label="Method" value={paymentMethod || '—'} />
+                      <PreviewFact label="Date" value={fmtInputDate(date)} />
+                    </dl>
+                    <div className="mt-4 space-y-1.5 border-t border-stone-100 pt-3 text-sm">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className="min-w-0 truncate text-slate-700">
+                          <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Dr</span>
+                          {drAccount || 'Debit account not selected'}
+                        </p>
+                        <p className="shrink-0 tabular-nums text-slate-900">{amt > 0 ? money0(amt) : '—'}</p>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className="min-w-0 truncate text-slate-700">
+                          <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Cr</span>
+                          {crAccount || 'Credit account not selected'}
+                        </p>
+                        <p className="shrink-0 tabular-nums text-slate-900">{amt > 0 ? money0(amt) : '—'}</p>
+                      </div>
+                      {sameAccount && (
+                        <p className="flex items-center gap-1.5 pt-1 text-xs font-medium text-rose-600">
+                          <AlertCircle size={12} /> Debit and credit accounts cannot be identical.
+                        </p>
+                      )}
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-3 divide-x divide-stone-100 border-t border-stone-100">
+                    <SpendStat label="Today" value={summary ? `৳${money0(summary.today.total)}` : '—'} hint={summary?.today?.count != null ? `${summary.today.count} entries` : ''} />
+                    <SpendStat label="Month" value={summary ? `৳${money0(summary.month.total)}` : '—'} />
+                    <SpendStat label="Pending" value={summary ? `৳${money0(summary.pending.total)}` : '—'} hint={summary?.pending?.count != null ? `${summary.pending.count} waiting` : ''} />
+                  </div>
+
+                  <div className="border-t border-stone-100 px-4 py-3">
+                    <div className="mb-1 flex items-center justify-between">
+                      <h2 className="text-sm font-semibold text-slate-900">Today</h2>
+                      <Link to="/accounts-module/office-expense-list" className="text-xs font-semibold text-forest hover:underline">
+                        View all
+                      </Link>
+                    </div>
+                    {recentRows.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-slate-400">No expenses recorded today.</p>
+                    ) : (
+                      <ul className="divide-y divide-stone-100">
+                        {recentRows.map((r, i) => (
+                          <li key={r.id} className="flex items-start justify-between gap-3 py-2.5">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium text-slate-900">
+                                <span className="mr-1.5 text-xs tabular-nums text-slate-400">{i + 1}</span>
+                                {r.budgetCategory?.name || '—'}
+                              </p>
+                              <p className="truncate pl-4 text-xs text-slate-500">{r.paidTo || '—'}</p>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <p className="text-sm font-semibold tabular-nums text-slate-950">৳ {money0(r.amount)}</p>
+                              <div className="mt-1 flex justify-end"><StatusBadge status={r.status} /></div>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </aside>
+              </div>
+
+              <div className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200/90 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(12,16,22,0.06)] backdrop-blur print:hidden sm:px-6">
+                <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Total</p>
+                    <p className="text-xl font-semibold tabular-nums leading-tight tracking-tight text-slate-950">
+                      ৳ {amt > 0 ? money(amt) : '0.00'}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/accounts-module/office-expense-list')}
+                      className={`${btnOutline} w-full sm:w-auto`}
+                    >
+                      Cancel
+                    </button>
+                    <button type="submit" disabled={submitting} className={`${btnPrimary} w-full sm:min-w-[140px]`}>
+                      {submitting ? 'Saving...' : isEdit ? 'Update expense' : 'Save expense'}
+                    </button>
+                  </div>
                 </div>
               </div>
             </form>
 
-            {/* Daily expense list */}
-            <div className={`${cardClass} overflow-hidden`}>
-              <div className="p-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-stone-100">
-                <div className="flex items-center gap-3">
-                  <div className="size-10 rounded-lg bg-forest text-lime-200 flex items-center justify-center shrink-0">
-                    <Receipt size={18} />
-                  </div>
+            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+              <div className={`lg:col-span-7 ${cardClass} p-5`}>
+                <div className="mb-4 flex items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-sm font-semibold text-slate-900">Daily Expense List</h2>
-                    <p className="text-xs text-slate-500">View, manage and track all daily expenses.</p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-end gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">From</label>
-                    <input
-                      type="date"
-                      value={listFrom}
-                      onChange={(e) => setListFrom(e.target.value)}
-                      className={filterInput}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">To</label>
-                    <input
-                      type="date"
-                      value={listTo}
-                      onChange={(e) => setListTo(e.target.value)}
-                      className={filterInput}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">Expense Head</label>
-                    <select
-                      value={listCategory}
-                      onChange={(e) => setListCategory(e.target.value)}
-                      className={filterInput}
-                    >
-                      <option value="">All</option>
-                      {listCategoryOptions.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">Status</label>
-                    <select
-                      value={listStatus}
-                      onChange={(e) => setListStatus(e.target.value)}
-                      className={filterInput}
-                    >
-                      <option value="all">All</option>
-                      <option value="approved">Posted</option>
-                      <option value="pending">Pending</option>
-                      <option value="rejected">Rejected</option>
-                    </select>
-                  </div>
-                  <div className="relative">
-                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={listSearch}
-                      onChange={(e) => setListSearch(e.target.value)}
-                      placeholder="Search..."
-                      className={`${filterInput} w-40 pl-8 placeholder-slate-400`}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Mobile: one card per expense */}
-              <div className="md:hidden divide-y divide-stone-100">
-                {listLoading ? (
-                  <p className="py-10 text-center text-xs text-slate-400">Loading expenses...</p>
-                ) : filteredList.length === 0 ? (
-                  <p className="py-10 text-center text-xs text-slate-400">No expenses found for this period.</p>
-                ) : (
-                  filteredList.slice(0, LIST_PREVIEW_ROWS).map((r) => (
-                    <div key={r.id} className="p-4 space-y-2">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-slate-900">{r.budgetCategory?.name || '—'}</p>
-                          <p className="truncate text-xs text-slate-500">{r.paidTo || r.title || '—'}</p>
-                        </div>
-                        <p className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">৳ {money0(r.amount)}</p>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                          <span>{fmtDate(r.date)}</span>
-                          <span>·</span>
-                          <span>{r.paymentMethod || '—'}</span>
-                          <span className="font-mono text-forest">{r.reference || ''}</span>
-                        </div>
-                        <StatusBadge status={r.status} />
-                      </div>
-                      <div className="flex justify-end">{renderRowActions(r)}</div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full min-w-[860px] text-left text-xs sm:text-sm">
-                  <thead>
-                    <tr className="bg-stone-50 text-[11px] font-semibold text-slate-500">
-                      <th className="py-3 px-4">#</th>
-                      <th className="py-3 px-4">Date</th>
-                      <th className="py-3 px-4">Expense Head</th>
-                      <th className="py-3 px-4">Paid To</th>
-                      <th className="py-3 px-4 text-right">Amount (৳)</th>
-                      <th className="py-3 px-4">Payment Method</th>
-                      <th className="py-3 px-4">Voucher ID</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-100">
-                    {listLoading ? (
-                      <tr>
-                        <td colSpan={9} className="py-10 text-center text-slate-400 text-xs">
-                          Loading expenses...
-                        </td>
-                      </tr>
-                    ) : filteredList.length === 0 ? (
-                      <tr>
-                        <td colSpan={9} className="py-10 text-center text-slate-400 text-xs">
-                          No expenses found for this period.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredList.slice(0, LIST_PREVIEW_ROWS).map((r, i) => (
-                        <tr key={r.id} className="hover:bg-stone-50/70 transition">
-                          <td className="py-3 px-4 text-slate-500">{i + 1}</td>
-                          <td className="py-3 px-4 whitespace-nowrap text-slate-600">{fmtDate(r.date)}</td>
-                          <td className="py-3 px-4 text-slate-800">{r.budgetCategory?.name || '—'}</td>
-                          <td className="py-3 px-4 text-slate-600">{r.paidTo || '—'}</td>
-                          <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
-                            {money0(r.amount)}
-                          </td>
-                          <td className="py-3 px-4 text-slate-600">{r.paymentMethod || '—'}</td>
-                          <td className="py-3 px-4 font-mono text-xs text-forest">{r.reference || '—'}</td>
-                          <td className="py-3 px-4"><StatusBadge status={r.status} /></td>
-                          <td className="py-3 px-4">{renderRowActions(r)}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {!listLoading && filteredList.length > LIST_PREVIEW_ROWS && (
-                <div className="px-5 py-3 border-t border-stone-100 text-xs text-slate-500 flex items-center justify-between">
-                  <span>
-                    Showing {LIST_PREVIEW_ROWS} of {filteredList.length} expenses.
-                  </span>
-                  <Link
-                    to="/accounts-module/office-expense-list"
-                    className="font-semibold text-forest hover:underline"
-                  >
-                    Open full list
-                  </Link>
-                </div>
-              )}
-            </div>
-
-            {/* Journal entry + approval workflow */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className={`lg:col-span-7 ${cardClass} p-5 space-y-4`}>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-sm font-semibold text-slate-900">Journal Entry (Auto Generated)</h2>
+                    <h2 className="text-sm font-semibold text-slate-900">Journal entry</h2>
                     <p className="text-xs text-slate-500">Based on the expense entry. Nothing to post by hand.</p>
                   </div>
                   <button
@@ -1513,29 +1296,28 @@ export default function OfficeExpensePage() {
                       setShowDebitEdit(true);
                       document.getElementById('oe-field-accounts')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     }}
-                    className="text-xs font-medium text-forest hover:underline"
+                    className="shrink-0 text-xs font-medium text-forest hover:underline"
                   >
                     Change accounts
                   </button>
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
                   <div className="md:col-span-3">
                     <JournalTable drAccount={drAccount} crAccount={crAccount} amount={amt} />
                   </div>
-                  <div className="md:col-span-2 bg-forest-50 border border-forest-100 rounded-xl p-3.5 text-xs text-slate-700 space-y-1.5">
-                    <p className="font-semibold text-slate-900 flex items-center gap-1.5">
+                  <div className="space-y-1.5 rounded-xl border border-forest-100 bg-forest-50 p-3.5 text-xs text-slate-700 md:col-span-2">
+                    <p className="flex items-center gap-1.5 font-semibold text-slate-900">
                       <CheckCircle2 size={14} className="text-forest" /> Accounting Note
                     </p>
                     {sameAccount ? (
-                      <p className="text-rose-600 font-semibold flex items-center gap-1.5">
+                      <p className="flex items-center gap-1.5 font-semibold text-rose-600">
                         <AlertCircle size={13} /> Debit and credit accounts cannot be identical.
                       </p>
                     ) : entryReady ? (
                       <>
                         <p>Debit: {drAccount} (৳{money0(amt)})</p>
                         <p>Credit: {crAccount} (৳{money0(amt)})</p>
-                        <p className="text-emerald-700 font-medium">
+                        <p className="font-medium text-emerald-700">
                           {isEdit && statusKey !== 'approved'
                             ? 'Posts to the ledger automatically once an admin approves it.'
                             : autoApprove
@@ -1583,6 +1365,140 @@ export default function OfficeExpensePage() {
                 />
               </div>
             </div>
+
+            <section className={`${cardClass} overflow-hidden`}>
+              <div className="flex flex-col gap-4 border-b border-stone-100 px-4 py-4 sm:px-5 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Daily expenses</h2>
+                  <p className="text-xs text-slate-500">
+                    {listLoading ? 'Loading expenses...' : `${filteredList.length} in this range`}
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-end">
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-medium text-slate-500">From</span>
+                    <input type="date" value={listFrom} onChange={(e) => setListFrom(e.target.value)} className={filterInput} />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-medium text-slate-500">To</span>
+                    <input type="date" value={listTo} onChange={(e) => setListTo(e.target.value)} className={filterInput} />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-medium text-slate-500">Expense head</span>
+                    <select value={listCategory} onChange={(e) => setListCategory(e.target.value)} className={filterInput}>
+                      <option value="">All</option>
+                      {listCategoryOptions.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-medium text-slate-500">Status</span>
+                    <select value={listStatus} onChange={(e) => setListStatus(e.target.value)} className={filterInput}>
+                      <option value="all">All</option>
+                      <option value="approved">Posted</option>
+                      <option value="pending">Pending</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
+                  </label>
+                  <label className="col-span-2 block md:col-span-1">
+                    <span className="mb-1 block text-[11px] font-medium text-slate-500">Search</span>
+                    <span className="relative block">
+                      <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        value={listSearch}
+                        onChange={(e) => setListSearch(e.target.value)}
+                        placeholder="Reference, payee, head"
+                        className={`${filterInput} pl-8 md:w-44`}
+                      />
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="divide-y divide-stone-100 md:hidden">
+                {listLoading ? (
+                  <p className="py-10 text-center text-xs text-slate-400">Loading expenses...</p>
+                ) : filteredList.length === 0 ? (
+                  <p className="py-10 text-center text-xs text-slate-400">No expenses found for this period.</p>
+                ) : (
+                  filteredList.slice(0, LIST_PREVIEW_ROWS).map((r) => (
+                    <div key={r.id} className="space-y-2 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-slate-900">{r.budgetCategory?.name || '—'}</p>
+                          <p className="truncate text-xs text-slate-500">{r.paidTo || r.title || '—'}</p>
+                        </div>
+                        <p className="shrink-0 text-sm font-semibold tabular-nums text-slate-950">৳ {money0(r.amount)}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          <span>{fmtDate(r.date)}</span>
+                          <span>·</span>
+                          <span>{r.paymentMethod || '—'}</span>
+                          <span className="font-mono text-forest">{r.reference || ''}</span>
+                        </div>
+                        <StatusBadge status={r.status} />
+                      </div>
+                      <div className="flex justify-end">{renderRowActions(r)}</div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[860px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-stone-100 bg-stone-50/80 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      <th className="px-4 py-2.5 font-semibold">#</th>
+                      <th className="px-4 py-2.5 font-semibold">Date</th>
+                      <th className="px-4 py-2.5 font-semibold">Expense head</th>
+                      <th className="px-4 py-2.5 font-semibold">Paid to</th>
+                      <th className="px-4 py-2.5 text-right font-semibold">Amount (৳)</th>
+                      <th className="px-4 py-2.5 font-semibold">Method</th>
+                      <th className="px-4 py-2.5 font-semibold">Voucher</th>
+                      <th className="px-4 py-2.5 font-semibold">Status</th>
+                      <th className="px-4 py-2.5 text-right font-semibold">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {listLoading ? (
+                      <tr>
+                        <td colSpan={9} className="py-10 text-center text-xs text-slate-400">Loading expenses...</td>
+                      </tr>
+                    ) : filteredList.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="py-10 text-center text-xs text-slate-400">No expenses found for this period.</td>
+                      </tr>
+                    ) : (
+                      filteredList.slice(0, LIST_PREVIEW_ROWS).map((r, i) => (
+                        <tr key={r.id} className="transition hover:bg-stone-50/80">
+                          <td className="px-4 py-2.5 tabular-nums text-slate-400">{i + 1}</td>
+                          <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">{fmtDate(r.date)}</td>
+                          <td className="px-4 py-2.5 text-slate-800">{r.budgetCategory?.name || '—'}</td>
+                          <td className="px-4 py-2.5 text-slate-600">{r.paidTo || '—'}</td>
+                          <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-950">{money0(r.amount)}</td>
+                          <td className="px-4 py-2.5 text-slate-600">{r.paymentMethod || '—'}</td>
+                          <td className="px-4 py-2.5 font-mono text-xs text-forest">{r.reference || '—'}</td>
+                          <td className="px-4 py-2.5"><StatusBadge status={r.status} /></td>
+                          <td className="px-4 py-2.5">{renderRowActions(r)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {!listLoading && filteredList.length > LIST_PREVIEW_ROWS && (
+                <div className="flex items-center justify-between border-t border-stone-100 px-5 py-3 text-xs text-slate-500">
+                  <span>Showing {LIST_PREVIEW_ROWS} of {filteredList.length} expenses.</span>
+                  <Link to="/accounts-module/office-expense-list" className="font-semibold text-forest hover:underline">
+                    Open full list
+                  </Link>
+                </div>
+              )}
+            </section>
           </>
         )}
       </div>
@@ -1590,14 +1506,194 @@ export default function OfficeExpensePage() {
   );
 }
 
-// ---------- UI Components ----------
+function Picker({ value, onChange, options, placeholder, invalid }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const rootRef = useRef(null);
+  const inputRef = useRef(null);
+  const listRef = useRef(null);
+
+  const selected = options.find((o) => String(o.value) === String(value ?? '') && String(value ?? '') !== '');
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((o) => `${o.label || ''} ${o.group || ''}`.toLowerCase().includes(q));
+  }, [options, query]);
+
+  const groupsWithChildren = useMemo(() => {
+    const set = new Set();
+    options.forEach((o) => {
+      if (o.child && o.group) set.add(o.group);
+    });
+    return set;
+  }, [options]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function onDoc(e) {
+      if (rootRef.current && !rootRef.current.contains(e.target)) {
+        setOpen(false);
+        setQuery('');
+      }
+    }
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !listRef.current) return;
+    listRef.current.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [active, open, filtered]);
+
+  function close() {
+    setOpen(false);
+    setQuery('');
+  }
+
+  function choose(opt) {
+    onChange(opt.value);
+    close();
+  }
+
+  function openMenu() {
+    const idx = options.findIndex((o) => String(o.value) === String(value ?? ''));
+    setActive(idx >= 0 ? idx : 0);
+    setOpen(true);
+  }
+
+  function onKey(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive((i) => Math.min(i + 1, Math.max(filtered.length - 1, 0)));
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((i) => Math.max(i - 1, 0));
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (filtered[active]) choose(filtered[active]);
+    }
+  }
+
+  return (
+    <div ref={rootRef} className={`relative ${open ? 'z-40' : ''}`}>
+      <div className={`flex h-10 w-full items-center rounded-lg border bg-white transition ${
+        invalid ? 'border-rose-300' : open ? 'border-forest/40 ring-4 ring-forest/10' : 'border-stone-200'
+      }`}
+      >
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => (open ? close() : openMenu())}
+          className="flex h-full min-w-0 flex-1 items-center px-3 text-left text-sm"
+        >
+          <span className={`truncate ${selected ? 'text-slate-800' : 'text-slate-400'}`}>
+            {selected ? selected.label : placeholder}
+          </span>
+        </button>
+        {selected && (
+          <button
+            type="button"
+            aria-label="Clear"
+            onClick={() => { onChange(''); close(); }}
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-stone-100 hover:text-slate-600"
+          >
+            <X size={13} />
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label={open ? 'Close list' : 'Open list'}
+          onClick={() => (open ? close() : openMenu())}
+          className="flex h-full shrink-0 items-center pr-2.5 text-slate-400"
+        >
+          <ChevronDown size={15} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      {open && (
+        <div className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-lg border border-stone-200 bg-white shadow-lg">
+          <div className="relative border-b border-stone-100">
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setActive(0); }}
+              onKeyDown={onKey}
+              placeholder="Search"
+              autoComplete="off"
+              className="h-10 w-full bg-transparent pl-9 pr-3 text-sm outline-none placeholder:text-slate-400"
+            />
+          </div>
+          <div ref={listRef} role="listbox" className="max-h-56 overflow-y-auto overscroll-contain py-1">
+            {filtered.length === 0 ? (
+              <p className="px-3 py-6 text-center text-sm text-slate-400">No matches</p>
+            ) : (
+              filtered.map((opt, i) => {
+                const prev = filtered[i - 1];
+                const showGroup = Boolean(opt.group) && opt.group !== prev?.group && groupsWithChildren.has(opt.group);
+                const isSelected = String(opt.value) === String(value ?? '');
+                const isActive = i === active;
+                return (
+                  <div key={`${opt.group || ''}-${opt.value}-${i}`}>
+                    {showGroup && (
+                      <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                        {opt.group}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      data-active={isActive ? 'true' : 'false'}
+                      onMouseEnter={() => setActive(i)}
+                      onClick={() => choose(opt)}
+                      className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm ${
+                        opt.child ? 'pl-6' : ''
+                      } ${
+                        isSelected
+                          ? 'bg-forest-50 font-medium text-forest'
+                          : isActive
+                          ? 'bg-stone-50 text-slate-800'
+                          : 'text-slate-700'
+                      }`}
+                    >
+                      <span className="truncate">{opt.label}</span>
+                      {isSelected && <Check size={14} className="shrink-0 text-forest" />}
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function StatusBadge({ status }) {
   const key = String(status || '').toLowerCase();
   const conf = STATUS[key] || STATUS.pending;
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-medium border ${conf.badge}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${conf.dot}`} />
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${conf.badge}`}>
+      <span className={`size-1.5 rounded-full ${conf.dot}`} />
       {conf.label}
     </span>
   );
@@ -1605,30 +1701,30 @@ function StatusBadge({ status }) {
 
 function JournalTable({ drAccount, crAccount, amount }) {
   return (
-    <div className="rounded-xl border border-stone-200 overflow-hidden text-xs">
+    <div className="overflow-hidden rounded-xl border border-stone-200 text-xs">
       <table className="w-full text-left">
         <thead>
-          <tr className="bg-stone-50 text-[11px] font-semibold text-slate-500">
-            <th className="py-2 px-3">Account Head</th>
-            <th className="py-2 px-3 text-right">Debit (৳)</th>
-            <th className="py-2 px-3 text-right">Credit (৳)</th>
+          <tr className="bg-stone-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <th className="px-3 py-2 font-semibold">Account head</th>
+            <th className="px-3 py-2 text-right font-semibold">Debit (৳)</th>
+            <th className="px-3 py-2 text-right font-semibold">Credit (৳)</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-stone-100 text-slate-800">
           <tr>
-            <td className="py-2.5 px-3 truncate max-w-[200px]">{drAccount || 'Debit account not selected'}</td>
-            <td className="py-2.5 px-3 text-right font-mono">{amount > 0 ? money0(amount) : '-'}</td>
-            <td className="py-2.5 px-3 text-right font-mono text-slate-400">-</td>
+            <td className="max-w-[200px] truncate px-3 py-2.5">{drAccount || 'Debit account not selected'}</td>
+            <td className="px-3 py-2.5 text-right font-mono tabular-nums">{amount > 0 ? money0(amount) : '-'}</td>
+            <td className="px-3 py-2.5 text-right font-mono text-slate-400">-</td>
           </tr>
           <tr>
-            <td className="py-2.5 px-3 truncate max-w-[200px] pl-6">{crAccount || 'Credit account not selected'}</td>
-            <td className="py-2.5 px-3 text-right font-mono text-slate-400">-</td>
-            <td className="py-2.5 px-3 text-right font-mono">{amount > 0 ? money0(amount) : '-'}</td>
+            <td className="max-w-[200px] truncate px-3 py-2.5 pl-6">{crAccount || 'Credit account not selected'}</td>
+            <td className="px-3 py-2.5 text-right font-mono text-slate-400">-</td>
+            <td className="px-3 py-2.5 text-right font-mono tabular-nums">{amount > 0 ? money0(amount) : '-'}</td>
           </tr>
           <tr className="bg-stone-50 font-semibold">
-            <td className="py-2.5 px-3">Total</td>
-            <td className="py-2.5 px-3 text-right font-mono">{amount > 0 ? money0(amount) : '-'}</td>
-            <td className="py-2.5 px-3 text-right font-mono">{amount > 0 ? money0(amount) : '-'}</td>
+            <td className="px-3 py-2.5">Total</td>
+            <td className="px-3 py-2.5 text-right font-mono tabular-nums">{amount > 0 ? money0(amount) : '-'}</td>
+            <td className="px-3 py-2.5 text-right font-mono tabular-nums">{amount > 0 ? money0(amount) : '-'}</td>
           </tr>
         </tbody>
       </table>
@@ -1636,8 +1732,6 @@ function JournalTable({ drAccount, crAccount, amount }) {
   );
 }
 
-// Approval stepper + quick actions. There is no manual "post" step: approval
-// posts the journal entry on the server.
 function ApprovalPanel({
   item,
   createdAt,
@@ -1649,7 +1743,6 @@ function ApprovalPanel({
   onEdit,
   onDelete,
   onStatus,
-  compact,
 }) {
   const s = String(item.status || '').toLowerCase();
 
@@ -1680,21 +1773,21 @@ function ApprovalPanel({
   const pending = s === 'pending';
 
   return (
-    <div className={`${cardClass} p-5 space-y-4`}>
-      <h2 className="text-sm font-semibold text-slate-900">Approval Workflow</h2>
+    <div className={`${cardClass} space-y-4 p-5`}>
+      <h2 className="text-sm font-semibold text-slate-900">Approval workflow</h2>
 
       <div className="flex items-start">
         {steps.map((step, i) => (
-          <div key={step.label} className="flex-1 min-w-0 relative">
+          <div key={step.label} className="relative min-w-0 flex-1">
             {i > 0 && (
               <div
-                className={`absolute top-3.5 right-1/2 w-full h-0.5 ${
+                className={`absolute right-1/2 top-3.5 h-0.5 w-full ${
                   states[i] === 'todo' ? 'bg-slate-200' : states[i] === 'rejected' ? 'bg-rose-300' : 'bg-emerald-300'
                 }`}
               />
             )}
-            <div className="relative flex flex-col items-center text-center px-1">
-              <div className={`w-7 h-7 rounded-full flex items-center justify-center z-10 ${dotClass[states[i]]}`}>
+            <div className="relative flex flex-col items-center px-1 text-center">
+              <div className={`z-10 flex size-7 items-center justify-center rounded-full ${dotClass[states[i]]}`}>
                 {states[i] === 'done' ? (
                   <Check size={14} strokeWidth={3} />
                 ) : states[i] === 'rejected' ? (
@@ -1702,33 +1795,33 @@ function ApprovalPanel({
                 ) : states[i] === 'current' ? (
                   <Clock size={14} />
                 ) : (
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                  <span className="size-1.5 rounded-full bg-slate-400" />
                 )}
               </div>
-              <p className="mt-1.5 text-[11px] font-semibold text-slate-800 leading-tight">{step.label}</p>
-              <p className="text-[10px] text-slate-400 leading-tight mt-0.5">{step.sub}</p>
+              <p className="mt-1.5 text-[11px] font-semibold leading-tight text-slate-800">{step.label}</p>
+              <p className="mt-0.5 text-[10px] leading-tight text-slate-400">{step.sub}</p>
             </div>
           </div>
         ))}
       </div>
 
       <div className="border-t border-stone-100 pt-3">
-        <h3 className="text-sm font-bold text-slate-900 mb-2">Quick Actions</h3>
+        <h3 className="mb-2 text-sm font-semibold text-slate-900">Quick actions</h3>
         {!hasId ? (
           <p className="text-xs text-slate-500">Actions appear here once the expense is saved.</p>
         ) : (
-          <div className={`grid gap-2 ${compact ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-4'}`}>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {isAdmin && pending ? (
               <button
                 type="button"
                 disabled={acting}
                 onClick={() => onStatus(item, 'approved')}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-white bg-forest hover:bg-forest-900 disabled:opacity-50 transition"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-forest px-3 py-2 text-xs font-semibold text-white transition hover:bg-forest-900 disabled:opacity-50"
               >
                 <Check size={14} /> Approve
               </button>
             ) : (
-              <span className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-stone-50 border border-stone-200">
+              <span className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-slate-500">
                 <Lock size={13} /> {s === 'approved' ? 'Posted' : s === 'rejected' ? 'Rejected' : 'Awaiting admin'}
               </span>
             )}
@@ -1736,7 +1829,7 @@ function ApprovalPanel({
               type="button"
               disabled={!canEdit}
               onClick={onEdit}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-stone-200 hover:bg-stone-50 disabled:opacity-40 transition"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-stone-50 disabled:opacity-40"
             >
               <Pencil size={13} /> Edit
             </button>
@@ -1744,14 +1837,14 @@ function ApprovalPanel({
               type="button"
               disabled={!canEdit || acting}
               onClick={onDelete}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-stone-200 hover:bg-stone-50 disabled:opacity-40 transition"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-stone-50 disabled:opacity-40"
             >
               <Trash2 size={13} /> Delete
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-stone-200 hover:bg-stone-50 transition"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-stone-50"
             >
               <Printer size={13} /> Print
             </button>
@@ -1774,24 +1867,24 @@ function ApprovalPanel({
 
 function LedgerCard({ drAccount, crAccount, amount, children }) {
   return (
-    <div className="bg-stone-50/90 rounded-xl p-3.5 border border-stone-200/80 font-mono text-xs space-y-2">
-      <div className="flex items-center justify-between pb-1.5 border-b border-stone-200/60">
-        <span className="text-slate-400 font-bold">TYPE / ACCOUNT</span>
-        <span className="text-slate-400 font-bold">AMOUNT</span>
+    <div className="space-y-2 rounded-xl border border-stone-200/80 bg-stone-50/90 p-3.5 font-mono text-xs">
+      <div className="flex items-center justify-between border-b border-stone-200/60 pb-1.5">
+        <span className="font-bold text-slate-400">TYPE / ACCOUNT</span>
+        <span className="font-bold text-slate-400">AMOUNT</span>
       </div>
       <div className="flex items-center justify-between text-slate-800">
-        <div className="flex items-center gap-2 truncate">
-          <span className="font-bold text-amber-700 bg-amber-50 px-1 rounded">Dr</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="rounded bg-amber-50 px-1 font-bold text-amber-700">Dr</span>
           <span className="truncate">{drAccount || 'Debit Account not selected'}</span>
         </div>
-        <span className="font-bold text-slate-900 shrink-0 ml-2">৳ {money(amount)}</span>
+        <span className="ml-2 shrink-0 font-bold text-slate-900">৳ {money(amount)}</span>
       </div>
       <div className="flex items-center justify-between text-slate-800">
-        <div className="flex items-center gap-2 truncate pl-2">
-          <span className="font-bold text-emerald-700 bg-emerald-50 px-1 rounded">Cr</span>
+        <div className="flex min-w-0 items-center gap-2 pl-2">
+          <span className="rounded bg-emerald-50 px-1 font-bold text-emerald-700">Cr</span>
           <span className="truncate">{crAccount || 'Credit Account not selected'}</span>
         </div>
-        <span className="font-bold text-slate-900 shrink-0 ml-2">৳ {money(amount)}</span>
+        <span className="ml-2 shrink-0 font-bold text-slate-900">৳ {money(amount)}</span>
       </div>
       {children}
     </div>
@@ -1803,8 +1896,8 @@ function BudgetMeter({ info, amount }) {
 
   if (!info.hasBudget || !(info.allocated > 0)) {
     return (
-      <div className="p-3 bg-stone-50 border border-stone-200/70 rounded-xl text-xs text-slate-500 flex items-center gap-2">
-        <HelpCircle size={15} className="text-slate-400 shrink-0" />
+      <div className="flex items-center gap-2 rounded-lg border border-stone-200/80 bg-stone-50 px-3 py-2.5 text-xs text-slate-500">
+        <HelpCircle size={15} className="shrink-0 text-slate-400" />
         <span>No budget cap set for this category in this month.</span>
       </div>
     );
@@ -1821,11 +1914,11 @@ function BudgetMeter({ info, amount }) {
   });
 
   return (
-    <div className="bg-stone-50 border border-stone-200/80 rounded-xl p-3.5 space-y-2">
-      <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+    <div className="space-y-2 rounded-lg border border-stone-200/80 bg-stone-50 px-3 py-2.5">
+      <div className="flex items-center justify-between gap-3 text-xs font-semibold text-slate-700">
         <span className="flex items-center gap-1.5">
           <TrendingUp size={14} className="text-forest" />
-          Budget Status ({monthLabel})
+          Budget status ({monthLabel})
         </span>
         <span className={over ? 'text-rose-600' : 'text-slate-600'}>
           {over
@@ -1834,10 +1927,10 @@ function BudgetMeter({ info, amount }) {
         </span>
       </div>
 
-      <div className="h-2 rounded-full bg-slate-200 overflow-hidden flex">
+      <div className="flex h-1.5 overflow-hidden rounded-full bg-slate-200">
         <div className="bg-slate-400" style={{ width: `${spentPct}%` }} />
         <div
-          className={over ? 'bg-rose-500 animate-pulse' : 'bg-forest'}
+          className={over ? 'animate-pulse bg-rose-500' : 'bg-forest'}
           style={{ width: `${thisPct}%` }}
         />
       </div>
@@ -1848,7 +1941,7 @@ function BudgetMeter({ info, amount }) {
       </div>
 
       {info.budgetStatus && info.budgetStatus !== 'Approved' && (
-        <p className="text-[11px] text-amber-700 font-medium">
+        <p className="text-[11px] font-medium text-amber-700">
           Note: This month's budget is {String(info.budgetStatus).toLowerCase()}, pending final
           approval.
         </p>
@@ -1857,12 +1950,12 @@ function BudgetMeter({ info, amount }) {
   );
 }
 
-function Field({ label, required, error, anchor, hint, children }) {
+function Field({ label, required, error, anchor, hint, children, className = '' }) {
   return (
-    <div id={anchor ? `oe-field-${anchor}` : undefined}>
+    <div id={anchor ? `oe-field-${anchor}` : undefined} className={className}>
       <label className={labelClass}>
         {label}
-        {required && <span className="text-rose-500 ml-0.5">*</span>}
+        {required && <span className="ml-0.5 text-rose-500">*</span>}
       </label>
       {children}
       {hint && !error && <p className="mt-1 text-[11px] text-slate-400">{hint}</p>}
@@ -1875,10 +1968,10 @@ function Field({ label, required, error, anchor, hint, children }) {
   );
 }
 
-function StepTitle({ n, title, hint, right }) {
+function Step({ n, title, hint, children }) {
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="flex items-start gap-3 min-w-0">
+    <section className="border-b border-stone-100 px-4 py-4 sm:px-5">
+      <div className="mb-3 flex items-start gap-2.5">
         <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-forest text-[11px] font-semibold text-lime-200">
           {n}
         </span>
@@ -1887,22 +1980,36 @@ function StepTitle({ n, title, hint, right }) {
           {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
         </div>
       </div>
-      {right}
+      {children}
+    </section>
+  );
+}
+
+function FactTile({ label, value, hint, accent }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-stone-100 bg-stone-50/80 px-3.5 py-3">
+      <p className="text-[11px] font-medium text-slate-500">{label}</p>
+      <p className={`mt-1 truncate text-base font-semibold ${accent ? 'text-forest' : 'text-slate-950'}`}>{value}</p>
+      {hint && <p className="mt-0.5 truncate text-[11px] text-slate-400" title={hint}>{hint}</p>}
     </div>
   );
 }
 
-function KpiCard({ icon, label, value, hint }) {
+function PreviewFact({ label, value }) {
   return (
-    <div className={`${cardClass} p-4 flex items-center gap-3.5 min-w-0`}>
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-slate-600">
-        {icon}
-      </span>
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-slate-500 truncate">{label}</p>
-        <p className="mt-0.5 text-xl font-semibold tabular-nums tracking-tight text-slate-900 truncate">{value}</p>
-        {hint && <p className="text-xs text-slate-400 truncate">{hint}</p>}
-      </div>
+    <div className="min-w-0">
+      <dt className="text-[11px] font-medium text-slate-400">{label}</dt>
+      <dd className="truncate text-sm font-medium text-slate-800">{value}</dd>
+    </div>
+  );
+}
+
+function SpendStat({ label, value, hint }) {
+  return (
+    <div className="min-w-0 px-3 py-3">
+      <p className="truncate text-[11px] font-medium text-slate-500">{label}</p>
+      <p className="mt-0.5 truncate text-sm font-semibold tabular-nums tracking-tight text-slate-950">{value}</p>
+      {hint && <p className="truncate text-[11px] text-slate-400">{hint}</p>}
     </div>
   );
 }
@@ -1910,12 +2017,8 @@ function KpiCard({ icon, label, value, hint }) {
 function ViewField({ label, value, mono, capitalize }) {
   return (
     <div>
-      <label className={labelClass}>{label}</label>
-      <p
-        className={`text-sm text-slate-800 ${mono ? 'font-mono' : ''} ${
-          capitalize ? 'capitalize' : ''
-        }`}
-      >
+      <p className={labelClass}>{label}</p>
+      <p className={`text-sm text-slate-800 ${mono ? 'font-mono' : ''} ${capitalize ? 'capitalize' : ''}`}>
         {value || '-'}
       </p>
     </div>
