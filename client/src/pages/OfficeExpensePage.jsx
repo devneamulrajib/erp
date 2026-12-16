@@ -5,28 +5,24 @@ import {
   Paperclip,
   Check,
   AlertCircle,
-  X,
-  Receipt,
-  FileText,
   ArrowLeft,
   HelpCircle,
   TrendingUp,
   Plus,
-  Eye,
   Trash2,
   Printer,
   Clock,
-  CheckCircle2,
   XCircle,
-  Search,
   Lock,
   RotateCcw,
   ChevronDown,
   SlidersHorizontal,
   Wallet,
   Landmark,
-  BookOpen,
+  Smartphone,
+  HandCoins,
 } from 'lucide-react';
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
 import { resolveFileUrl } from '../api/axios';
@@ -45,14 +41,14 @@ import { getChartOfAccounts } from '../api/chartOfAccounts';
 import { getBudgetCategories, getAccountDefaults } from '../api/budgetCategory';
 
 const METHODS = [
-  { id: 'Cash', label: 'Cash' },
-  { id: 'Bank', label: 'Bank Transfer' },
-  { id: 'Cheque', label: 'Cheque' },
+  { id: 'Cash', label: 'Cash', icon: Wallet },
+  { id: 'Bank', label: 'Bank', icon: Landmark },
+  { id: 'Bkash', label: 'bKash', icon: Smartphone },
+  { id: 'Due', label: 'Due to supplier', icon: HandCoins },
 ];
 
 const LAST_METHOD_KEY = 'officeExpense:lastMethod';
 const LAST_CREDIT_KEY = 'officeExpense:lastCreditByMethod';
-const LIST_PREVIEW_ROWS = 10;
 
 const inputClass =
   'w-full bg-white border border-stone-200 rounded-lg px-3 h-10 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-forest/15 focus:border-forest transition-colors';
@@ -62,9 +58,6 @@ const btnOutline =
   'inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-stone-50 disabled:opacity-60';
 const btnPrimary =
   'inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-forest px-3.5 text-sm font-medium text-white transition-colors hover:bg-forest-900 disabled:opacity-60';
-const filterInput =
-  'h-9 rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-forest/15 focus:border-forest';
-
 const STATUS = {
   approved: {
     label: 'Posted',
@@ -141,10 +134,26 @@ function fmtDateTime(value) {
   });
 }
 
+// Same idea as the server: a supplier is "due", then the name decides cash, bank, or bKash.
+function accountKind(account) {
+  const name = String(account?.name || '');
+  if (/bkash|b-kash|nagad|rocket/i.test(name)) return 'Bkash';
+  if (account?.contactType === 'Supplier') return 'Due';
+  if (/accounts payable|sundry creditors?|payable/i.test(name)) return 'Due';
+  if (/cash/i.test(name) && !/bank/i.test(name)) return 'Cash';
+  if (/bank/i.test(name)) return 'Bank';
+  return '';
+}
+
 function accountsForMethod(method, accounts) {
-  if (!method) return accounts;
-  const pattern = method === 'Cash' ? /cash/i : /bank/i;
-  return accounts.filter((a) => pattern.test(a.name || ''));
+  const kind = method === 'Cheque' ? 'Bank' : method;
+  if (!kind) return accounts || [];
+  return (accounts || []).filter((a) => accountKind(a) === kind);
+}
+
+function payKindOf(method) {
+  if (method === 'Cheque') return 'Bank';
+  return method || '';
 }
 
 // Finds an account in the loaded Chart of Accounts ignoring case and extra
@@ -256,31 +265,27 @@ export default function OfficeExpensePage() {
   const [paymentRef, setPaymentRef] = useState('');
 
   const [drTouched, setDrTouched] = useState(false);
-  const [drSource, setDrSource] = useState(''); // '' | 'default' | 'history' | 'manual'
   const [showDebitEdit, setShowDebitEdit] = useState(false);
   const [drMissing, setDrMissing] = useState(''); // default/last debit name that is not in Chart of Accounts
   const [showAllCredit, setShowAllCredit] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [budgetInfo, setBudgetInfo] = useState(null);
   const [fileKey, setFileKey] = useState(0);
+  const [byCheque, setByCheque] = useState(false);
+  const [showExtras, setShowExtras] = useState(false);
+  const [chartRange, setChartRange] = useState('week');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [actingId, setActingId] = useState(null);
 
-  // Side panels: today's entries, summary tiles, daily list
   const [todayRows, setTodayRows] = useState([]);
   const [summary, setSummary] = useState(null);
-  const [listRows, setListRows] = useState([]);
-  const [listLoading, setListLoading] = useState(true);
-  const [listFrom, setListFrom] = useState(todayStr());
-  const [listTo, setListTo] = useState(todayStr());
-  const [listCategory, setListCategory] = useState('');
-  const [listStatus, setListStatus] = useState('all');
-  const [listSearch, setListSearch] = useState('');
+  const [historyRows, setHistoryRows] = useState([]);
 
   const methodInitialised = useRef(false);
+  const methodTouched = useRef(false);
 
   const autoApprove = !!(summary?.autoApproveAdmin && isAdmin);
 
@@ -294,11 +299,13 @@ export default function OfficeExpensePage() {
       .finally(() => setDefaultsLoaded(true));
   }, []);
 
-  useEffect(() => {
+  const loadHistory = useCallback(() => {
     if (isViewMode) return;
     getOfficeExpenses().then((rows) => {
+      const list = Array.isArray(rows) ? rows : [];
+      setHistoryRows(list);
       const map = {};
-      (Array.isArray(rows) ? rows : []).forEach((r) => {
+      list.forEach((r) => {
         if (r.drAccount && r.budgetCategoryId && !map[r.budgetCategoryId]) {
           map[r.budgetCategoryId] = r.drAccount;
         }
@@ -306,6 +313,10 @@ export default function OfficeExpensePage() {
       setLastDrByCategory(map);
     }).catch(() => {});
   }, [isViewMode]);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
 
   useEffect(() => {
     if (isEdit) return;
@@ -329,7 +340,9 @@ export default function OfficeExpensePage() {
       setPaidTo(e.paidTo || '');
       setBillNo(e.billNo || '');
       setPaymentMethod(e.paymentMethod || '');
+      setByCheque(e.paymentMethod === 'Cheque');
       setPaymentRef(e.paymentRef || '');
+      setShowExtras(!!(e.paidTo || e.billNo || e.attachment || e.paymentRef));
       setDrTouched(true);
     }).catch((err) => {
       console.error(err);
@@ -347,56 +360,70 @@ export default function OfficeExpensePage() {
     getOfficeExpenseSummary({ date: today }).then(setSummary).catch(() => {});
   }, []);
 
-  const loadList = useCallback(async () => {
-    setListLoading(true);
-    try {
-      const rows = await getOfficeExpenses({ from: listFrom || undefined, to: listTo || undefined });
-      setListRows(Array.isArray(rows) ? rows : []);
-    } catch {
-      setListRows([]);
-    } finally {
-      setListLoading(false);
-    }
-  }, [listFrom, listTo]);
-
   useEffect(() => {
     loadSideData();
   }, [loadSideData]);
 
-  useEffect(() => {
-    loadList();
-  }, [loadList]);
-
   const refreshAll = useCallback(() => {
     loadSideData();
-    loadList();
-  }, [loadSideData, loadList]);
+    loadHistory();
+  }, [loadSideData, loadHistory]);
 
   // ----- credit / debit defaults -----
 
-  // Credit account: saved default for the channel -> last used -> first match
-  function applyMethod(method, accountList, defs = accountDefaults) {
-    setPaymentMethod(method);
-    writeStore(LAST_METHOD_KEY, method);
-    if (method === 'Cash') setPaymentRef('');
-
-    const saved = defaultCreditFor(method, defs);
-    const fromDefault = chartName(accountList, saved);
+  // Credit account: saved default for cash/bank/cheque, then the last account
+  // used for this channel, then the only matching account. Several banks or
+  // suppliers stay blank until the person picks one.
+  function pickCredit(method, accountList, defs) {
     const options = accountsForMethod(method, accountList);
-    const remembered = chartName(options, readLastCredits()[method]);
-    const fromHistory = remembered;
-    const pick = fromDefault || fromHistory || options[0]?.name;
-    if (pick) setCrAccount(pick);
+    const remembered = chartName(options, readLastCredits()[method])
+      || chartName(accountList, readLastCredits()[method]);
+    if (method === 'Cash' || method === 'Bank' || method === 'Cheque') {
+      const fromDefault = chartName(accountList, defaultCreditFor(method, defs));
+      if (fromDefault) return fromDefault;
+    }
+    if (remembered && (options.length === 0 || options.some((a) => a.name === remembered))) return remembered;
+    if (options.length === 1) return options[0].name;
+    return '';
+  }
+
+  function applyMethod(method, accountList, defs = accountDefaults, fromUser = false) {
+    if (fromUser) methodTouched.current = true;
+    setPaymentMethod(method);
+    setByCheque(method === 'Cheque');
+    writeStore(LAST_METHOD_KEY, method === 'Cheque' ? 'Bank' : method);
+    if (method === 'Cash' || method === 'Bkash' || method === 'Due') setPaymentRef('');
+    const next = pickCredit(method, accountList, defs);
+    setCrAccount((current) => {
+      const keepBank = (method === 'Bank' || method === 'Cheque')
+        && current
+        && accountsForMethod(method, accountList).some((a) => a.name === current);
+      return keepBank ? current : next;
+    });
   }
 
   useEffect(() => {
     if (isEdit || methodInitialised.current || accounts.length === 0 || !defaultsLoaded) return;
     methodInitialised.current = true;
     const saved = readStore(LAST_METHOD_KEY, 'Cash');
-    const valid = METHODS.some((m) => m.id === saved) ? saved : 'Cash';
-    applyMethod(valid, accounts, accountDefaults);
+    const valid = METHODS.some((m) => m.id === saved) || saved === 'Cheque' ? (saved === 'Cheque' ? 'Bank' : saved) : 'Cash';
+    applyMethod(valid, accounts, accountDefaults, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accounts, defaultsLoaded, isEdit]);
+
+  // Once a head is chosen, prefer how that head was paid last time.
+  // A click on Cash / Bank / bKash / Due wins and is left alone.
+  useEffect(() => {
+    if (isViewMode || isEdit || methodTouched.current || !budgetCategory) return;
+    if (accounts.length === 0 || !defaultsLoaded) return;
+    const usual = historyRows.find((r) => (
+      String(r.budgetCategoryId || r.budgetCategory?.id) === String(budgetCategory) && r.paymentMethod
+    ))?.paymentMethod;
+    if (usual && (METHODS.some((m) => m.id === usual) || usual === 'Cheque')) {
+      applyMethod(usual, accounts, accountDefaults, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [budgetCategory, historyRows, accounts, defaultsLoaded, isEdit, isViewMode]);
 
   // Debit account: category default -> parent default -> last used for this category
   useEffect(() => {
@@ -420,19 +447,15 @@ export default function OfficeExpensePage() {
 
     if (defaultOk) {
       setDrAccount(defaultOk);
-      setDrSource('default');
       setDrMissing('');
     } else if (sameNameOk) {
       setDrAccount(sameNameOk);
-      setDrSource('name');
       setDrMissing(fromDefault || '');
     } else if (historyOk) {
       setDrAccount(historyOk);
-      setDrSource('history');
       setDrMissing(fromDefault || '');
     } else {
       setDrAccount('');
-      setDrSource('');
       setDrMissing(fromDefault || fromHistory || '');
       if (fromDefault || fromHistory) setShowDebitEdit(true);
     }
@@ -464,23 +487,21 @@ export default function OfficeExpensePage() {
   const methodAccounts = useMemo(() => accountsForMethod(paymentMethod, accounts), [paymentMethod, accounts]);
   const filteredByMethod = !!paymentMethod && methodAccounts.length > 0;
   const creditOptions = filteredByMethod && !showAllCredit ? methodAccounts : accounts;
-  const creditLabel =
-    paymentMethod === 'Cash'
-      ? 'Cash Ledger'
-      : paymentMethod === 'Cheque'
-      ? 'Bank Cheque Account'
-      : 'Bank Account';
 
   const amt = Number(amount) || 0;
   const words = amountInWords(amt);
   const budgetCategoryName =
-    budgetCategories.find((c) => String(c.id) === String(budgetCategory))?.name || '-';
+    budgetCategories.find((c) => String(c.id) === String(budgetCategory))?.name || '';
   const sameAccount = !!drAccount && drAccount === crAccount;
   const entryReady = !!drAccount && !!crAccount && !sameAccount && amt > 0;
-  const needsRef = paymentMethod === 'Bank' || paymentMethod === 'Cheque';
   const creditIsDefault =
     !!crAccount && crAccount === defaultCreditFor(paymentMethod, accountDefaults);
   const statusKey = String(status || '').toLowerCase();
+  const payKind = payKindOf(paymentMethod);
+  const showPayStep = isEdit || (!!budgetCategory && amt > 0);
+  const leavesLabel = payKind === 'Due'
+    ? (crAccount ? `Owed to ${crAccount}` : 'Not paid yet')
+    : (crAccount || (payKind === 'Bkash' ? 'bKash' : payKind === 'Bank' ? 'A bank' : payKind === 'Cash' ? 'Cash' : ''));
 
   // Debit/credit are automatic. Only when one cannot be found do we open the
   // Advanced box and explain what to do.
@@ -495,27 +516,53 @@ export default function OfficeExpensePage() {
     year: 'numeric',
   });
 
-  const recentRows = useMemo(() => todayRows.slice(0, 5), [todayRows]);
+  const recentRows = useMemo(() => todayRows.slice(0, 6), [todayRows]);
 
-  const listCategoryOptions = useMemo(() => {
-    const set = new Set();
-    listRows.forEach((r) => {
-      if (r.budgetCategory?.name) set.add(r.budgetCategory.name);
+  const frequentCategories = useMemo(() => {
+    const counts = new Map();
+    historyRows.forEach((r) => {
+      if (String(r.status || '').toLowerCase() === 'rejected') return;
+      const cid = r.budgetCategoryId || r.budgetCategory?.id;
+      const name = r.budgetCategory?.name;
+      if (!cid || !name) return;
+      const key = String(cid);
+      const cur = counts.get(key) || { id: cid, name, n: 0 };
+      cur.n += 1;
+      counts.set(key, cur);
     });
-    return Array.from(set).sort();
-  }, [listRows]);
+    return [...counts.values()].sort((a, b) => b.n - a.n).slice(0, 6);
+  }, [historyRows]);
 
-  const filteredList = useMemo(() => {
-    const term = listSearch.trim().toLowerCase();
-    return listRows.filter((r) => {
-      if (listCategory && r.budgetCategory?.name !== listCategory) return false;
-      if (listStatus !== 'all' && String(r.status || '').toLowerCase() !== listStatus) return false;
-      if (!term) return true;
-      return `${r.reference || ''} ${r.title || ''} ${r.paidTo || ''} ${r.budgetCategory?.name || ''}`
-        .toLowerCase()
-        .includes(term);
+  const spendSeries = useMemo(() => {
+    const now = new Date();
+    const start = chartRange === 'month'
+      ? new Date(now.getFullYear(), now.getMonth(), 1)
+      : new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const map = new Map();
+    historyRows.forEach((r) => {
+      if (String(r.status || '').toLowerCase() === 'rejected') return;
+      const d = new Date(r.date);
+      if (Number.isNaN(d.getTime()) || d < start || d >= end) return;
+      const name = r.budgetCategory?.name || 'Other';
+      map.set(name, (map.get(name) || 0) + (Number(r.amount) || 0));
     });
-  }, [listRows, listCategory, listStatus, listSearch]);
+    return [...map.entries()]
+      .map(([name, total]) => ({ name, total }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 6);
+  }, [historyRows, chartRange]);
+
+  const lastExpense = historyRows.find((r) => r.budgetCategoryId || r.budgetCategory?.id) || null;
+
+  const receiptPreview = useMemo(() => {
+    if (!attachmentFile || !String(attachmentFile.type || '').startsWith('image/')) return '';
+    return URL.createObjectURL(attachmentFile);
+  }, [attachmentFile]);
+
+  useEffect(() => () => {
+    if (receiptPreview) URL.revokeObjectURL(receiptPreview);
+  }, [receiptPreview]);
 
   // ----- handlers -----
 
@@ -531,28 +578,44 @@ export default function OfficeExpensePage() {
     setFileKey((k) => k + 1);
     setBudgetCategory('');
     setDrAccount('');
-    setDrSource('');
     setDrMissing('');
     setDrTouched(false);
     setShowDebitEdit(false);
+    setShowExtras(false);
     setFieldErrors({});
   }
 
   function handleCategoryChange(value) {
     setBudgetCategory(value);
     if (!isEdit) {
-      // New category -> let its default debit account take over
       setDrAccount('');
-      setDrSource('');
       setDrMissing('');
       setDrTouched(false);
+      if (!methodTouched.current && value) {
+        const usual = historyRows.find((r) => (
+          String(r.budgetCategoryId || r.budgetCategory?.id) === String(value) && r.paymentMethod
+        ))?.paymentMethod;
+        if (usual && (METHODS.some((m) => m.id === usual) || usual === 'Cheque')) {
+          applyMethod(usual, accounts, accountDefaults, false);
+        }
+      }
     }
+  }
+
+  function repeatLast() {
+    if (!lastExpense) return;
+    const cat = String(lastExpense.budgetCategoryId || lastExpense.budgetCategory?.id || '');
+    if (lastExpense.paymentMethod) applyMethod(lastExpense.paymentMethod, accounts, accountDefaults, true);
+    if (cat) handleCategoryChange(cat);
+    setTitle(lastExpense.title || '');
+    setPaidTo(lastExpense.paidTo || '');
+    setAmount('');
+    setFieldErrors({});
   }
 
   function handleDebitChange(value) {
     setDrAccount(value);
     setDrTouched(true);
-    setDrSource('manual');
     setDrMissing('');
   }
 
@@ -565,22 +628,29 @@ export default function OfficeExpensePage() {
     setNotice('');
 
     const errs = {};
-    if (!budgetCategory) errs.head = 'Choose an expense head.';
-    if (!title.trim()) errs.title = 'Write a short description.';
-    if (!(amt > 0)) errs.amount = 'Enter an amount greater than 0.';
+    const note = title.trim() || budgetCategoryName || 'Office expense';
+    if (!budgetCategory) errs.head = 'Choose what this was spent on.';
+    if (!(amt > 0)) errs.amount = 'Enter how much was spent.';
+    if (!paymentMethod) errs.pay = 'Choose how it was paid.';
     if (sameAccount) {
-      errs.accounts = 'Debit and credit accounts must be different. Change one in Advanced.';
+      errs.accounts = 'The expense account and the account the money leaves cannot be the same. Change one in Accounting view.';
     } else if (!drAccount) {
-      errs.accounts = 'Choose a debit account in Advanced. This head has none that is in Chart of Accounts.';
+      errs.accounts = 'This head has no account yet. Pick one in Accounting view, or ask an admin to set it on the head.';
     } else if (!crAccount) {
-      errs.accounts = 'Choose the account the money is paid from in Advanced.';
+      errs.accounts = payKind === 'Due'
+        ? 'Choose the supplier this is owed to.'
+        : payKind === 'Bank'
+          ? 'Choose which bank the money left.'
+          : payKind === 'Bkash'
+            ? 'Choose the bKash account.'
+            : 'Choose how this was paid.';
     } else if (accounts.length > 0 && !chartName(accounts, drAccount)) {
-      errs.accounts = `Debit account "${drAccount}" is not in Chart of Accounts. Choose one in Advanced.`;
+      errs.accounts = `"${drAccount}" is not in Chart of Accounts. Pick another account in Accounting view.`;
     } else if (accounts.length > 0 && !chartName(accounts, crAccount)) {
-      errs.accounts = `Credit account "${crAccount}" is not in Chart of Accounts. Choose one in Advanced.`;
+      errs.accounts = `"${crAccount}" is not in Chart of Accounts. Pick another account in Accounting view.`;
     }
     setFieldErrors(errs);
-    const firstKey = ['head', 'title', 'amount', 'accounts'].find((k) => errs[k]);
+    const firstKey = ['head', 'amount', 'pay', 'accounts'].find((k) => errs[k]);
     if (firstKey) {
       if (firstKey === 'accounts') setShowDebitEdit(true);
       window.setTimeout(() => {
@@ -592,7 +662,7 @@ export default function OfficeExpensePage() {
     setSubmitting(true);
     try {
       const payload = {
-        title: title.trim(),
+        title: note,
         budgetCategory,
         drAccount,
         crAccount,
@@ -682,54 +752,6 @@ export default function OfficeExpensePage() {
     }
   }
 
-  const canEditRow = (item) => {
-    const approved = String(item.status || '').toLowerCase() === 'approved';
-    return isAdmin || (!approved && isAccountant);
-  };
-
-  function renderRowActions(r) {
-    return (
-      <div className="flex items-center justify-end gap-1">
-        <button
-          type="button"
-          title="View"
-          onClick={() => navigate(`/accounts-module/office-expense/${r.id}?mode=view`)}
-          className="flex size-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-stone-100 hover:text-slate-900"
-        >
-          <Eye size={15} />
-        </button>
-        {canEditRow(r) ? (
-          <>
-            <button
-              type="button"
-              title="Edit"
-              onClick={() => navigate(`/accounts-module/office-expense/${r.id}`)}
-              className="flex size-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-forest-50 hover:text-forest"
-            >
-              <Pencil size={15} />
-            </button>
-            <button
-              type="button"
-              title="Delete"
-              disabled={actingId === r.id}
-              onClick={() => handleDelete(r)}
-              className="flex size-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
-            >
-              <Trash2 size={15} />
-            </button>
-          </>
-        ) : (
-          <span
-            title="Posted records cannot be changed by an Accountant"
-            className="flex size-8 cursor-not-allowed items-center justify-center rounded-lg text-slate-300"
-          >
-            <Lock size={14} />
-          </span>
-        )}
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen w-full bg-cream font-sans text-left text-slate-800">
       <Topbar />
@@ -760,7 +782,7 @@ export default function OfficeExpensePage() {
             <p className="text-sm text-slate-500">
               {isViewMode
                 ? 'Read-only voucher and accounting record.'
-                : 'Pick the head, enter the amount and save. Debit and credit fill in automatically.'}
+                : 'Say what it was for and how it was paid. The accounts are filled in for you.'}
             </p>
           </div>
 
@@ -857,13 +879,13 @@ export default function OfficeExpensePage() {
                 <div className="bg-stone-50/70 p-4 rounded-xl border border-stone-100">
                   <span className="text-xs text-slate-500 font-medium block">Expense Head</span>
                   <span className="text-base font-semibold text-forest block mt-1 truncate">
-                    {budgetCategoryName}
+                    {budgetCategoryName || '—'}
                   </span>
                 </div>
                 <div className="bg-stone-50/70 p-4 rounded-xl border border-stone-100">
                   <span className="text-xs text-slate-500 font-medium block">Paid Method</span>
                   <span className="text-base font-semibold text-slate-800 block mt-1">
-                    {paymentMethod || 'Cash'}
+                    {paymentMethod === 'Cheque' ? 'Bank (cheque)' : paymentMethod === 'Bkash' ? 'bKash' : paymentMethod === 'Due' ? 'Due to supplier' : (paymentMethod || 'Cash')}
                   </span>
                   <span className="text-xs text-slate-400 block truncate">{crAccount}</span>
                 </div>
@@ -936,654 +958,485 @@ export default function OfficeExpensePage() {
             />
           </>
         ) : (
-          <>
-            {/* Today at a glance */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <KpiCard
-                icon={<FileText className="size-[18px]" />}
-                label="Spent today"
-                value={summary ? `৳ ${money0(summary.today.total)}` : '—'}
-                hint={summary?.today?.count != null ? `${summary.today.count} entries` : ''}
-              />
-              <KpiCard
-                icon={<TrendingUp className="size-[18px]" />}
-                label="This month"
-                value={summary ? `৳ ${money0(summary.month.total)}` : '—'}
-              />
-              <KpiCard
-                icon={<Clock className="size-[18px]" />}
-                label="Pending approval"
-                value={summary ? `৳ ${money0(summary.pending.total)}` : '—'}
-                hint={summary?.pending?.count != null ? `${summary.pending.count} waiting` : ''}
-              />
-            </div>
+          <form onSubmit={handleSubmit}>
+            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+              <div className="space-y-4 lg:col-span-7">
+                <section className={`${cardClass} space-y-4 p-5`}>
+                  <StepTitle
+                    n={1}
+                    title="What was this for?"
+                    hint="Pick a head you use often, or choose one from the list. Then enter the amount."
+                  />
 
-            {/* Entry form + today's panels */}
-            <form onSubmit={handleSubmit}>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                {/* LEFT: entry form in simple steps */}
-                <div className="lg:col-span-7 space-y-4">
-                  <section className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                    <StepTitle n={1} title="What is this expense for?" hint="Choose the expense head. The accounts fill in by themselves." />
-                    <Field label="Expense Head" required anchor="head" error={fieldErrors.head}>
-                      <select
-                        value={budgetCategory}
-                        onChange={(e) => { handleCategoryChange(e.target.value); clearErr('head'); }}
-                        className={inputClass}
-                      >
-                        <option value="">Select expense head</option>
-                        {budgetCategories
-                          .filter((c) => !c.parentId)
-                          .map((top) => (
-                            <optgroup key={top.id} label={top.name}>
-                              <option value={top.id}>{top.name}</option>
-                              {budgetCategories
-                                .filter((c) => c.parentId === top.id)
-                                .map((sub) => (
-                                  <option key={sub.id} value={sub.id}>
-                                    — {sub.name}
-                                  </option>
-                                ))}
-                            </optgroup>
-                          ))}
-                      </select>
-                    </Field>
-                    <Field label="Description" required anchor="title" error={fieldErrors.title}>
-                      <textarea
-                        value={title}
-                        onChange={(e) => { setTitle(e.target.value); clearErr('title'); }}
-                        maxLength={255}
-                        rows={3}
-                        className={`${inputClass} h-auto py-2.5 resize-none`}
-                        placeholder="e.g. Monthly electricity bill for head office"
+                  {frequentCategories.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {frequentCategories.map((c) => {
+                        const on = String(budgetCategory) === String(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => { handleCategoryChange(String(c.id)); clearErr('head'); }}
+                            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                              on
+                                ? 'border-forest bg-forest text-white'
+                                : 'border-stone-200 bg-white text-slate-700 hover:bg-stone-50'
+                            }`}
+                          >
+                            {c.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <Field label="Spent on" required anchor="head" error={fieldErrors.head}>
+                    <select
+                      value={budgetCategory}
+                      onChange={(e) => { handleCategoryChange(e.target.value); clearErr('head'); }}
+                      className={inputClass}
+                    >
+                      <option value="">Choose an expense head</option>
+                      {budgetCategories
+                        .filter((c) => !c.parentId)
+                        .map((top) => (
+                          <optgroup key={top.id} label={top.name}>
+                            <option value={top.id}>{top.name}</option>
+                            {budgetCategories
+                              .filter((c) => c.parentId === top.id)
+                              .map((sub) => (
+                                <option key={sub.id} value={sub.id}>
+                                  {sub.name}
+                                </option>
+                              ))}
+                          </optgroup>
+                        ))}
+                    </select>
+                  </Field>
+
+                  <Field label="Amount" required anchor="amount" error={fieldErrors.amount}>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">৳</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputMode="decimal"
+                        value={amount}
+                        onChange={(e) => { setAmount(e.target.value); clearErr('amount'); }}
+                        placeholder="0.00"
+                        className={`${inputClass} h-12 pl-8 text-lg font-semibold tabular-nums text-slate-900`}
                       />
-                    </Field>
-                  </section>
+                    </div>
+                  </Field>
+                  {words && <p className="-mt-2 text-xs text-slate-500">{words}</p>}
 
-                  <section className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                    <StepTitle n={2} title="How much, and how was it paid?" />
-                    <Field label="Amount (৳)" required anchor="amount" error={fieldErrors.amount}>
-                      <div className="relative">
-                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">৳</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          inputMode="decimal"
-                          value={amount}
-                          onChange={(e) => { setAmount(e.target.value); clearErr('amount'); }}
-                          placeholder="0.00"
-                          className={`${inputClass} h-12 pl-8 text-lg font-semibold tabular-nums text-slate-900`}
-                        />
-                      </div>
-                    </Field>
-                    {words && (
-                      <p className="-mt-2 text-xs text-slate-500">
-                        <span className="font-medium text-slate-600">In words:</span> {words}
+                  <Field label="Note" hint="Optional. If you leave this blank, the head name is used.">
+                    <input
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      maxLength={255}
+                      className={inputClass}
+                      placeholder={budgetCategoryName || 'For example, lunch for the site crew'}
+                    />
+                  </Field>
+
+                  {!isEdit && lastExpense && (
+                    <button
+                      type="button"
+                      onClick={repeatLast}
+                      className="text-xs font-medium text-forest hover:underline"
+                    >
+                      Repeat last time: {lastExpense.budgetCategory?.name || 'last expense'}
+                      {lastExpense.paymentMethod ? ` · ${lastExpense.paymentMethod === 'Cheque' ? 'Bank' : lastExpense.paymentMethod === 'Bkash' ? 'bKash' : lastExpense.paymentMethod === 'Due' ? 'Due' : lastExpense.paymentMethod}` : ''}
+                    </button>
+                  )}
+                </section>
+
+                {showPayStep && (
+                  <section id="oe-field-pay" className={`${cardClass} space-y-4 p-5`}>
+                    <StepTitle n={2} title="How was it paid?" hint="Cash, a bank, bKash, or still owed to a supplier. You do not pick debit or credit." />
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {METHODS.map((m) => {
+                        const Icon = m.icon;
+                        const on = payKind === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => { applyMethod(m.id, accounts, accountDefaults, true); clearErr('pay'); clearErr('accounts'); }}
+                            className={`flex h-16 flex-col items-center justify-center gap-1 rounded-xl border text-xs font-medium transition-colors ${
+                              on
+                                ? 'border-forest bg-forest text-white'
+                                : 'border-stone-200 bg-white text-slate-700 hover:bg-stone-50'
+                            }`}
+                          >
+                            <Icon className="size-4" />
+                            {m.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {fieldErrors.pay && (
+                      <p className="flex items-center gap-1 text-xs font-medium text-rose-600">
+                        <AlertCircle size={12} /> {fieldErrors.pay}
                       </p>
                     )}
 
-                    <Field label="Payment method" required>
-                      <div className="grid grid-cols-3 gap-2">
-                        {METHODS.map((m) => {
-                          const Icon = m.id === 'Cash' ? Wallet : m.id === 'Bank' ? Landmark : BookOpen;
-                          const on = paymentMethod === m.id;
-                          return (
+                    {payKind === 'Bank' && methodAccounts.length > 1 && (
+                      <div>
+                        <p className={labelClass}>Which bank?</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {methodAccounts.map((a) => (
                             <button
-                              key={m.id}
+                              key={a.id}
                               type="button"
-                              onClick={() => applyMethod(m.id, accounts)}
-                              className={`flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors ${
-                                on
-                                  ? 'border-forest bg-forest text-white'
+                              onClick={() => { methodTouched.current = true; setCrAccount(a.name); clearErr('accounts'); }}
+                              className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                                crAccount === a.name
+                                  ? 'border-forest bg-forest-50 text-forest'
                                   : 'border-stone-200 bg-white text-slate-700 hover:bg-stone-50'
                               }`}
                             >
-                              <Icon className="size-4" /> {m.id === 'Bank' ? 'Bank' : m.label}
+                              {a.name}
                             </button>
-                          );
-                        })}
+                          ))}
+                        </div>
                       </div>
-                    </Field>
+                    )}
 
-                    {needsRef && (
-                      <Field label={paymentMethod === 'Cheque' ? 'Cheque leaf number' : 'Transaction ref / ID'}>
+                    {payKind === 'Bank' && (
+                      <label className="flex items-center gap-2 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={byCheque}
+                          onChange={(e) => applyMethod(e.target.checked ? 'Cheque' : 'Bank', accounts, accountDefaults, true)}
+                          className="size-4 rounded border-stone-300 text-forest focus:ring-forest/30"
+                        />
+                        Paid by cheque
+                      </label>
+                    )}
+
+                    {payKind === 'Bkash' && methodAccounts.length > 1 && (
+                      <div>
+                        <p className={labelClass}>Which bKash account?</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {methodAccounts.map((a) => (
+                            <button
+                              key={a.id}
+                              type="button"
+                              onClick={() => { methodTouched.current = true; setCrAccount(a.name); clearErr('accounts'); }}
+                              className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                                crAccount === a.name ? 'border-forest bg-forest-50 text-forest' : 'border-stone-200 bg-white text-slate-700'
+                              }`}
+                            >
+                              {a.name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {payKind === 'Due' && (
+                      <Field label="Owed to">
+                        <select
+                          value={crAccount}
+                          onChange={(e) => { methodTouched.current = true; setCrAccount(e.target.value); clearErr('accounts'); }}
+                          className={inputClass}
+                        >
+                          <option value="">Choose a supplier</option>
+                          {methodAccounts.map((a) => (
+                            <option key={a.id} value={a.name}>{a.name}</option>
+                          ))}
+                          {crAccount && !methodAccounts.some((a) => a.name === crAccount) && (
+                            <option value={crAccount}>{crAccount}</option>
+                          )}
+                        </select>
+                      </Field>
+                    )}
+
+                    {(payKind === 'Bank' || payKind === 'Bkash') && (
+                      <Field label={byCheque ? 'Cheque number' : payKind === 'Bkash' ? 'bKash transaction ID' : 'Bank reference'}>
                         <input
                           value={paymentRef}
                           onChange={(e) => setPaymentRef(e.target.value)}
                           className={inputClass}
-                          placeholder={paymentMethod === 'Cheque' ? 'e.g. CQ-9920141' : 'Bank txn ID'}
+                          placeholder="Optional"
                         />
                       </Field>
                     )}
 
-                    <BudgetMeter info={budgetInfo} amount={amt} />
+                    {crAccount && payKind !== 'Due' && (
+                      <p className="text-xs text-slate-500">
+                        Money leaves {crAccount}
+                        {creditIsDefault ? ' (the saved default)' : ''}.
+                      </p>
+                    )}
                   </section>
+                )}
 
-                  <section className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                    <StepTitle n={3} title="Details" hint="Optional, but helps when someone checks the voucher later." />
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <Field label="Paid to (vendor)">
-                        <input
-                          value={paidTo}
-                          onChange={(e) => setPaidTo(e.target.value)}
-                          className={inputClass}
-                          placeholder="Vendor, contractor, or person"
-                        />
-                      </Field>
-                      <Field label="Bill / invoice no.">
-                        <input
-                          value={billNo}
-                          onChange={(e) => setBillNo(e.target.value)}
-                          className={inputClass}
-                          placeholder="e.g. INV-2026-081"
-                        />
-                      </Field>
-                    </div>
-
-                    <div>
-                      <label className={labelClass}>Receipt / bill</label>
-                      <label className="flex items-center gap-3 rounded-lg border border-dashed border-stone-300 px-4 py-3 cursor-pointer transition-colors hover:border-forest hover:bg-forest-50/60">
-                        <Paperclip size={18} className="shrink-0 text-slate-400" />
-                        <span className="min-w-0">
-                          <span className="block text-sm font-medium text-slate-700">
-                            {attachmentFile ? 'Replace file' : 'Upload receipt or bill'}
-                          </span>
-                          <span className="block text-[11px] text-slate-400">JPG, PNG or PDF</span>
-                        </span>
-                        <input
-                          key={fileKey}
-                          type="file"
-                          accept="image/*,.pdf"
-                          onChange={(e) => setAttachmentFile(e.target.files?.[0] || null)}
-                          className="hidden"
-                        />
-                      </label>
-                      {attachmentFile && (
-                        <span className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs text-slate-700">
-                          <FileText size={12} className="shrink-0 text-forest" />
-                          <span className="truncate">{attachmentFile.name}</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAttachmentFile(null);
-                              setFileKey((k) => k + 1);
-                            }}
-                            className="text-slate-400 hover:text-rose-500"
-                          >
-                            <X size={13} />
-                          </button>
-                        </span>
-                      )}
-                      {attachmentUrl && !attachmentFile && (
-                        <a
-                          href={resolveFileUrl(attachmentUrl)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-2 inline-block text-xs font-semibold text-forest hover:underline"
-                        >
-                          View existing file
-                        </a>
-                      )}
-                    </div>
-                  </section>
-
-                  {/* Accounts: automatic, with an Advanced box to change them */}
-                  <section id="oe-field-accounts" className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                    <StepTitle
-                      n={4}
-                      title="Where it is posted"
-                      hint="Debit comes from the expense head, credit from the payment method."
-                      right={
-                        <button
-                          type="button"
-                          onClick={() => setShowDebitEdit((v) => !v)}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-stone-50"
-                        >
-                          <SlidersHorizontal size={13} /> Advanced
-                          <ChevronDown size={13} className={`transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
-                        </button>
-                      }
-                    />
-
-                    {drAccount && crAccount ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
-                        <div className="rounded-lg bg-stone-50 px-3.5 py-2.5 min-w-0">
-                          <p className="text-[11px] font-medium text-slate-500">Debit (expense)</p>
-                          <p className="truncate font-medium text-slate-800">{drAccount}</p>
+                {showPayStep && !!paymentMethod && (
+                  <section className={`${cardClass} p-5`}>
+                    <button
+                      type="button"
+                      onClick={() => setShowExtras((v) => !v)}
+                      className="flex w-full items-center justify-between text-left"
+                    >
+                      <span>
+                        <span className="block text-sm font-semibold text-slate-900">Receipt, bill, who you paid</span>
+                        <span className="block text-xs text-slate-500">Optional. Add these when you have them.</span>
+                      </span>
+                      <ChevronDown size={16} className={`text-slate-400 transition-transform ${showExtras ? 'rotate-180' : ''}`} />
+                    </button>
+                    {showExtras && (
+                      <div className="mt-4 space-y-4">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                          <Field label="Paid to">
+                            <input value={paidTo} onChange={(e) => setPaidTo(e.target.value)} className={inputClass} placeholder="Person or shop" />
+                          </Field>
+                          <Field label="Bill number">
+                            <input value={billNo} onChange={(e) => setBillNo(e.target.value)} className={inputClass} placeholder="Optional" />
+                          </Field>
                         </div>
-                        <div className="rounded-lg bg-stone-50 px-3.5 py-2.5 min-w-0">
-                          <p className="text-[11px] font-medium text-slate-500">Credit (paid from)</p>
-                          <p className="truncate font-medium text-slate-800">{crAccount}</p>
+                        <div>
+                          <label className={labelClass}>Receipt photo</label>
+                          <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-stone-300 px-4 py-3 hover:border-forest hover:bg-forest-50/60">
+                            <Paperclip size={18} className="shrink-0 text-slate-400" />
+                            <span className="min-w-0">
+                              <span className="block text-sm font-medium text-slate-700">
+                                {attachmentFile ? 'Replace photo or file' : 'Attach a photo or PDF'}
+                              </span>
+                              <span className="block text-[11px] text-slate-400">JPG, PNG or PDF</span>
+                            </span>
+                            <input
+                              key={fileKey}
+                              type="file"
+                              accept="image/*,.pdf"
+                              onChange={(e) => setAttachmentFile(e.target.files?.[0] || null)}
+                              className="hidden"
+                            />
+                          </label>
+                          {receiptPreview && (
+                            <img src={receiptPreview} alt="Receipt" className="mt-3 h-24 w-auto rounded-lg border border-stone-200 object-cover" />
+                          )}
+                          {attachmentFile && !receiptPreview && (
+                            <p className="mt-2 truncate text-xs text-slate-600">{attachmentFile.name}</p>
+                          )}
+                          {attachmentUrl && !attachmentFile && (
+                            <a href={resolveFileUrl(attachmentUrl)} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-semibold text-forest hover:underline">
+                              View the file already saved
+                            </a>
+                          )}
                         </div>
                       </div>
-                    ) : (
-                      !drProblem && !crProblem && (
-                        <p className="text-sm text-slate-500">Pick an expense head and the accounts will show here.</p>
-                      )
                     )}
+                  </section>
+                )}
 
-                    {drProblem && (
-                      <div className="flex items-start gap-2.5 rounded-lg border border-amber-200/70 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
-                        <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-slate-500">This expense</p>
+                    <p className="text-lg font-semibold tabular-nums leading-tight text-slate-900">৳ {amt > 0 ? money(amt) : '0.00'}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {isEdit ? (
+                      <button type="button" onClick={() => navigate('/accounts-module/office-expense-list')} className={btnOutline}>
+                        Cancel
+                      </button>
+                    ) : (
+                      <button type="button" onClick={resetForm} className={btnOutline}>
+                        <RotateCcw size={14} /> Clear
+                      </button>
+                    )}
+                    <button type="submit" disabled={submitting} className={`${btnPrimary} px-5`}>
+                      {submitting ? 'Saving...' : isEdit ? 'Update expense' : 'Save and add another'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <aside className="space-y-4 lg:sticky lg:top-4 lg:col-span-5">
+                <section className={`${cardClass} space-y-3 p-5`}>
+                  <h2 className="text-sm font-semibold text-slate-900">This entry</h2>
+                  <dl className="space-y-2 text-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="text-slate-500">Spent on</dt>
+                      <dd className="text-right font-medium text-slate-900">{budgetCategoryName || '—'}</dd>
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="text-slate-500">{payKind === 'Due' ? 'Still unpaid' : 'Money goes out of'}</dt>
+                      <dd className="max-w-[60%] text-right font-medium text-slate-900">{leavesLabel || '—'}</dd>
+                    </div>
+                    <div className="flex items-start justify-between gap-3 border-t border-stone-100 pt-2">
+                      <dt className="text-slate-500">Amount</dt>
+                      <dd className="font-semibold tabular-nums text-slate-900">৳ {amt > 0 ? money(amt) : '0.00'}</dd>
+                    </div>
+                  </dl>
+                  {title.trim() && <p className="text-xs text-slate-500">{title.trim()}</p>}
+                  <BudgetMeter info={budgetInfo} amount={amt} />
+
+                  <div id="oe-field-accounts" className="border-t border-stone-100 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowDebitEdit((v) => !v)}
+                      className="flex w-full items-center justify-between text-left"
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                        <SlidersHorizontal size={13} /> Accounting view
+                      </span>
+                      <ChevronDown size={14} className={`text-slate-400 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
+                    </button>
+                    {!showAdvanced && entryReady && (
+                      <p className="mt-2 text-xs text-slate-500">
+                        {drAccount} is charged. {payKind === 'Due' ? 'Owed on' : 'Paid from'} {crAccount}.
+                      </p>
+                    )}
+                    {(drProblem || crProblem || fieldErrors.accounts) && (
+                      <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-200/70 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                        <AlertCircle size={14} className="mt-0.5 shrink-0" />
                         <p>
-                          {drMissing
-                            ? `This head's debit account "${drMissing}" is not in Chart of Accounts.`
-                            : 'This head has no debit account yet.'}{' '}
-                          Choose one below for now.
-                          {isAdmin ? (
+                          {fieldErrors.accounts || (drProblem
+                            ? (drMissing
+                              ? `The account saved for this head ("${drMissing}") is not in Chart of Accounts.`
+                              : 'This head has no account yet.')
+                            : 'The payment account could not be chosen on its own.')}
+                          {isAdmin && drProblem && (
                             <>
-                              {' '}To fix it once for all, set it in{' '}
+                              {' '}Set it once in{' '}
                               <Link to="/accounts-module/budget-categories" className="font-semibold underline">Budget Categories</Link>.
                             </>
-                          ) : (
-                            ' Ask an admin to set it once in Budget Categories.'
                           )}
                         </p>
                       </div>
                     )}
-                    {crProblem && (
-                      <div className="flex items-start gap-2.5 rounded-lg border border-amber-200/70 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
-                        <AlertCircle size={16} className="mt-0.5 shrink-0" />
-                        <p>
-                          No {paymentMethod.toLowerCase()} account is set as the default. Choose one below
-                          {isAdmin ? ', or set it in Budget Categories under Default payment accounts.' : '. Ask an admin to set the default.'}
-                        </p>
-                      </div>
-                    )}
-                    {fieldErrors.accounts && (
-                      <p className="flex items-center gap-1 text-xs font-medium text-rose-600">
-                        <AlertCircle size={12} className="shrink-0" /> {fieldErrors.accounts}
-                      </p>
-                    )}
-                    {drSource === 'default' && drAccount && !showAdvanced && (
-                      <p className="text-xs text-slate-400">Debit taken from the head's default account.</p>
-                    )}
-                    {drSource === 'name' && drAccount && !showAdvanced && (
-                      <p className="text-xs text-slate-400">Debit taken from the account named like the head.</p>
-                    )}
-                    {drSource === 'history' && drAccount && !showAdvanced && (
-                      <p className="text-xs text-slate-400">Debit taken from your last expense in this head.</p>
-                    )}
-
                     {showAdvanced && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-stone-200/80 bg-stone-50/60 p-4">
-                        <Field label="Debit account (expense, charge to)">
+                      <div className="mt-3 space-y-3">
+                        <JournalTable drAccount={drAccount} crAccount={crAccount} amount={amt} />
+                        <p className="text-[11px] text-slate-400">
+                          {autoApprove
+                            ? 'Saving posts this to the ledger.'
+                            : 'An admin approves it, then it posts to the ledger. The two sides stay equal.'}
+                        </p>
+                        <Field label="Expense account">
                           <select
                             value={drAccount}
                             onChange={(e) => { handleDebitChange(e.target.value); clearErr('accounts'); }}
                             className={inputClass}
                           >
-                            <option value="">Select expense account</option>
+                            <option value="">Choose account</option>
                             {accounts.map((a) => (
-                              <option key={a.id} value={a.name}>
-                                {a.name}
-                              </option>
+                              <option key={a.id} value={a.name}>{a.name}</option>
                             ))}
                           </select>
                         </Field>
                         <div>
                           <div className="flex items-center justify-between">
-                            <label className={labelClass}>{creditLabel} (paid from)</label>
+                            <label className={labelClass}>Paid from account</label>
                             {filteredByMethod && (
                               <button
                                 type="button"
                                 onClick={() => setShowAllCredit((v) => !v)}
-                                className="text-[11px] font-medium text-forest hover:underline mb-1.5"
+                                className="mb-1.5 text-[11px] font-medium text-forest hover:underline"
                               >
-                                {showAllCredit ? 'Filter by method' : 'Show all accounts'}
+                                {showAllCredit ? 'Matching accounts' : 'All accounts'}
                               </button>
                             )}
                           </div>
                           <select
                             value={crAccount}
-                            onChange={(e) => { setCrAccount(e.target.value); clearErr('accounts'); }}
+                            onChange={(e) => { methodTouched.current = true; setCrAccount(e.target.value); clearErr('accounts'); }}
                             className={inputClass}
                           >
-                            <option value="">Select account</option>
+                            <option value="">Choose account</option>
                             {creditOptions.map((a) => (
-                              <option key={a.id} value={a.name}>
-                                {a.name}
-                              </option>
+                              <option key={a.id} value={a.name}>{a.name}</option>
                             ))}
                             {crAccount && !creditOptions.some((a) => a.name === crAccount) && (
                               <option value={crAccount}>{crAccount}</option>
                             )}
                           </select>
-                          {creditIsDefault && (
-                            <p className="mt-1 text-[11px] font-medium text-forest">
-                              Default {paymentMethod.toLowerCase()} account.
-                            </p>
-                          )}
                         </div>
                       </div>
                     )}
-                  </section>
+                  </div>
+                </section>
 
-                  {/* Action bar */}
-                  <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white/95 px-4 py-3 shadow-[0_6px_20px_rgba(16,24,40,0.08)] backdrop-blur">
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-medium text-slate-500">Total</p>
-                      <p className="text-lg font-semibold tabular-nums leading-tight text-slate-900">৳ {amt > 0 ? money(amt) : '0.00'}</p>
+                <section className={`${cardClass} p-5`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs text-slate-500">Spent today</p>
+                      <p className="text-xl font-semibold tabular-nums text-slate-900">
+                        {summary ? `৳${money0(summary.today.total)}` : '—'}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {summary?.today?.count ? `${summary.today.count} saved today` : 'Nothing saved today yet'}
+                        {summary ? ` · ৳${money0(summary.month.total)} this month` : ''}
+                      </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      {isEdit ? (
-                        <button type="button" onClick={() => navigate('/accounts-module/office-expense-list')} className={btnOutline}>
-                          Cancel
+                    <div className="inline-flex rounded-full bg-stone-100 p-1 text-[11px] font-medium">
+                      {['week', 'month'].map((key) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setChartRange(key)}
+                          className={`rounded-full px-2.5 py-1 ${chartRange === key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
+                        >
+                          {key === 'week' ? 'This week' : 'This month'}
                         </button>
-                      ) : (
-                        <button type="button" onClick={resetForm} className={btnOutline}>
-                          <RotateCcw size={14} /> Reset
-                        </button>
-                      )}
-                      <button type="submit" disabled={submitting} className={`${btnPrimary} px-5`}>
-                        {submitting ? 'Saving...' : isEdit ? 'Update expense' : 'Save expense'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* RIGHT: Recent expenses + quick summary */}
-                <div className="lg:col-span-5 space-y-5">
-                  <div className={`${cardClass} p-5`}>
-                    <div className="flex items-center justify-between mb-3">
-                      <h2 className="text-sm font-semibold text-slate-900">Recent Expenses (Today)</h2>
-                      <Link
-                        to="/accounts-module/office-expense-list"
-                        className="text-xs font-semibold text-forest hover:underline"
-                      >
-                        View All
-                      </Link>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="bg-stone-50 text-[11px] font-semibold text-slate-500">
-                            <th className="py-2 px-3 rounded-l-lg">#</th>
-                            <th className="py-2 px-3">Expense Head</th>
-                            <th className="py-2 px-3 text-right">Amount (৳)</th>
-                            <th className="py-2 px-3">Paid To</th>
-                            <th className="py-2 px-3 rounded-r-lg">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-stone-100">
-                          {recentRows.length === 0 ? (
-                            <tr>
-                              <td colSpan={5} className="py-6 text-center text-slate-400">
-                                No expenses recorded today.
-                              </td>
-                            </tr>
-                          ) : (
-                            recentRows.map((r, i) => (
-                              <tr key={r.id}>
-                                <td className="py-2.5 px-3 text-slate-500">{i + 1}</td>
-                                <td className="py-2.5 px-3 text-slate-800">{r.budgetCategory?.name || '—'}</td>
-                                <td className="py-2.5 px-3 text-right font-mono text-slate-900">{money0(r.amount)}</td>
-                                <td className="py-2.5 px-3 text-slate-600 truncate max-w-[110px]">{r.paidTo || '—'}</td>
-                                <td className="py-2.5 px-3"><StatusBadge status={r.status} /></td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                </div>
-              </div>
-            </form>
-
-            {/* Daily expense list */}
-            <div className={`${cardClass} overflow-hidden`}>
-              <div className="p-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-stone-100">
-                <div className="flex items-center gap-3">
-                  <div className="size-10 rounded-lg bg-forest text-lime-200 flex items-center justify-center shrink-0">
-                    <Receipt size={18} />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-semibold text-slate-900">Daily Expense List</h2>
-                    <p className="text-xs text-slate-500">View, manage and track all daily expenses.</p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-end gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">From</label>
-                    <input
-                      type="date"
-                      value={listFrom}
-                      onChange={(e) => setListFrom(e.target.value)}
-                      className={filterInput}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">To</label>
-                    <input
-                      type="date"
-                      value={listTo}
-                      onChange={(e) => setListTo(e.target.value)}
-                      className={filterInput}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">Expense Head</label>
-                    <select
-                      value={listCategory}
-                      onChange={(e) => setListCategory(e.target.value)}
-                      className={filterInput}
-                    >
-                      <option value="">All</option>
-                      {listCategoryOptions.map((c) => (
-                        <option key={c} value={c}>{c}</option>
                       ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">Status</label>
-                    <select
-                      value={listStatus}
-                      onChange={(e) => setListStatus(e.target.value)}
-                      className={filterInput}
-                    >
-                      <option value="all">All</option>
-                      <option value="approved">Posted</option>
-                      <option value="pending">Pending</option>
-                      <option value="rejected">Rejected</option>
-                    </select>
-                  </div>
-                  <div className="relative">
-                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={listSearch}
-                      onChange={(e) => setListSearch(e.target.value)}
-                      placeholder="Search..."
-                      className={`${filterInput} w-40 pl-8 placeholder-slate-400`}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Mobile: one card per expense */}
-              <div className="md:hidden divide-y divide-stone-100">
-                {listLoading ? (
-                  <p className="py-10 text-center text-xs text-slate-400">Loading expenses...</p>
-                ) : filteredList.length === 0 ? (
-                  <p className="py-10 text-center text-xs text-slate-400">No expenses found for this period.</p>
-                ) : (
-                  filteredList.slice(0, LIST_PREVIEW_ROWS).map((r) => (
-                    <div key={r.id} className="p-4 space-y-2">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-slate-900">{r.budgetCategory?.name || '—'}</p>
-                          <p className="truncate text-xs text-slate-500">{r.paidTo || r.title || '—'}</p>
-                        </div>
-                        <p className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">৳ {money0(r.amount)}</p>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                          <span>{fmtDate(r.date)}</span>
-                          <span>·</span>
-                          <span>{r.paymentMethod || '—'}</span>
-                          <span className="font-mono text-forest">{r.reference || ''}</span>
-                        </div>
-                        <StatusBadge status={r.status} />
-                      </div>
-                      <div className="flex justify-end">{renderRowActions(r)}</div>
                     </div>
-                  ))
-                )}
-              </div>
-
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full min-w-[860px] text-left text-xs sm:text-sm">
-                  <thead>
-                    <tr className="bg-stone-50 text-[11px] font-semibold text-slate-500">
-                      <th className="py-3 px-4">#</th>
-                      <th className="py-3 px-4">Date</th>
-                      <th className="py-3 px-4">Expense Head</th>
-                      <th className="py-3 px-4">Paid To</th>
-                      <th className="py-3 px-4 text-right">Amount (৳)</th>
-                      <th className="py-3 px-4">Payment Method</th>
-                      <th className="py-3 px-4">Voucher ID</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-100">
-                    {listLoading ? (
-                      <tr>
-                        <td colSpan={9} className="py-10 text-center text-slate-400 text-xs">
-                          Loading expenses...
-                        </td>
-                      </tr>
-                    ) : filteredList.length === 0 ? (
-                      <tr>
-                        <td colSpan={9} className="py-10 text-center text-slate-400 text-xs">
-                          No expenses found for this period.
-                        </td>
-                      </tr>
+                  </div>
+                  <div className="mt-3 h-36">
+                    {spendSeries.length === 0 ? (
+                      <p className="flex h-full items-center justify-center text-xs text-slate-400">No spending in this period yet.</p>
                     ) : (
-                      filteredList.slice(0, LIST_PREVIEW_ROWS).map((r, i) => (
-                        <tr key={r.id} className="hover:bg-stone-50/70 transition">
-                          <td className="py-3 px-4 text-slate-500">{i + 1}</td>
-                          <td className="py-3 px-4 whitespace-nowrap text-slate-600">{fmtDate(r.date)}</td>
-                          <td className="py-3 px-4 text-slate-800">{r.budgetCategory?.name || '—'}</td>
-                          <td className="py-3 px-4 text-slate-600">{r.paidTo || '—'}</td>
-                          <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
-                            {money0(r.amount)}
-                          </td>
-                          <td className="py-3 px-4 text-slate-600">{r.paymentMethod || '—'}</td>
-                          <td className="py-3 px-4 font-mono text-xs text-forest">{r.reference || '—'}</td>
-                          <td className="py-3 px-4"><StatusBadge status={r.status} /></td>
-                          <td className="py-3 px-4">{renderRowActions(r)}</td>
-                        </tr>
-                      ))
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={spendSeries} layout="vertical" margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
+                          <XAxis type="number" hide />
+                          <YAxis type="category" dataKey="name" width={92} tick={{ fontSize: 11, fill: '#475160' }} />
+                          <Tooltip formatter={(value) => [`৳${money0(value)}`, 'Spent']} />
+                          <Bar dataKey="total" fill="#0d5965" radius={[0, 4, 4, 0]} barSize={12} />
+                        </BarChart>
+                      </ResponsiveContainer>
                     )}
-                  </tbody>
-                </table>
-              </div>
+                  </div>
+                </section>
 
-              {!listLoading && filteredList.length > LIST_PREVIEW_ROWS && (
-                <div className="px-5 py-3 border-t border-stone-100 text-xs text-slate-500 flex items-center justify-between">
-                  <span>
-                    Showing {LIST_PREVIEW_ROWS} of {filteredList.length} expenses.
-                  </span>
-                  <Link
-                    to="/accounts-module/office-expense-list"
-                    className="font-semibold text-forest hover:underline"
-                  >
-                    Open full list
-                  </Link>
-                </div>
-              )}
+                <section className={`${cardClass} p-5`}>
+                  <div className="mb-2 flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-slate-900">Today</h2>
+                    <Link to="/accounts-module/office-expense-list" className="text-xs font-semibold text-forest hover:underline">
+                      Full list
+                    </Link>
+                  </div>
+                  {recentRows.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-slate-400">Nothing entered today.</p>
+                  ) : (
+                    <ul className="divide-y divide-stone-100">
+                      {recentRows.map((r) => (
+                        <li key={r.id}>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/accounts-module/office-expense/${r.id}?mode=view`)}
+                            className="flex w-full items-center justify-between gap-3 py-2 text-left hover:bg-stone-50"
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-medium text-slate-800">{r.budgetCategory?.name || r.title || 'Expense'}</span>
+                              <span className="block truncate text-[11px] text-slate-400">{r.paymentMethod || 'Cash'} · {r.paidTo || r.title || '—'}</span>
+                            </span>
+                            <span className="shrink-0 text-right">
+                              <span className="block text-sm font-semibold tabular-nums text-slate-900">৳{money0(r.amount)}</span>
+                              <StatusBadge status={r.status} />
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </aside>
             </div>
-
-            {/* Journal entry + approval workflow */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className={`lg:col-span-7 ${cardClass} p-5 space-y-4`}>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-sm font-semibold text-slate-900">Journal Entry (Auto Generated)</h2>
-                    <p className="text-xs text-slate-500">Based on the expense entry. Nothing to post by hand.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowDebitEdit(true);
-                      document.getElementById('oe-field-accounts')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }}
-                    className="text-xs font-medium text-forest hover:underline"
-                  >
-                    Change accounts
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-                  <div className="md:col-span-3">
-                    <JournalTable drAccount={drAccount} crAccount={crAccount} amount={amt} />
-                  </div>
-                  <div className="md:col-span-2 bg-forest-50 border border-forest-100 rounded-xl p-3.5 text-xs text-slate-700 space-y-1.5">
-                    <p className="font-semibold text-slate-900 flex items-center gap-1.5">
-                      <CheckCircle2 size={14} className="text-forest" /> Accounting Note
-                    </p>
-                    {sameAccount ? (
-                      <p className="text-rose-600 font-semibold flex items-center gap-1.5">
-                        <AlertCircle size={13} /> Debit and credit accounts cannot be identical.
-                      </p>
-                    ) : entryReady ? (
-                      <>
-                        <p>Debit: {drAccount} (৳{money0(amt)})</p>
-                        <p>Credit: {crAccount} (৳{money0(amt)})</p>
-                        <p className="text-emerald-700 font-medium">
-                          {isEdit && statusKey !== 'approved'
-                            ? 'Posts to the ledger automatically once an admin approves it.'
-                            : autoApprove
-                            ? 'Posts to the ledger automatically when you save.'
-                            : 'Posts to the ledger automatically once an admin approves it.'}
-                        </p>
-                      </>
-                    ) : (
-                      <p className="text-slate-500">Choose an expense head and enter an amount to see the entry.</p>
-                    )}
-                    {drSource === 'default' && (
-                      <p className="text-emerald-700">Debit filled from the head's default account.</p>
-                    )}
-                    {drSource === 'history' && (
-                      <p className="text-slate-500">Debit filled from your last expense in this head.</p>
-                    )}
-                    {budgetCategory && !drAccount && !isEdit && drMissing && (
-                      <p className="text-amber-700">
-                        The saved debit account "{drMissing}" is not in Chart of Accounts, so it was not filled in.
-                        Choose a debit account above. To skip this step next time, set a valid default for this head in Budget Categories.
-                      </p>
-                    )}
-                    {budgetCategory && !drAccount && !isEdit && !drMissing && (
-                      <p className="text-amber-700">
-                        No default debit account for this head. Set one in Budget Categories to skip this step.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="lg:col-span-5">
-                <ApprovalPanel
-                  item={{ id, status, title, reference, amount }}
-                  createdAt={createdAt}
-                  isNew={!isEdit}
-                  autoApprove={autoApprove}
-                  isAdmin={isAdmin}
-                  canEdit={isAdmin || (isAccountant && statusKey !== 'approved')}
-                  acting={actingId === id}
-                  onEdit={() => navigate(`/accounts-module/office-expense/${id}`)}
-                  onDelete={() => handleDelete({ id, status, title, reference })}
-                  onStatus={handleStatus}
-                  compact
-                />
-              </div>
-            </div>
-          </>
+          </form>
         )}
       </div>
     </div>
@@ -1888,21 +1741,6 @@ function StepTitle({ n, title, hint, right }) {
         </div>
       </div>
       {right}
-    </div>
-  );
-}
-
-function KpiCard({ icon, label, value, hint }) {
-  return (
-    <div className={`${cardClass} p-4 flex items-center gap-3.5 min-w-0`}>
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-slate-600">
-        {icon}
-      </span>
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-slate-500 truncate">{label}</p>
-        <p className="mt-0.5 text-xl font-semibold tabular-nums tracking-tight text-slate-900 truncate">{value}</p>
-        {hint && <p className="text-xs text-slate-400 truncate">{hint}</p>}
-      </div>
     </div>
   );
 }

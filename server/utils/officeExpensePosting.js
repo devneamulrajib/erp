@@ -20,7 +20,9 @@ const {
 const OfficeAccountDefault = require('../models/OfficeAccountDefault');
 
 const VOUCHER_TYPE = 'Office Expense';
-const PAYMENT_METHODS = ['Cash', 'Bank', 'Cheque'];
+// Bkash and Due are how the money left (or that it has not left yet).
+// They are still one credit account on the voucher, same as Cash / Bank / Cheque.
+const PAYMENT_METHODS = ['Cash', 'Bank', 'Cheque', 'Bkash', 'Due'];
 
 const cleanText = (v) => String(v ?? '').trim();
 const cleanMethod = (v) => (PAYMENT_METHODS.includes(v) ? v : '');
@@ -46,6 +48,36 @@ async function resolveChartName(name, t) {
   return chartLookup(all, name);
 }
 
+// Which payment channel an account belongs to. Supplier contacts are "due"
+// (the credit is their payable account). A name is checked only after that,
+// so a supplier called "Bank Traders" is not treated as a bank.
+function accountKind(account) {
+  const name = String(account?.name || '');
+  if (/bkash|b-kash|nagad|rocket/i.test(name)) return 'Bkash';
+  if (account?.contactType === 'Supplier') return 'Due';
+  if (/accounts payable|sundry creditors?|payable/i.test(name)) return 'Due';
+  if (/cash/i.test(name) && !/bank/i.test(name)) return 'Cash';
+  if (/bank/i.test(name)) return 'Bank';
+  return '';
+}
+
+// The credit account for a payment channel, or '' when it cannot be chosen
+// safely (more than one bank, more than one supplier, and no saved default).
+function suggestCreditName(all, method, savedDefault) {
+  const clean = PAYMENT_METHODS.includes(method) ? method : 'Cash';
+  if (clean === 'Cash' || clean === 'Bank' || clean === 'Cheque') {
+    const exact = chartLookup(all, savedDefault);
+    if (exact) return exact;
+  }
+  const kind = clean === 'Cheque' ? 'Bank' : clean;
+  if (kind === 'Due') {
+    const generic = (all || []).filter((a) => /accounts payable|sundry creditors?/i.test(String(a.name || '')));
+    if (generic.length === 1) return generic[0].name;
+  }
+  const hits = (all || []).filter((a) => accountKind(a) === kind);
+  return hits.length === 1 ? hits[0].name : '';
+}
+
 // Fill debit/credit when the client did not send them.
 //   Debit : the head's default account -> the parent head's default -> a Chart
 //           of Accounts account with the same name as the head.
@@ -53,7 +85,7 @@ async function resolveChartName(name, t) {
 // A default that is not in Chart of Accounts is ignored. When nothing usable
 // is found, `problems` holds a plain-language message for the user.
 async function applyAccountDefaults(body) {
-  const all = await ChartOfAccount.findAll({ attributes: ['id', 'name'] });
+  const all = await ChartOfAccount.findAll({ attributes: ['id', 'name', 'contactType'] });
   const problems = [];
 
   let drAccount = cleanText(body.drAccount);
@@ -82,12 +114,21 @@ async function applyAccountDefaults(body) {
       ? d?.cashAccount
       : method === 'Cheque'
         ? d?.chequeAccount || d?.bankAccount
-        : d?.bankAccount) || '';
-    crAccount = chartLookup(all, saved);
+        : method === 'Bank'
+          ? d?.bankAccount
+          : '') || '';
+    crAccount = suggestCreditName(all, method, saved);
     if (!crAccount) {
+      const friendly = {
+        Cash: 'No cash account is set. Ask an admin to set the default cash account, or pick one under Accounting view.',
+        Bank: 'Choose which bank the money left, or ask an admin to set the default bank account.',
+        Cheque: 'Choose which bank the cheque is drawn on, or ask an admin to set the default bank account.',
+        Bkash: 'No bKash account was found in Chart of Accounts. Add one whose name contains bKash, or pick the account under Accounting view.',
+        Due: 'Choose which supplier this is owed to.',
+      };
       problems.push(cleanText(saved)
-        ? `The default ${method.toLowerCase()} account "${cleanText(saved)}" is not in Chart of Accounts. Ask an admin to fix it in Budget Categories > Default payment accounts, or pick one under Advanced.`
-        : `No default ${method.toLowerCase()} account is set. Ask an admin to set it in Budget Categories > Default payment accounts, or pick one under Advanced.`);
+        ? `The default ${method.toLowerCase()} account "${cleanText(saved)}" is not in Chart of Accounts. Ask an admin to fix it in Budget Categories, or pick one under Accounting view.`
+        : (friendly[method] || friendly.Cash));
     }
   }
 
@@ -243,6 +284,8 @@ module.exports = {
   cleanText,
   cleanMethod,
   fail,
+  accountKind,
+  suggestCreditName,
   applyAccountDefaults,
   resolveChartName,
   resolveAccountIds,

@@ -428,7 +428,16 @@ export default function OfficeExpenseListPage() {
               Office Expenses
             </h1>
             <p className="text-sm text-slate-500 mt-0.5">
-              Review disbursements, track approval status, and manage financial records.
+              Every office expense, in one list.
+              {isAdmin && (
+                <>
+                  {' '}Waiting items are also in{' '}
+                  <button type="button" onClick={() => navigate('/accounts-module/approval-center')} className="font-semibold text-petrol-700 hover:underline">
+                    Approval Center
+                  </button>
+                  , next to the other requests.
+                </>
+              )}
             </p>
           </div>
 

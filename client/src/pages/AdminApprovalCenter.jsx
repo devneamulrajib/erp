@@ -1,43 +1,77 @@
-// client/src/pages/AdminApprovalCenter.jsx
-import { useEffect, useState } from 'react';
+// One Approval Center. Office requests sit on the left, every other money
+// request on the right. Approve and reject still go through /approvals/action,
+// so the rules are unchanged.
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  CheckCircle2, XCircle, Clock, Search, RefreshCw, FileText,
-  Filter, Eye, ArrowUpRight, ShieldCheck, Check, X, AlertCircle
+  Check, X, RefreshCw, Search, ShieldCheck, Building2, Wallet,
+  Paperclip, ChevronDown, AlertCircle,
 } from 'lucide-react';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
 import { resolveFileUrl } from '../api/axios';
 import { getApprovalRequests, submitApprovalAction } from '../api/approvals';
 
-const STATUS_TABS = ['pending', 'approved', 'rejected', 'all'];
+const STATUS_TABS = [
+  { id: 'pending', label: 'Waiting' },
+  { id: 'approved', label: 'Approved' },
+  { id: 'rejected', label: 'Rejected' },
+  { id: 'all', label: 'All' },
+];
+
+const OFFICE_TYPES = new Set(['OfficeExpense', 'MonthlyBudget']);
+
+const TYPE_LABELS = {
+  OfficeExpense: 'Office expense',
+  MonthlyBudget: 'Office budget',
+  Expense: 'General expense',
+  PaymentVoucher: 'Payment',
+  ReceiptVoucher: 'Receipt',
+  JournalVoucher: 'Journal',
+  ContraVoucher: 'Transfer',
+  Sale: 'Sale',
+};
+
+const money = (v) =>
+  `৳${Number(v || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
+
+function fmtDate(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function matchesSearch(item, q) {
+  if (!q) return true;
+  return `${item.title || ''} ${item.reference || ''} ${item.category || ''} ${item.requestedBy || ''} ${item.typeLabel || ''}`
+    .toLowerCase()
+    .includes(q);
+}
 
 export default function AdminApprovalCenter() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('pending');
-  // Salary payslips are paid from Payroll, so an old ?type=PaySlip link opens the real queue.
   const requestedType = searchParams.get('type') || '';
   const [typeFilter, setTypeFilter] = useState(requestedType === 'PaySlip' ? '' : requestedType);
   const [search, setSearch] = useState('');
-  const [viewing, setViewing] = useState(null);
+  const [openId, setOpenId] = useState('');
   const [rejectionModal, setRejectionModal] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   const loadData = async () => {
     setLoading(true);
+    setError('');
     try {
       const data = await getApprovalRequests({ status: statusFilter, type: typeFilter || undefined });
-      setItems(data || []);
-      // If drawer is currently open, refresh the viewing object if still present
-      if (viewing) {
-        const found = (data || []).find((x) => x.id === viewing.id && x.requestType === viewing.requestType);
-        if (found) setViewing(found);
-      }
+      setItems((data || []).filter((item) => item.requestType !== 'PaySlip'));
     } catch (err) {
       console.error('Failed to load approval requests:', err);
+      setError(err.response?.data?.message || 'Could not load what is waiting.');
     } finally {
       setLoading(false);
     }
@@ -45,10 +79,27 @@ export default function AdminApprovalCenter() {
 
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, typeFilter]);
 
+  const q = search.trim().toLowerCase();
+  const visible = useMemo(
+    () => items.filter((item) => matchesSearch(item, q)),
+    [items, q],
+  );
+  const officeItems = visible.filter((item) => OFFICE_TYPES.has(item.requestType));
+  const overallItems = visible.filter((item) => !OFFICE_TYPES.has(item.requestType));
+
+  const clearType = () => {
+    setTypeFilter('');
+    const next = new URLSearchParams(searchParams);
+    next.delete('type');
+    setSearchParams(next, { replace: true });
+  };
+
   const handleApprove = async (item) => {
-    if (!window.confirm(`Approve ${item.typeLabel} "${item.title}" for ৳${Number(item.amount).toLocaleString()}?`)) return;
+    const label = TYPE_LABELS[item.requestType] || item.typeLabel || 'request';
+    if (!window.confirm(`Approve this ${label.toLowerCase()} of ${money(item.amount)}?`)) return;
     try {
       setSubmitting(true);
       await submitApprovalAction({
@@ -57,19 +108,15 @@ export default function AdminApprovalCenter() {
         action: 'approved',
       });
       await loadData();
-      if (viewing?.id === item.id) setViewing(null);
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to approve');
+      window.alert(err.response?.data?.message || 'Could not approve this.');
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleRejectSubmit = async () => {
-    if (!rejectionReason.trim()) {
-      alert('Please provide a reason for rejection.');
-      return;
-    }
+    if (!rejectionReason.trim()) return;
     try {
       setSubmitting(true);
       await submitApprovalAction({
@@ -81,229 +128,141 @@ export default function AdminApprovalCenter() {
       setRejectionModal(null);
       setRejectionReason('');
       await loadData();
-      if (viewing?.id === rejectionModal.id) setViewing(null);
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to reject');
+      window.alert(err.response?.data?.message || 'Could not reject this.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const filtered = items.filter((item) => {
-    if (item.requestType === 'PaySlip') return false;
-    const q = search.toLowerCase();
-    return (
-      (item.title || '').toLowerCase().includes(q) ||
-      (item.reference || '').toLowerCase().includes(q) ||
-      (item.category || '').toLowerCase().includes(q) ||
-      (item.requestedBy || '').toLowerCase().includes(q)
-    );
-  });
-
   return (
-    <div className="min-h-screen bg-[#f6f7f9] text-slate-800">
+    <div className="min-h-screen bg-cream text-slate-800">
       <Topbar />
 
-      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5">
+      <main className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8">
         <Breadcrumb
           items={[
             { label: 'Home', to: '/dashboard' },
             { label: 'Accounting', to: '/dashboard/accounts' },
-            { label: 'Admin Approval Center' },
+            { label: 'Approval Center' },
           ]}
         />
 
-        <div className="mt-3 mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-5">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-              <ShieldCheck className="text-blue-600" size={26} />
-              Financial Approval Center
+        <div className="mt-3 mb-4 flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-slate-900">
+              <ShieldCheck className="text-petrol-700" size={24} />
+              Approval Center
             </h1>
-            <p className="text-sm text-slate-500 mt-0.5">
-              Review and authorize financial disbursement requests submitted by Accountants.
+            <p className="mt-1 max-w-xl text-sm text-slate-500">
+              Office requests are on the left. Other money requests are on the right. Approve or send one back from here.
             </p>
           </div>
           <button
+            type="button"
             onClick={loadData}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs transition active:scale-95"
+            className="inline-flex h-9 items-center gap-2 self-start rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             Refresh
           </button>
         </div>
 
-        {/* Filter bar */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 mb-6">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-3">
-            <div className="relative w-full md:max-w-sm">
-              <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search requests, reference, requester..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3.5 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-              <select
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value)}
-                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none"
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-sm">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search name, person, or reference"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-sm focus:border-petrol-600 focus:outline-none focus:ring-2 focus:ring-petrol-600/15"
+            />
+          </div>
+          <div className="inline-flex rounded-lg bg-slate-100 p-1 text-xs">
+            {STATUS_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`rounded-md px-3 py-1.5 font-medium ${
+                  statusFilter === tab.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                }`}
               >
-                <option value="">All Types</option>
-                <option value="OfficeExpense">Office Expense</option>
-                <option value="Expense">General Expense</option>
-                <option value="PaymentVoucher">Payment Voucher</option>
-                <option value="MonthlyBudget">Budget Allocation</option>
-                <option value="ReceiptVoucher">Receipt Voucher</option>
-                <option value="JournalVoucher">Journal Voucher</option>
-                <option value="ContraVoucher">Contra Voucher</option>
-                <option value="Sale">Item Sale</option>
-              </select>
-
-              <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/80 text-xs">
-                {STATUS_TABS.map((tab) => (
-                  <button
-                    key={tab}
-                    onClick={() => setStatusFilter(tab)}
-                    className={`px-3 py-1 rounded-lg font-medium capitalize transition ${
-                      statusFilter === tab
-                        ? 'bg-white text-slate-900 shadow-sm font-semibold'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    {tab}
-                  </button>
-                ))}
-              </div>
-            </div>
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Request Ledger */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  <th className="py-3.5 px-4">Request & Code</th>
-                  <th className="py-3.5 px-4">Type</th>
-                  <th className="py-3.5 px-4">Category / Purpose</th>
-                  <th className="py-3.5 px-4">Requested By</th>
-                  <th className="py-3.5 px-4 text-right">Amount</th>
-                  <th className="py-3.5 px-4 text-center">Status</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loading ? (
-                  <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400">Loading requests...</td>
-                  </tr>
-                ) : filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400">
-                      No requests found under this filter.
-                    </td>
-                  </tr>
-                ) : (
-                  filtered.map((item) => (
-                    <tr key={`${item.requestType}-${item.id}`} className="hover:bg-slate-50/80 transition">
-                      <td className="py-3.5 px-4">
-                        <p className="font-semibold text-slate-900">{item.title}</p>
-                        <p className="text-[11px] font-mono text-slate-400 mt-0.5">{item.reference}</p>
-                      </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="inline-block text-[11px] font-medium px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
-                          {item.typeLabel}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600">{item.category}</td>
-                      <td className="py-3.5 px-4 text-slate-600">
-                        <span className="font-medium text-slate-800">{item.requestedBy}</span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
-                        ৳ {Number(item.amount).toLocaleString('en-BD', { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
-                          item.status === 'approved'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : item.status === 'rejected'
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : 'bg-amber-50 text-amber-700 border-amber-200'
-                        }`}>
-                          {item.status}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => setViewing(item)}
-                            title="View Details"
-                            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-100"
-                          >
-                            <Eye size={14} />
-                          </button>
-                          {item.status === 'pending' && (
-                            <>
-                              <button
-                                disabled={submitting}
-                                onClick={() => handleApprove(item)}
-                                title="Approve Request"
-                                className="w-7 h-7 rounded-lg flex items-center justify-center text-white bg-emerald-600 hover:bg-emerald-700 shadow-2xs"
-                              >
-                                <Check size={14} strokeWidth={2.5} />
-                              </button>
-                              <button
-                                disabled={submitting}
-                                onClick={() => {
-                                  setRejectionModal(item);
-                                  setRejectionReason('');
-                                }}
-                                title="Reject Request"
-                                className="w-7 h-7 rounded-lg flex items-center justify-center text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200"
-                              >
-                                <X size={14} strokeWidth={2.5} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+        {typeFilter && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-petrol-100 bg-petrol-50 px-3 py-2 text-sm text-petrol-800">
+            <span>Showing only {TYPE_LABELS[typeFilter] || typeFilter}.</span>
+            <button type="button" onClick={clearType} className="font-semibold underline">
+              Show both columns
+            </button>
           </div>
+        )}
+
+        {error && (
+          <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            <AlertCircle size={16} /> {error}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <Queue
+            title="Office"
+            hint="Daily expenses and office budgets"
+            icon={Building2}
+            items={officeItems}
+            loading={loading}
+            openId={openId}
+            setOpenId={setOpenId}
+            submitting={submitting}
+            onApprove={handleApprove}
+            onReject={(item) => {
+              setRejectionModal(item);
+              setRejectionReason('');
+            }}
+          />
+          <Queue
+            title="Overall"
+            hint="Vouchers, sales, and other money"
+            icon={Wallet}
+            items={overallItems}
+            loading={loading}
+            openId={openId}
+            setOpenId={setOpenId}
+            submitting={submitting}
+            onApprove={handleApprove}
+            onReject={(item) => {
+              setRejectionModal(item);
+              setRejectionReason('');
+            }}
+          />
         </div>
       </main>
 
-      {/* Rejection Reason Modal (Higher z-index than Topbar) */}
       {rejectionModal && (
-        <div className="fixed inset-0 z-[100010] flex items-center justify-center bg-slate-900/60 backdrop-blur-2xs p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in duration-150">
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <AlertCircle size={18} className="text-rose-600" />
-              Reject Financial Request
-            </h3>
-            <p className="text-xs text-slate-500 mt-1.5">
-              Please specify the reason. This will be sent as a notification to the accountant so they can fix and re-submit.
+        <div className="fixed inset-0 z-[100010] flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+            <h3 className="text-base font-semibold text-slate-900">Send this back</h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Say why, so {rejectionModal.requestedBy || 'the person who sent it'} can fix it.
             </p>
             <textarea
               rows={3}
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="e.g. Missing invoice attachment or exceeds budget allocation..."
-              className="mt-3 w-full border border-slate-200 rounded-xl p-3 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+              placeholder="For example: the bill is missing, or this is over the budget."
+              className="mt-3 w-full rounded-xl border border-slate-200 p-3 text-sm focus:border-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500/15"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRejectionModal(null)}
-                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
               >
                 Cancel
               </button>
@@ -311,175 +270,150 @@ export default function AdminApprovalCenter() {
                 type="button"
                 disabled={submitting || !rejectionReason.trim()}
                 onClick={handleRejectSubmit}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50"
+                className="rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
               >
-                Confirm Rejection
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Details Slide-Over Drawer (z-[100000] to sit cleanly on top of Topbar) */}
-      {viewing && (
-        <div className="fixed inset-0 z-[100000] flex justify-end">
-          {/* Backdrop */}
-          <div
-            onClick={() => setViewing(null)}
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-2xs transition-opacity"
-          />
-
-          {/* Slide Drawer Panel */}
-          <div className="relative w-full max-w-lg h-full bg-white shadow-2xl flex flex-col z-10 overflow-hidden">
-            {/* Header */}
-            <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
-              <div>
-                <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                  {viewing.reference}
-                </span>
-                <h2 className="text-lg font-bold tracking-tight text-white mt-0.5">
-                  {viewing.typeLabel} Details
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setViewing(null)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Scrollable Body */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-5">
-              {/* Amount Card */}
-              <div className="rounded-xl border border-slate-200 bg-gradient-to-br from-slate-50 to-slate-100/50 p-4 flex items-center justify-between">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Requested Amount</p>
-                  <p className="text-2xl font-bold font-mono text-slate-900 mt-1">
-                    ৳ {Number(viewing.amount).toLocaleString('en-BD', { minimumFractionDigits: 2 })}
-                  </p>
-                </div>
-                <span className={`px-2.5 py-1 rounded-full text-xs font-semibold uppercase border ${
-                  viewing.status === 'approved'
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : viewing.status === 'rejected'
-                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                    : 'bg-amber-50 text-amber-700 border-amber-200'
-                }`}>
-                  {viewing.status}
-                </span>
-              </div>
-
-              {/* General Metadata */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[10px] text-slate-400 uppercase font-medium">Submission Date</span>
-                  <p className="text-xs font-semibold text-slate-800 mt-0.5">
-                    {viewing.date ? new Date(viewing.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[10px] text-slate-400 uppercase font-medium">Category / Project</span>
-                  <p className="text-xs font-semibold text-slate-800 mt-0.5 truncate">{viewing.category || '—'}</p>
-                </div>
-              </div>
-
-              {/* Title & Requester */}
-              <div className="p-3.5 rounded-xl border border-slate-200">
-                <span className="text-[10px] text-slate-400 uppercase font-medium">Title / Narration</span>
-                <p className="text-sm font-semibold text-slate-900 mt-0.5">{viewing.title}</p>
-                <p className="text-xs text-slate-500 mt-1.5 pt-1.5 border-t border-slate-100">
-                  Submitted by: <span className="text-slate-800 font-semibold">{viewing.requestedBy}</span>
-                </p>
-              </div>
-
-              {/* Accounting Accounts if Available */}
-              {viewing.details && (viewing.details.drAccount || viewing.details.debitAccount) && (
-                <div>
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Accounting Ledger</h4>
-                  <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden text-xs">
-                    <div className="px-4 py-3 bg-emerald-50/40 flex items-center justify-between">
-                      <div>
-                        <span className="font-bold text-emerald-800 mr-2">DR</span>
-                        <span className="text-slate-700">{viewing.details.drAccount || viewing.details.debitAccount}</span>
-                      </div>
-                      <span className="font-mono font-semibold text-slate-900">৳ {Number(viewing.amount).toLocaleString()}</span>
-                    </div>
-                    <div className="px-4 py-3 bg-slate-50/60 flex items-center justify-between">
-                      <div>
-                        <span className="font-bold text-slate-600 mr-2">CR</span>
-                        <span className="text-slate-700">{viewing.details.crAccount || viewing.details.creditAccount}</span>
-                      </div>
-                      <span className="font-mono font-semibold text-slate-900">৳ {Number(viewing.amount).toLocaleString()}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Attachment if Available */}
-              {viewing.attachment && (
-                <div>
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Supporting Attachment</h4>
-                  <a
-                    href={resolveFileUrl(viewing.attachment)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 transition text-slate-700"
-                  >
-                    <div className="flex items-center gap-2.5 truncate">
-                      <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                        <FileText size={16} />
-                      </div>
-                      <span className="text-xs font-medium truncate">{String(viewing.attachment).split('/').pop()}</span>
-                    </div>
-                    <ArrowUpRight size={15} className="text-slate-400 shrink-0" />
-                  </a>
-                </div>
-              )}
-            </div>
-
-            {/* Footer with Direct Approve / Reject inside Drawer */}
-            <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2.5 shrink-0">
-              <div className="flex items-center gap-2">
-                {viewing.status === 'pending' && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => handleApprove(viewing)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-2xs"
-                    >
-                      <Check size={14} strokeWidth={2.5} />
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => {
-                        setRejectionModal(viewing);
-                        setRejectionReason('');
-                      }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition"
-                    >
-                      <X size={14} strokeWidth={2.5} />
-                      Reject
-                    </button>
-                  </>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setViewing(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-200 transition"
-              >
-                Close
+                Send back
               </button>
             </div>
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+function Queue({ title, hint, icon: Icon, items, loading, openId, setOpenId, submitting, onApprove, onReject }) {
+  const waiting = items.filter((item) => item.status === 'pending');
+  const waitingAmount = waiting.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <Icon size={16} className="text-petrol-700" />
+            {title}
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">{hint}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-lg font-semibold tabular-nums leading-none text-slate-900">{waiting.length}</p>
+          <p className="mt-1 text-[11px] text-slate-500">{waiting.length ? `${money(waitingAmount)} waiting` : 'nothing waiting'}</p>
+        </div>
+      </header>
+
+      <div className="max-h-[70vh] space-y-2 overflow-y-auto p-3 lg:max-h-[calc(100vh-280px)]">
+        {loading ? (
+          <p className="py-10 text-center text-sm text-slate-400">Loading…</p>
+        ) : items.length === 0 ? (
+          <p className="py-10 text-center text-sm text-slate-400">Nothing in this column.</p>
+        ) : (
+          items.map((item) => (
+            <RequestCard
+              key={`${item.requestType}-${item.id}`}
+              item={item}
+              open={openId === `${item.requestType}-${item.id}`}
+              onToggle={() => {
+                const key = `${item.requestType}-${item.id}`;
+                setOpenId((cur) => (cur === key ? '' : key));
+              }}
+              submitting={submitting}
+              onApprove={() => onApprove(item)}
+              onReject={() => onReject(item)}
+            />
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
+
+function RequestCard({ item, open, onToggle, submitting, onApprove, onReject }) {
+  const pending = item.status === 'pending';
+  const dr = item.details?.drAccount || item.details?.debitAccount;
+  const cr = item.details?.crAccount || item.details?.creditAccount;
+  const tone = item.status === 'approved'
+    ? 'bg-emerald-50 text-emerald-700'
+    : item.status === 'rejected'
+      ? 'bg-rose-50 text-rose-700'
+      : 'bg-amber-50 text-amber-700';
+
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+            {TYPE_LABELS[item.requestType] || item.typeLabel}
+          </p>
+          <h3 className="mt-0.5 truncate text-sm font-semibold text-slate-900">{item.title || item.reference || 'Request'}</h3>
+          <p className="mt-1 text-xs text-slate-500">
+            {item.requestedBy || 'Someone'}
+            {item.category ? ` · ${item.category}` : ''}
+            {item.date ? ` · ${fmtDate(item.date)}` : ''}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-sm font-semibold tabular-nums text-slate-900">{money(item.amount)}</p>
+          <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium ${tone}`}>
+            {item.status === 'pending' ? 'Waiting' : item.status}
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {pending && (
+          <>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onApprove}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-petrol-700 px-3 text-xs font-semibold text-white hover:bg-petrol-800 disabled:opacity-50"
+            >
+              <Check size={14} /> Approve
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onReject}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+            >
+              <X size={14} /> Send back
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={onToggle}
+          className="inline-flex h-8 items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800"
+        >
+          Details
+          <ChevronDown size={13} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {item.reference && <span className="ml-auto font-mono text-[11px] text-slate-400">{item.reference}</span>}
+      </div>
+
+      {open && (
+        <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
+          {(dr || cr) && (
+            <p>
+              Accounting: {dr || '—'} charged, paid from {cr || '—'}.
+            </p>
+          )}
+          {item.details?.customer && <p>Customer: {item.details.customer}</p>}
+          {item.details?.note && <p>Note: {item.details.note}</p>}
+          {item.remarks && <p>Note: {item.remarks}</p>}
+          {item.attachment && (
+            <a
+              href={resolveFileUrl(item.attachment)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 font-medium text-petrol-700 hover:underline"
+            >
+              <Paperclip size={13} /> Open attachment
+            </a>
+          )}
+        </div>
+      )}
+    </article>
   );
 }

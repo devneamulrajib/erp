@@ -241,6 +241,11 @@ function AdminOnlyRoute({ children, section }) {
   return children;
 }
 
+function KeepSearch({ to }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={`${to}${search}${hash}`} replace />;
+}
+
 function PublicOnlyRoute({ children }) {
   const token = localStorage.getItem('token');
   if (token) {
@@ -454,6 +459,9 @@ function App() {
 
         {/* --- Approval & Accountant Hubs --- */}
         <Route path="/accounts-module/approval-center" element={<AdminOnlyRoute><AdminApprovalCenter /></AdminOnlyRoute>} />
+        <Route path="/accounts-module/approvals" element={<KeepSearch to="/accounts-module/approval-center" />} />
+        <Route path="/accounts-module/office-approval" element={<KeepSearch to="/accounts-module/approval-center" />} />
+        <Route path="/accounts-module/financial-approval" element={<KeepSearch to="/accounts-module/approval-center" />} />
         <Route path="/admin/live" element={<AdminOnlyRoute><AdminLiveCenter /></AdminOnlyRoute>} />
         <Route path="/dashboard/accountant" element={<ProtectedRoute><AccountantDashboard /></ProtectedRoute>} />
 
