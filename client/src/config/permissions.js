@@ -2,10 +2,10 @@
 export const ROLE_PERMISSIONS = {
   superadmin: 'ALL',
   admin: 'ALL',
-  manager: ['dashboards', 'project', 'inventory', 'requisition', 'accounts', 'hrm', 'crm'],
+  manager: ['dashboards', 'project', 'inventory', 'requisition', 'accounts', 'hrm', 'crm', 'sell'],
   accountant: ['dashboards', 'accounts', 'requisition', 'hrm'],
   storekeeper: ['dashboards', 'inventory', 'requisition'],
-  sales: ['dashboards', 'crm'],
+  sales: ['dashboards', 'crm', 'sell'],
   hr: ['dashboards', 'hrm'],
   user: ['dashboards'],
 };
@@ -39,6 +39,7 @@ export const ACCESS_MODULES = [
   { key: 'dashboards', label: 'Company Dashboards', description: 'All / Project / Inventory / Accounts overview dashboards' },
   { key: 'support', label: 'Support Desk', description: 'Handle support tickets from all users' },
   { key: 'settings', label: 'Settings', description: 'Team members & access (not admin accounts)' },
+  { key: 'sell', label: 'Sell', description: 'Land sales, flat sales, collections' },
 ];
 export const MODULE_KEYS = ACCESS_MODULES.map((m) => m.key);
 export const MODULE_LABELS = Object.fromEntries(ACCESS_MODULES.map((m) => [m.key, m.label]));
@@ -72,12 +73,13 @@ export function hasExplicitModules(userOrRole) {
 export function canAccessModule(userOrRole, moduleKey) {
   const roles = getAllUserRoles(userOrRole);
   if (roles.includes('superadmin') || roles.includes('admin')) return true;
+  const sellVia = (list) => moduleKey === 'sell' && ['project', 'inventory', 'accounts'].some((k) => list.includes(k));
   const explicit = getExplicitModules(userOrRole);
-  if (explicit) return explicit.includes(moduleKey);
+  if (explicit) return explicit.includes(moduleKey) || sellVia(explicit);
   return roles.some((r) => {
     const allowed = ROLE_PERMISSIONS[r];
     if (allowed === 'ALL') return true;
-    return Array.isArray(allowed) && allowed.includes(moduleKey);
+    return Array.isArray(allowed) && (allowed.includes(moduleKey) || sellVia(allowed));
   });
 }
 
@@ -99,6 +101,7 @@ export function canApproveFundRequisition(userOrRole) {
 }
 
 const ROUTE_MODULE_MAP = [
+  ['/sell', 'sell'],
   // Section dashboards follow their section (the main /dashboard stays open).
   ['/dashboard/accountant', 'accounts'],
   ['/dashboard/accounts', 'accounts'],
@@ -148,6 +151,7 @@ const SECTION_ROUTE_MAP = [
   ['/inventory-module/bill-item', ['accounts', 'inventory']],
   ['/billing/item_sale_list', ['inventory', 'accounts']],
   ['/billing/item-sale-create', ['inventory', 'accounts']],
+  ['/sell', ['sell', 'project', 'inventory', 'accounts']],
   ['/project-module', ['project']],
   ['/inventory-module', ['inventory']],
   ['/procurement-module', ['inventory']],

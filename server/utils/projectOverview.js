@@ -3,6 +3,7 @@
 // projectFinancials / projectsFinancialOverview so they match Project P&L.
 const { Op } = require('sequelize');
 const { projectFinancials, projectsFinancialOverview } = require('./projectFinancials');
+const { enrichTracking, dealSnapshot } = require('./landDeal');
 
 const load = (name) => {
   try {
@@ -186,20 +187,26 @@ async function projectsTrackingSummary(query = {}) {
     row.attention = attentionOf(row);
     return row;
   });
-  const sum = (k) => projects.reduce((s, r) => s + num(r[k]), 0);
-  const needsAttention = projects.filter((p) => p.attention.length).length;
+  const enriched = await enrichTracking(projects);
+  const shown = enriched.projects;
+  const sum = (k) => shown.reduce((s, r) => s + num(r[k]), 0);
+  const needsAttention = shown.filter((p) => p.attention.length).length;
   return {
-    projects,
+    projects: shown,
     totals: {
       ...(overview.totals || {}),
       budget: sum('budget'),
       overdueInstallments: sum('overdueInstallments'),
-      overdueAmount: sum('overdueAmount'),
+      overdueAmount: enriched.totals.overdueAmount,
       pendingRequisitions: sum('pendingRequisitions'),
-      unitsAvailable: projects.reduce((s, p) => s + num(p.units.available), 0),
-      unitsSold: projects.reduce((s, p) => s + num(p.units.sold), 0),
+      unitsAvailable: shown.reduce((s, p) => s + num(p.units.available), 0),
+      unitsSold: shown.reduce((s, p) => s + num(p.units.sold), 0),
       needsAttention,
+      ...enriched.totals,
     },
+    upcomingPayments: enriched.upcomingPayments,
+    upcomingCollections: enriched.upcomingCollections,
+    how: enriched.how,
     unlinked: overview.unlinked || [],
   };
 }
@@ -461,6 +468,7 @@ async function projectOverview(id, query = {}) {
     activity: cap(activity, 40),
     hasProjectPhoto: documents.some((d) => d.kind === 'Project photo'),
     links,
+    deal: await dealSnapshot(pid).catch(() => null),
   };
 }
 

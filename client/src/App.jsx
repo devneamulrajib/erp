@@ -5,8 +5,10 @@ import Login from './pages/Login'
 const Dashboard = lazyPage(() => import('./pages/Dashboard'))
 const ProjectDashboard = lazyPage(() => import('./pages/ProjectDashboard'))
 const InventoryDashboard = lazyPage(() => import('./pages/InventoryDashboard'))
-const Project = lazyPage(() => import('./pages/Project'))
+const ProjectDealForm = lazyPage(() => import('./pages/ProjectDealForm'))
 const ProjectHome = lazyPage(() => import('./pages/ProjectHome'))
+const SellHome = lazyPage(() => import('./pages/SellHome'))
+const LandSalesPage = lazyPage(() => import('./pages/LandSalesPage'))
 const Project360Page = lazyPage(() => import('./pages/Project360Page'))
 const AgreementList = lazyPage(() => import('./pages/AgreementList'))
 const AgreementForm = lazyPage(() => import('./pages/AgreementForm'))
@@ -288,8 +290,10 @@ function App() {
         <Route path="/dashboard/inventory" element={<ProtectedRoute><InventoryDashboard /></ProtectedRoute>} />
         <Route path="/dashboard/hrm" element={<ProtectedRoute><HrmDashboard /></ProtectedRoute>} />
         <Route path="/dashboard/crm" element={<ProtectedRoute><CrmDashboard /></ProtectedRoute>} />
-        <Route path="/project-module/projects/new" element={<ProtectedRoute><Project /></ProtectedRoute>} />
-        <Route path="/project-module/projects/:id/edit" element={<ProtectedRoute><Project /></ProtectedRoute>} />
+        <Route path="/project-module/projects/new" element={<ProtectedRoute><ProjectDealForm /></ProtectedRoute>} />
+        <Route path="/project-module/projects/:id/edit" element={<ProtectedRoute><ProjectDealForm /></ProtectedRoute>} />
+        <Route path="/sell" element={<ProtectedRoute><SellHome /></ProtectedRoute>} />
+        <Route path="/sell/land" element={<ProtectedRoute><LandSalesPage /></ProtectedRoute>} />
         <Route path="/project-module/projects/:id" element={<ProtectedRoute><Project360Page /></ProtectedRoute>} />
         <Route path="/project-module/projects" element={<ProtectedRoute><ProjectHome /></ProtectedRoute>} />
         <Route path="/accounts-module/agreement_list" element={<ProtectedRoute><AgreementList /></ProtectedRoute>} />

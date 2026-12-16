@@ -37,6 +37,9 @@ const Comment = require('./Comment');
 const CommentAttachment = require('./CommentAttachment');
 
 const Project = require('./Project');
+const LandPurchaseInstallment = require('./LandPurchaseInstallment');
+const LandSale = require('./LandSale');
+const LandSaleReceipt = require('./LandSaleReceipt');
 const Site = require('./Site');
 
 const Sale = require('./Sale');
@@ -284,6 +287,14 @@ ContraVoucher.hasMany(ContraVoucherApproval, { foreignKey: 'contraVoucherId', on
 ContraVoucherApproval.belongsTo(ContraVoucher, { foreignKey: 'contraVoucherId' });
 
 // ---- Flat ----
+Project.hasMany(LandPurchaseInstallment, { as: 'purchaseInstallments', foreignKey: 'projectId', onDelete: 'CASCADE' });
+LandPurchaseInstallment.belongsTo(Project, { foreignKey: 'projectId' });
+Project.hasMany(LandSale, { as: 'landSales', foreignKey: 'projectId', onDelete: 'CASCADE' });
+LandSale.belongsTo(Project, { foreignKey: 'projectId' });
+LandSale.hasMany(LandSaleReceipt, { as: 'receipts', foreignKey: 'landSaleId', onDelete: 'CASCADE' });
+LandSaleReceipt.belongsTo(LandSale, { foreignKey: 'landSaleId' });
+Project.belongsTo(Project, { as: 'linkedLand', foreignKey: 'linkedLandId', constraints: false });
+
 Project.hasMany(Flat, { foreignKey: 'projectId' });
 Flat.belongsTo(Project, { as: 'project', foreignKey: 'projectId' });
 
@@ -820,6 +831,9 @@ module.exports = {
   Comment,
   CommentAttachment,
   Project,
+  LandPurchaseInstallment,
+  LandSale,
+  LandSaleReceipt,
   Site,
   Sale,
   SaleItem,

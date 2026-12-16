@@ -8,6 +8,7 @@ const Voucher = require('../models/Voucher');
 const Sale = require('../models/Sale');
 const ProjectManager = require('../models/ProjectManager');
 const Area = require('../models/Area');
+const { saveDeal, validateDeal } = require('../utils/landDeal');
 
 const CATEGORIES = ['Building', 'Land'];
 
@@ -140,6 +141,7 @@ router.post('/', auth, async (req, res) => {
     }
 
     const projectCategory = normalizeCategory(category);
+    if (req.body.dealForm) await validateDeal({ ...req.body, category: projectCategory }, null);
     const newProject = await Project.create({
       code: cleanCode(code) || await generateShortCode(projectCategory),
       name: name.trim(),
@@ -156,9 +158,15 @@ router.post('/', auth, async (req, res) => {
       image: image || null,
     });
 
-    res.status(201).json(withDuration(newProject));
+    let accountingError = null;
+    if (req.body.dealForm) {
+      const extra = await saveDeal(newProject, req.body, req.user);
+      accountingError = extra.accountingError;
+      await newProject.reload();
+    }
+    res.status(201).json({ ...withDuration(newProject), accountingError });
   } catch (err) {
-    if (err.status === 400) return res.status(400).json({ message: err.message });
+    if (err.status) return res.status(err.status).json({ message: err.message });
     if (err.name === 'SequelizeUniqueConstraintError') {
       return res.status(400).json({ message: 'That project code is already used. Pick another short code.' });
     }

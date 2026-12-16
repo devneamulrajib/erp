@@ -157,11 +157,11 @@ export default function ProjectFinancials() {
         ['Project', data.project.name],
         ['Period', from || to ? `${from || 'start'} to ${to || 'today'}` : 'All time'],
         ['Funds added', data.funds.total],
-        ['Cost to build', data.cost.total],
+        ['Total invested', data.cost.total],
         ...Object.entries(data.labels.cost).map(([k, l]) => [`  ${l}`, data.cost[k]]),
         ['Revenue earned', data.revenue.total],
         ...Object.entries(data.labels.revenue).map(([k, l]) => [`  ${l}`, data.revenue[k]]),
-        ['Collected', data.revenue.collected],
+        ['Sales received', data.revenue.collected],
         ['Profit / loss', data.profit],
         ['Margin %', data.margin ?? ''],
         [],
@@ -173,7 +173,7 @@ export default function ProjectFinancials() {
       name = `project-pnl-${data.project.code || data.project.id}`;
     } else if (overview) {
       rows = [
-        ['Project', 'Funds added', 'Cost to build', 'Paid out', 'Revenue earned', 'Collected', 'Profit / loss', 'Margin %'],
+        ['Project', 'Funds added', 'Total invested', 'Paid out', 'Revenue earned', 'Sales received', 'Profit / loss', 'Margin %'],
         ...overview.projects.map((p) => [p.name, p.funds, p.cost, p.costPaid, p.revenue, p.collected, p.profit, p.margin ?? '']),
         ['Total', overview.totals.funds, overview.totals.cost, overview.totals.costPaid, overview.totals.revenue, overview.totals.collected, overview.totals.profit, ''],
       ];
@@ -338,7 +338,7 @@ function OverviewView({ overview, canGo, navigate, openProject }) {
       <SummaryLine cost={t.cost} revenue={t.revenue} profit={t.profit} label="All projects" />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Funds added" value={money(t.funds)} sub="Investor capital and share money" icon={PiggyBank} tile="bg-lime-100 text-forest" />
-        <Kpi label="Cost to build" value={money(t.cost)} sub={`${money(t.costPaid)} paid out`} icon={Hammer} tile="bg-orange-50 text-orange-600" />
+        <Kpi label="Total invested" value={money(t.cost)} sub={`${money(t.costPaid)} paid out`} icon={Hammer} tile="bg-orange-50 text-orange-600" />
         <Kpi label="Revenue earned" value={money(t.revenue)} sub={`${money(t.collected)} collected`} icon={ArrowUpRight} tile="bg-lime-100 text-forest" />
         <Kpi
           label="Net profit / loss"
@@ -356,9 +356,9 @@ function OverviewView({ overview, canGo, navigate, openProject }) {
             <tr className="border-y border-stone-100 bg-stone-50/60 text-left text-xs font-medium text-slate-500">
               <th className="px-6 py-2.5">Project</th>
               <th className="px-3 py-2.5 text-right">Funds added</th>
-              <th className="px-3 py-2.5 text-right">Cost to build</th>
+              <th className="px-3 py-2.5 text-right">Total invested</th>
               <th className="px-3 py-2.5 text-right">Revenue earned</th>
-              <th className="px-3 py-2.5 text-right">Collected</th>
+              <th className="px-3 py-2.5 text-right">Sales received</th>
               <th className="px-3 py-2.5 text-right">Profit / loss</th>
               <th className="px-6 py-2.5 text-right">Margin</th>
             </tr>
@@ -446,7 +446,7 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
           tile="bg-lime-100 text-forest"
         />
         <Kpi
-          label="Cost to build"
+          label="Total invested"
           value={money(cost.total)}
           sub={`${money(cost.paid)} paid \u00b7 ${money(cost.payable)} payable`}
           icon={Hammer}
@@ -455,7 +455,7 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
         <Kpi
           label="Revenue earned"
           value={money(revenue.total)}
-          sub={`${money(revenue.collected)} collected \u00b7 ${money(revenue.due)} due`}
+          sub={`${money(revenue.collected)} sales received \u00b7 ${money(revenue.due)} due`}
           icon={ArrowUpRight}
           tile="bg-lime-100 text-forest"
         />
@@ -470,7 +470,7 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-7" title="Cost breakdown" subtitle={`Cost to build \u00b7 ${money(cost.total)}`}>
+        <Card className="lg:col-span-7" title="Cost breakdown" subtitle={`Total invested \u00b7 ${money(cost.total)}`}>
           {cost.total > 0 ? (
             <Breakdown values={cost} labels={labels.cost} hints={labels.costHint || COST_HINTS} colors={COST_COLORS} total={cost.total} />
           ) : (
@@ -561,7 +561,7 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
           </div>
           {revenue.total > 0 && (
             <div className="mt-5 grid grid-cols-2 gap-3">
-              <MiniStat label="Collected" value={money(revenue.collected)} />
+              <MiniStat label="Sales received" value={money(revenue.collected)} />
               <MiniStat label="Due from buyers" value={money(revenue.due)} />
             </div>
           )}
@@ -685,7 +685,7 @@ function SummaryLine({ cost, revenue, profit, label }) {
       <p className="text-xs font-medium uppercase tracking-[0.14em] text-slate-400">{label}</p>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-base text-slate-600 sm:text-lg">
         <span>
-          Cost to build <strong className="font-semibold tabular-nums text-slate-900">{money(cost)}</strong>
+          Total invested <strong className="font-semibold tabular-nums text-slate-900">{money(cost)}</strong>
         </span>
         <span className="text-stone-300">&bull;</span>
         <span>

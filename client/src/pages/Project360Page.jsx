@@ -255,6 +255,26 @@ export default function Project360Page() {
         </div>
       )}
 
+      {data?.deal?.project && (
+        <div className={`${cardClass} grid grid-cols-2 gap-3 p-4 text-sm sm:grid-cols-4`}>
+          {data.deal.project.category === 'Land' ? (
+            <>
+              <div><p className="text-[11px] uppercase tracking-wide text-slate-400">Area</p><p className="font-medium">{data.deal.project.areaLabel || '—'}</p></div>
+              <div><p className="text-[11px] uppercase tracking-wide text-slate-400">Bought for</p><p className="font-medium tabular-nums">{money(data.deal.project.purchasePrice)}</p></div>
+              <div><p className="text-[11px] uppercase tracking-wide text-slate-400">Paid / still owed</p><p className="font-medium tabular-nums">{money(data.deal.project.paidToSeller)} / {money(data.deal.project.stillOwed)}</p></div>
+              <div><p className="text-[11px] uppercase tracking-wide text-slate-400">Next payment</p><p className="font-medium">{data.deal.project.nextPayDate || '—'}</p></div>
+            </>
+          ) : (
+            <>
+              <div><p className="text-[11px] uppercase tracking-wide text-slate-400">Land</p><p className="font-medium">{data.deal.linkedLand ? data.deal.linkedLand.name : (data.deal.project.landSource === 'customer_land' ? `Customer’s land${data.deal.project.landownerName ? ` · ${data.deal.project.landownerName}` : ''}` : '—')}</p></div>
+              <div><p className="text-[11px] uppercase tracking-wide text-slate-400">Floors</p><p className="font-medium">{data.deal.project.floors || '—'}</p></div>
+              <div><p className="text-[11px] uppercase tracking-wide text-slate-400">Parking</p><p className="font-medium">{data.deal.project.parkingNote || '—'}{data.deal.project.parkingSpaces ? ` · ${data.deal.project.parkingSpaces}` : ''}</p></div>
+              <div><p className="text-[11px] uppercase tracking-wide text-slate-400">Flats planned</p><p className="font-medium">{data.deal.project.totalUnits || '—'}</p></div>
+            </>
+          )}
+        </div>
+      )}
+
       {(data?.attention || []).length > 0 && (
         <div className="flex flex-wrap items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
@@ -289,8 +309,8 @@ export default function Project360Page() {
           {tab === 'overview' && (
             <section className="space-y-4">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <KpiCard label="Cost to build" value={money(cost.total)} hint={`Paid ${money(cost.paid)} · payable ${money(cost.payable)}`} icon={Scale} />
-                <KpiCard label="Revenue" value={money(revenue.total)} hint={`Collected ${money(revenue.collected)} · due ${money(revenue.due)}`} icon={Wallet} tone="lime" />
+                <KpiCard label="Total invested" value={money(cost.total)} hint={`Paid ${money(cost.paid)} · payable ${money(cost.payable)}`} icon={Scale} />
+                <KpiCard label="Sale price" value={money(revenue.total)} hint={`Sales received ${money(revenue.collected)} · due ${money(revenue.due)}`} icon={Wallet} tone="lime" />
                 <KpiCard label="Profit / loss" value={money(data.profit)} hint={data.margin != null ? `${data.margin}% margin` : 'Matches Project P&L'} icon={Building2} tone={Number(data.profit) < 0 ? 'amber' : 'forest'} />
                 <KpiCard
                   label="Collections & dues"

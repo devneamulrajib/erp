@@ -17,7 +17,9 @@ const API_MODULES = {
   '/activity-log': ['accounts'],
   '/approvals': ['accounts'],
 
-  '/projects': ['accounts', 'crm', 'inventory', 'investors', 'project', 'requisition'],
+  '/projects': ['accounts', 'crm', 'inventory', 'investors', 'project', 'requisition', 'sell'],
+  '/land-sales': ['project', 'inventory', 'accounts', 'sell'],
+  '/sell': ['project', 'inventory', 'accounts', 'sell'],
   '/project-managers': ['project'],
   '/flats': ['crm', 'inventory', 'project'],
   '/flat-sales': ['inventory', 'project'],

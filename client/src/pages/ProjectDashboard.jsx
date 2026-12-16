@@ -42,8 +42,8 @@ export default function ProjectDashboard() {
           <KpiRow>
             <Kpi label="Running" value={formatCount(data.running)} hint={`${formatCount(data.total)} projects`} icon={FolderKanban} tone="blue" to="/project-module/projects" />
             <Kpi label="Revenue" value={formatTaka(data.revenue)} hint={period} icon={TrendingUp} tone="green" to="/project-module/project-financials" />
-            <Kpi label="Cost" value={formatTaka(data.cost)} hint={period} icon={Wallet} tone="amber" to="/project-module/project-financials" />
-            <Kpi label="Profit" value={formatTaka(data.profit)} hint={`Collected ${formatTaka(data.collected)}`} icon={Scale} tone={data.profit < 0 ? 'red' : 'green'} to="/project-module/project-financials" />
+            <Kpi label="Total invested" value={formatTaka(data.cost)} hint={period} icon={Wallet} tone="amber" to="/project-module/project-financials" />
+            <Kpi label="Profit" value={formatTaka(data.profit)} hint={`Sales received ${formatTaka(data.collected)}`} icon={Scale} tone={data.profit < 0 ? 'red' : 'green'} to="/project-module/project-financials" />
             <Kpi label="Needs attention" value={formatCount(data.attention)} hint="Over budget, on hold, or past the end date" icon={AlertTriangle} tone="red" />
           </KpiRow>
 
@@ -53,7 +53,7 @@ export default function ProjectDashboard() {
                 data={data.bars}
                 bars={[
                   { key: 'revenue', name: 'Revenue', color: '#0d5965' },
-                  { key: 'cost', name: 'Cost', color: '#f29a0f' },
+                  { key: 'cost', name: 'Total invested', color: '#f29a0f' },
                 ]}
               />
             </Panel>

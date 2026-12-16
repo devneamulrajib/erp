@@ -3,6 +3,7 @@
 // In-process daily scheduler (Asia/Dhaka), checked once a minute:
 //   - daily report at DAILY_REPORT_TIME (default 21:00)
 //   - database backup at BACKUP_TIME (default 02:00)
+//   - land-seller payment reminders at LAND_REMINDER_TIME (default 08:00)
 // If the app was asleep at that minute (Passenger stops idle apps), the job
 // runs as soon as the app wakes up later the same day; a report missed
 // yesterday is sent the next morning. The job_runs lock makes each job run
@@ -12,7 +13,7 @@ const T = require('./dhakaTime');
 const { claimJob, finishJob } = require('./jobLock');
 
 let timer = null;
-const doneToday = { report: null, backup: null }; // saves DB hits once a job is done
+const doneToday = { report: null, backup: null, land: null }; // saves DB hits once a job is done
 
 async function runBackupJob({ trigger = 'schedule', force = false } = {}) {
   const runKey = T.todayStr();
@@ -52,6 +53,15 @@ async function tick() {
       const r = await runBackupJob({ trigger: 'schedule' });
       doneToday.backup = today;
       if (!r?.skipped) console.log('Daily DB backup:', JSON.stringify(r).slice(0, 300));
+    }
+  }
+
+  if (process.env.LAND_REMINDERS_ENABLED !== 'false') {
+    const at = T.hhmmToMinutes(process.env.LAND_REMINDER_TIME, 8 * 60);
+    if (now >= at && doneToday.land !== today) {
+      const r = await require('./landReminders').runLandReminders({ trigger: 'schedule' });
+      doneToday.land = today;
+      if (!r?.skipped) console.log('Land payment reminders:', JSON.stringify(r).slice(0, 300));
     }
   }
 }

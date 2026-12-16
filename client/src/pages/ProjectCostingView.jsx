@@ -213,7 +213,7 @@ export default function ProjectCostingView({ projectId, from, to, reloadKey, can
 
       {/* ===== headline numbers ===== */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <Stat icon={Hammer} label={filtered ? 'Cost of matching lines' : 'Total cost to build'} value={money(total)} sub={filtered ? `of ${money(data.totalCost)} total` : `${lines.length} cost lines \u00b7 ${data.docs.length + byCat.other.length} documents`} />
+        <Stat icon={Hammer} label={filtered ? 'Cost of matching lines' : 'Total invested'} value={money(total)} sub={filtered ? `of ${money(data.totalCost)} total` : `${lines.length} cost lines \u00b7 ${data.docs.length + byCat.other.length} documents`} />
         <Stat icon={Package} label="Material" value={money(sum(material))} sub={`${materialItems.length} items \u00b7 ${materialSuppliers.length} suppliers`} />
         <Stat
           icon={Ruler}

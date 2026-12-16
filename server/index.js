@@ -110,7 +110,10 @@ app.use('/api/approvals', require('./routes/approvals'));
 app.use('/api/admin-live', require('./routes/adminLive'));
 
 // Project, real estate & CRM
+app.use('/api/projects', require('./routes/landDeal'));
 app.use('/api/projects', require('./routes/project'));
+app.use('/api/land-sales', require('./routes/landSale'));
+app.use('/api/sell', require('./routes/sell'));
 app.use('/api/project-managers', require('./routes/projectManager'));
 app.use('/api/flats', require('./routes/flat'));
 app.use('/api/flat-sales', require('./routes/flatSale'));

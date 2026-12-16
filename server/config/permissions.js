@@ -2,10 +2,10 @@
 const ROLE_PERMISSIONS = {
   superadmin: 'ALL',
   admin: 'ALL',
-  manager: ['dashboards', 'project', 'inventory', 'requisition', 'accounts', 'hrm', 'crm'],
+  manager: ['dashboards', 'project', 'inventory', 'requisition', 'accounts', 'hrm', 'crm', 'sell'],
   accountant: ['dashboards', 'accounts', 'requisition', 'hrm'], // added hrm for payroll & salary
   storekeeper: ['dashboards', 'inventory', 'requisition'],
-  sales: ['dashboards', 'crm'],
+  sales: ['dashboards', 'crm', 'sell'],
   hr: ['dashboards', 'hrm'],
   user: ['dashboards'],
 };
@@ -24,6 +24,7 @@ const MODULE_KEYS = [
   'tasks', // Tasks & work log
   'support', // Support ticket desk
   'settings', // Team members (user management)
+  'sell', // Land sales and flat sales
 ];
 
 // Users.modules (TEXT, JSON array) -> array of valid module keys, or null.
@@ -75,15 +76,18 @@ function canAccessModule(userOrRole, moduleKey) {
   // If user has superadmin or admin, grant unrestricted access
   if (roles.includes('superadmin') || roles.includes('admin')) return true;
 
+  const sellVia = (list) => moduleKey === 'sell' && ['project', 'inventory', 'accounts'].some((k) => list.includes(k));
+
   // A user with an explicit section list sees exactly those sections.
+  // Sell also opens for anyone who already has Project, Inventory or Accounts.
   const explicit = getExplicitModules(userOrRole);
-  if (explicit) return explicit.includes(moduleKey);
+  if (explicit) return explicit.includes(moduleKey) || sellVia(explicit);
 
   // Otherwise, check if ANY of their assigned roles grants access to this module
   return roles.some((r) => {
     const allowed = ROLE_PERMISSIONS[r];
     if (allowed === 'ALL') return true;
-    return Array.isArray(allowed) && allowed.includes(moduleKey);
+    return Array.isArray(allowed) && (allowed.includes(moduleKey) || sellVia(allowed));
   });
 }
 

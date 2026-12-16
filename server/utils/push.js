@@ -69,6 +69,7 @@ const TITLES = {
   EmployeeAdvanceRequest: 'Advance / loan request',
   AttendanceCorrectionRequest: 'Attendance correction request',
   DailyReport: 'Daily report',
+  LandPaymentDue: 'Land payment due',
 };
 const isApprovalType = (type) => /Request$/.test(String(type || '')) || String(type || '').includes('Requisition');
 

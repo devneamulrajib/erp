@@ -1,1 +1,0 @@
-import{Ot as e}from"./index-UFyo7JVx.js";async function t(){return(await e.get(`/users`)).data}export{t};

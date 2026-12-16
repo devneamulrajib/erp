@@ -63,7 +63,7 @@ export default function ProjectWiseIncomeStatement() {
   const totNet = grandTotal.amount;
   const summary = [
     { label: 'Revenue', value: formatBdt(totRev) },
-    { label: 'Cost to build', value: formatBdt(totCost) },
+    { label: 'Total invested', value: formatBdt(totCost) },
     { label: 'Gross profit / (loss)', value: formatBdt(rows.reduce((s, r) => s + num(r.grossProfit), 0)) },
     { label: 'Net profit / (loss)', value: formatBdt(totNet) },
   ];
@@ -74,7 +74,7 @@ export default function ProjectWiseIncomeStatement() {
       money: true,
       items: [
         { name: 'Revenue', value: totRev },
-        { name: 'Cost to build', value: totCost },
+        { name: 'Total invested', value: totCost },
       ],
     },
     {

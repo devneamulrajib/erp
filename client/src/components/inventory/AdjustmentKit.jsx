@@ -171,6 +171,7 @@ const TONE = {
   lime: { icon: 'bg-saffron-50 text-saffron-700 ring-saffron-100' },
   amber: { icon: 'bg-amber-50 text-amber-700 ring-amber-100' },
   slate: { icon: 'bg-slate-50 text-slate-600 ring-slate-200' },
+  rose: { icon: 'bg-rose-50 text-rose-700 ring-rose-100' },
 };
 
 export function KpiCard({ label, value, hint, icon: Icon, tone = 'forest', loading }) {

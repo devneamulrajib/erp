@@ -442,12 +442,22 @@ const SETTINGS_SUBPAGES = [
   { key: 'team-members', label: 'Team Members', icon: Users, route: '/settings/users' },
 ];
 
+const SELL_SUBPAGES = [
+  { key: 'sell-home', label: 'Sell dashboard', icon: HandCoins, route: '/sell' },
+  { key: 'sell-land', label: 'Land sales', icon: Landmark, route: '/sell/land' },
+  { key: 'sell-flat-sales', label: 'Flat & unit sales', route: '/inventory-module/flat-sale' },
+  { key: 'sell-flats', label: 'Flats & plots', route: '/inventory-module/flat' },
+  { key: 'sell-installments', label: 'Installments', route: '/inventory-module/installment-report' },
+  { key: 'sell-customers', label: 'Customers', route: '/accounts-module/customer-accounts' },
+];
+
 /* ============================================================
    TOP LEVEL MODULES
    ============================================================ */
 export const TOP_MODULES = [
   { key: 'dashboards',  label: 'Dashboards', shortLabel: 'Home',      icon: LayoutGrid,    route: '/dashboard',           children: DASHBOARD_SUBPAGES,   ui: { priority: 1, accent: 'slate' } },
   { key: 'project',     label: 'Project',    shortLabel: 'Projects',  icon: Building2,     route: '/project-module/projects', children: PROJECT_SUBPAGES,     ui: { priority: 2, accent: 'blue' } },
+  { key: 'sell',        label: 'Sell',       shortLabel: 'Sell',      icon: HandCoins,     route: '/sell',               children: SELL_SUBPAGES,        ui: { priority: 3, accent: 'emerald' } },
   { key: 'inventory',   label: 'Inventory',  shortLabel: 'Stock',     icon: ShoppingBag,   route: '/dashboard/inventory', children: INVENTORY_SUBPAGES,   ui: { priority: 3, accent: 'emerald' } },
   { key: 'requisition', label: 'Requisition',shortLabel: 'Requests',  icon: ClipboardList, route: null,                   children: REQUISITION_SUBPAGES, ui: { priority: 4, accent: 'amber' } },
   { key: 'accounts',    label: 'Accounting', shortLabel: 'Accounts',  icon: Calculator,    route: null,                   children: ACCOUNTING_SUBPAGES,  ui: { priority: 5, accent: 'violet' } },
@@ -581,7 +591,7 @@ const WORKSPACE_MODULE = {
   ui: { priority: 0, accent: 'amber' },
 };
 
-const MODULE_KEY_SET = new Set(['dashboards', 'accounts', 'hrm', 'inventory', 'project', 'requisition', 'investors', 'crm', 'tasks', 'support', 'settings']);
+const MODULE_KEY_SET = new Set(['dashboards', 'accounts', 'hrm', 'inventory', 'project', 'requisition', 'investors', 'crm', 'tasks', 'support', 'settings', 'sell']);
 
 // Drops items the user cannot open (route guard says no, or admin-only) and
 // parents left with no children. Keeps every other item exactly as configured.

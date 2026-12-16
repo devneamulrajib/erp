@@ -17,10 +17,14 @@
 //                 NAME (rejected excluded; payment vouchers that settle a bill,
 //                 i.e. have invoiceBill, are skipped because the bill is counted)
 //   REVENUE EARNED
-//     FlatSale.grandTotal, Sale.grandTotal, AdjustmentBill.grandTotal,
+//     FlatSale.grandTotal, LandSale.salePrice, Sale.grandTotal, AdjustmentBill.grandTotal,
 //     PeriodBill.grandTotal, Bill.grandTotal where the contact is not a
 //     Supplier (projectId); ReceiptVoucher.amount by project NAME when it is
 //     not tied to a bill or installment.
+//     Land-sale cash is a receipt voucher with installment "land-sale:<id>",
+//     so it is not added again (LandSale.received is the collected part).
+//     Land purchase payments are PaymentVouchers named "Land purchase" on the
+//     project, counted once under other costs.
 //   NOT COUNTED (shown as info only): the general `vouchers` ledger (it mirrors
 //     expenses/payments above), journal and contra vouchers (adjustments and
 //     transfers), material usage (consumption of stock already bought), open
@@ -47,6 +51,7 @@ const Expense = load('Expense');
 const PaymentVoucher = load('PaymentVoucher');
 const ReceiptVoucher = load('ReceiptVoucher');
 const FlatSale = load('FlatSale');
+const LandSale = load('LandSale');
 const Sale = load('Sale');
 const AdjustmentBill = load('AdjustmentBill');
 const PeriodBill = load('PeriodBill');
@@ -91,7 +96,7 @@ const COST_HINTS = {
   other: 'Other expenses and payments recorded on this project',
 };
 const REVENUE_HINTS = {
-  flatSales: 'Flat and land sale records',
+  flatSales: 'Flat sales and land deals',
   sales: 'Item sales',
   invoices: 'Client bills and invoices',
   receipts: 'Money received that is not already on a sale or bill',
@@ -112,6 +117,7 @@ const COMES_FROM = {
   Expense: 'Expense record',
   'Payment voucher': 'Payment record',
   'Flat sale': 'Flat or land sale',
+  'Land sale': 'Land sale',
   Sale: 'Item sale',
   'Adjustment bill': 'Adjustment bill',
   'Period bill': 'Period bill',
@@ -146,12 +152,12 @@ async function collect(project, range) {
   const byName = { project: project.name };
   const [
     investments, shares, purchases, bills, cBills, lBills, fundReqs, expenses, pVouchers, rVouchers,
-    flatSales, sales, adjBills, periodBills,
+    flatSales, landSales, sales, adjBills, periodBills,
   ] = await Promise.all([
     rows(Investment, byId), rows(AssignShare, byId), rows(Purchase, byId), rows(Bill, byId),
     rows(ContractorBill, byId), rows(LabourBill, byId), rows(FundRequisition, byId),
     rows(Expense, byName), rows(PaymentVoucher, byName), rows(ReceiptVoucher, byName),
-    rows(FlatSale, byId), rows(Sale, byId), rows(AdjustmentBill, byId), rows(PeriodBill, byId),
+    rows(FlatSale, byId), rows(LandSale, byId), rows(Sale, byId), rows(AdjustmentBill, byId), rows(PeriodBill, byId),
   ]);
   const suppliers = await supplierIds(bills.map((b) => b.customerId));
 
@@ -238,6 +244,11 @@ async function collect(project, range) {
     });
   });
 
+  landSales.forEach((r) => add('revenue', 'flatSales', 'Land sale', r, {
+    date: r.date, amount: r.salePrice, settled: r.received, ref: r.code,
+    description: r.whole ? `Sale of the whole land${r.buyerName ? ` to ${r.buyerName}` : ''}` : `Sale of part of the land${r.buyerName ? ` to ${r.buyerName}` : ''}`,
+    link: '/sell/land',
+  }));
   flatSales.forEach((r) => add('revenue', 'flatSales', 'Flat sale', r, {
     date: r.date, amount: r.grandTotal, settled: r.paid, ref: r.code || r.bookingNo,
     description: `Sale of a flat or land plot (${r.status || 'Booked'})`,
@@ -387,7 +398,7 @@ async function unlinkedRecords(projectIds) {
   const sources = [
     ['Investment', Investment, 'principalAmount'], ['Share', AssignShare, 'paidAmount'], ['Purchase', Purchase, 'grandTotal'],
     ['Bill', Bill, 'grandTotal'], ['Contractor bill', ContractorBill, 'grandTotal'], ['Labour bill', LabourBill, 'grandTotal'],
-    ['Fund requisition', FundRequisition, 'paidAmount'], ['Flat sale', FlatSale, 'grandTotal'], ['Sale', Sale, 'grandTotal'],
+    ['Fund requisition', FundRequisition, 'paidAmount'], ['Flat sale', FlatSale, 'grandTotal'], ['Land sale', LandSale, 'salePrice'], ['Sale', Sale, 'grandTotal'],
     ['Adjustment bill', AdjustmentBill, 'grandTotal'], ['Period bill', PeriodBill, 'grandTotal'],
   ];
   const out = [];
@@ -412,6 +423,23 @@ async function projectsFinancialOverview(query = {}) {
       location: p.location, status: p.status, budget: num(p.budget),
       funds: t.funds.total, cost: t.cost.total, costPaid: t.cost.paid, revenue: t.revenue.total,
       collected: t.revenue.collected, profit: t.profit, margin: t.margin,
+      areaValue: p.areaValue == null ? null : num(p.areaValue),
+      areaUnit: p.areaUnit || '',
+      sellerId: p.sellerId || null,
+      sellerName: p.sellerName || '',
+      purchasePrice: p.purchasePrice == null ? null : num(p.purchasePrice),
+      openingPaid: num(p.openingPaid),
+      openingPosted: num(p.openingPosted),
+      landSource: p.landSource || null,
+      linkedLandId: p.linkedLandId || null,
+      landownerId: p.landownerId || null,
+      landownerName: p.landownerName || '',
+      floors: p.floors == null ? null : num(p.floors),
+      parkingNote: p.parkingNote || '',
+      parkingSpaces: p.parkingSpaces == null ? null : num(p.parkingSpaces),
+      totalUnits: p.totalUnits == null ? null : num(p.totalUnits),
+      landownerShareUnits: p.landownerShareUnits == null ? null : num(p.landownerShareUnits),
+      deedStatus: p.deedStatus || '',
     });
   }
   const sum = (k) => list.reduce((s, r) => s + num(r[k]), 0);

@@ -54,6 +54,7 @@ const RELATED_ROUTES = {
   JournalVoucherRequest: () => '/admin/live',
   ContraVoucherRequest: () => '/admin/live',
   AttendanceCorrectionRequest: () => '/admin/live',
+  LandPaymentDue: (id) => (id ? `/project-module/projects/${id}` : '/project-module/projects'),
 };
 
 const NOTIFICATION_MODULE_MAP = {
@@ -80,6 +81,7 @@ const NOTIFICATION_MODULE_MAP = {
   JournalVoucherRequest: 'accounts',
   ContraVoucherRequest: 'accounts',
   AttendanceCorrectionRequest: 'hrm',
+  LandPaymentDue: 'project',
 };
 
 // Which menu item (key from navConfig) each notification type points to.
