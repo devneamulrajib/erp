@@ -141,18 +141,32 @@ export function TableSkeleton({ rows = 4 }) {
 export const listOf = (d) => (Array.isArray(d) ? d : Array.isArray(d?.rows) ? d.rows : Array.isArray(d?.data) ? d.data : []);
 export const totalOf = (d) => (typeof d?.total === 'number' ? d.total : listOf(d).length);
 
+const DHAKA = 'Asia/Dhaka';
+
+export function dhakaToday() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: DHAKA });
+}
+
+function shiftYmd(ymd, days) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
 export const isoDate = (d) => {
-  const x = new Date(d);
-  const m = String(x.getMonth() + 1).padStart(2, '0');
-  const day = String(x.getDate()).padStart(2, '0');
-  return `${x.getFullYear()}-${m}-${day}`;
+  if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+  const x = d instanceof Date ? d : new Date(d);
+  if (Number.isNaN(x.getTime())) return '';
+  return x.toLocaleDateString('en-CA', { timeZone: DHAKA });
 };
 
 export const shortDate = (d) => {
   if (!d) return '—';
+  if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+    return new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  }
   const x = new Date(d);
   if (Number.isNaN(x.getTime())) return '—';
-  return x.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return x.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: DHAKA });
 };
 
 export const pctChange = (now, before) => {
@@ -163,17 +177,19 @@ export const pctChange = (now, before) => {
 };
 
 // Date range presets -> { from, to, prevFrom, prevTo, label }.
-export function rangeFor(key, today = new Date()) {
-  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+export function rangeFor(key, today = dhakaToday()) {
+  const [y, m] = today.split('-').map(Number);
+  const pad = (n) => String(n).padStart(2, '0');
   let start;
-  if (key === '30d') start = new Date(end.getTime() - 29 * 86400000);
-  else if (key === 'quarter') start = new Date(end.getFullYear(), Math.floor(end.getMonth() / 3) * 3, 1);
-  else if (key === 'year') start = new Date(end.getFullYear(), 0, 1);
-  else start = new Date(end.getFullYear(), end.getMonth(), 1); // month
-  const days = Math.round((end - start) / 86400000) + 1;
-  const prevTo = new Date(start.getTime() - 86400000);
-  const prevFrom = new Date(prevTo.getTime() - (days - 1) * 86400000);
-  return { from: isoDate(start), to: isoDate(end), prevFrom: isoDate(prevFrom), prevTo: isoDate(prevTo) };
+  if (key === '30d') start = shiftYmd(today, -29);
+  else if (key === 'quarter') start = `${y}-${pad(Math.floor((m - 1) / 3) * 3 + 1)}-01`;
+  else if (key === 'year') start = `${y}-01-01`;
+  else start = `${y}-${pad(m)}-01`;
+  const end = today;
+  const days = Math.round((new Date(`${end}T00:00:00Z`) - new Date(`${start}T00:00:00Z`)) / 86400000) + 1;
+  const prevTo = shiftYmd(start, -1);
+  const prevFrom = shiftYmd(prevTo, -(days - 1));
+  return { from: start, to: end, prevFrom, prevTo };
 }
 
 export const RANGE_OPTIONS = [

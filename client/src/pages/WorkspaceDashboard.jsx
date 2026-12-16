@@ -12,9 +12,9 @@ import Topbar from '../components/Topbar';
 import { SECTION_WIDGETS } from '../components/workspace/ModuleWidgets';
 import { eyebrowClass } from '../components/workspace/workspaceKit';
 import { Skeleton } from '../components/dashboard/DashboardKit';
-import { greeting, currentStaffUser } from '../components/dashboard/dashboardUtils';
+import { currentStaffUser } from '../components/dashboard/dashboardUtils';
 import { USER_UPDATED_EVENT } from '../components/SessionSync';
-import { ACCESS_MODULES, MODULE_LABELS, canAccessModule, hasExplicitModules } from '../config/permissions';
+import { ACCESS_MODULES, MODULE_LABELS, canAccessModule } from '../config/permissions';
 
 const AccountingWorkspace = lazy(() => import('../components/workspace/AccountingWorkspace'));
 const HrmWorkspace = lazy(() => import('../components/workspace/HrmWorkspace'));
@@ -56,28 +56,23 @@ export default function WorkspaceDashboard() {
     next.set('tab', k);
     setParams(next, { replace: true });
   };
-  const firstName = (user?.name || 'there').split(' ')[0];
   // The open workspace puts its filters / "New transaction" in the header.
   const [actionsEl, setActionsEl] = useState(null);
-  const todayLabel = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const todayLabel = new Date().toLocaleDateString('en-GB', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dhaka',
+  });
 
   return (
     <div className="min-h-screen w-full bg-cream text-left">
       <Topbar />
 
       <main className="mx-auto w-full max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
-            <p className={eyebrowClass}>
-              {greeting()}, {firstName}
-            </p>
-            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px]">
-              {activeTab ? `${MODULE_LABELS[activeTab]} workspace` : 'My workspace'}
-            </h1>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-[26px]">My workspace</h1>
             <p className="mt-1 text-sm text-slate-500">
-              {todayLabel} &middot;{' '}
-              {(hasExplicitModules(user) ? 'Your sections: ' : 'Sections your role can open: ') +
-                (sections.length ? sections.map((k) => MODULE_LABELS[k]).join(' \u00b7 ') : 'none yet \u2014 ask an admin for access')}
+              {todayLabel}
+              {sections.length ? ` · ${sections.map((k) => MODULE_LABELS[k]).join(' · ')}` : ' · No sections yet. Ask an admin for access.'}
             </p>
           </div>
           <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">

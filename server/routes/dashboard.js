@@ -782,4 +782,35 @@ router.get('/unsold-units', auth, async (req, res) => {
   }
 });
 
+// Module dashboards only (Project, Inventory, Accounts). The company overview
+// keeps using the handlers above and does not read these.
+const { inventoryBoard, accountsBoard, projectBoard } = require('../utils/moduleDash');
+
+router.get('/inventory-board', auth, async (req, res) => {
+  try {
+    res.json(await inventoryBoard(req.query.range));
+  } catch (err) {
+    console.error('GET /dashboard/inventory-board failed:', err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.get('/accounts-board', auth, async (req, res) => {
+  try {
+    res.json(await accountsBoard(req.query.range));
+  } catch (err) {
+    console.error('GET /dashboard/accounts-board failed:', err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.get('/project-board', auth, async (req, res) => {
+  try {
+    res.json(await projectBoard(req.query.range));
+  } catch (err) {
+    console.error('GET /dashboard/project-board failed:', err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
 module.exports = router;

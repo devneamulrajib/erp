@@ -113,8 +113,8 @@ const DASHBOARD_SUBPAGES = [
   { key: 'project', label: 'Project', icon: Building2, route: '/dashboard/project' },
   { key: 'inventory', label: 'Inventory', icon: ShoppingBag, route: '/dashboard/inventory' },
   { key: 'accounts', label: 'Accounts', icon: FileText, route: '/dashboard/accounts' },
-  { key: 'hrm', label: 'HRM', icon: UserRound, route: '/workspace?tab=hrm' },
-  { key: 'crm', label: 'CRM', icon: Waypoints, route: null },
+  { key: 'hrm', label: 'HRM', icon: UserRound, route: '/dashboard/hrm' },
+  { key: 'crm', label: 'CRM', icon: Waypoints, route: '/dashboard/crm' },
   { key: 'all', label: 'All', icon: Grid3x3, route: '/dashboard' },
   { key: 'workspace', label: 'My Workspace', icon: Sparkles, route: '/workspace' },
 ];

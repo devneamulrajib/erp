@@ -67,6 +67,16 @@ router.get('/next-code', auth, async (req, res) => {
   res.json({ code: generateCode() });
 });
 
+router.get('/board', auth, async (req, res) => {
+  try {
+    const { hrmBoard } = require('../utils/moduleDash');
+    res.json(await hrmBoard());
+  } catch (err) {
+    console.error('GET /api/employee/board failed:', err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
 // ---- Bulk delete / wipe (must come before the "/:id" routes below,
 // otherwise Express matches "/bulk" and "/all" as an :id param) ----
 

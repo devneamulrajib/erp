@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Wallet, Contact, Users, Settings, Receipt, Landmark,
+  Wallet, Contact, Settings, Receipt, Landmark,
   CreditCard, Home, Package, FileBarChart, ChevronDown,
 } from 'lucide-react';
 
@@ -10,15 +10,21 @@ import {
 // The Voucher/Reports child routes marked "placeholder" are guesses — swap in your real paths.
 const NAV_ITEMS = [
   { key: 'accounts', label: 'Accounts', icon: Wallet, path: '/dashboard/accounts' },
-  { key: 'contact', label: 'Contact', icon: Contact, path: '/accounts-module/customer-accounts' },
-  { key: 'employee', label: 'Employee', icon: Users, path: null },
+  {
+    key: 'contact', label: 'Contact', icon: Contact, path: '/accounts-module/customer-accounts',
+    children: [
+      { label: 'Customers', path: '/accounts-module/customer-accounts' },
+      { label: 'Suppliers', path: '/accounts-module/supplier-accounts' },
+    ],
+  },
   { key: 'configuration', label: 'Configuration', icon: Settings, path: '/accounts-module/chart-group' },
   {
     key: 'voucher', label: 'Voucher', icon: Receipt, path: '/accounts-module/expense_list',
     children: [
-      { label: 'Expense Voucher', path: '/accounts-module/expense_list' },
-      { label: 'Payment Voucher', path: '/accounts-module/payment_list' }, // placeholder — verify route
-      { label: 'Receipt Voucher', path: '/accounts-module/receipt_list' }, // placeholder — verify route
+      { label: 'Expense', path: '/accounts-module/expense_list' },
+      { label: 'Payment', path: '/accounts-module/payment-list' },
+      { label: 'Receipt', path: '/accounts-module/receipt-list' },
+      { label: 'Journal', path: '/accounts-module/journal_list' },
     ],
   },
   { key: 'bank-reconciliation', label: 'Bank Reconciliation', icon: Landmark, path: '/accounts-module/bank-reconciliation' },
@@ -28,9 +34,12 @@ const NAV_ITEMS = [
   {
     key: 'reports', label: 'Reports', icon: FileBarChart, path: '/accounts-module/reports/payable-report',
     children: [
-      { label: 'Payable Report', path: '/accounts-module/reports/payable-report' },
-      { label: 'Receivable Report', path: '/accounts-module/reports/receivable-report' }, // placeholder — verify route
-      { label: 'Trial Balance', path: '/accounts-module/reports/trial-balance' }, // placeholder — verify route
+      { label: 'Trial Balance', path: '/accounts-module/reports/trial-balance' },
+      { label: 'General Ledger', path: '/accounts-module/reports/general-ledger' },
+      { label: 'Income Statement', path: '/accounts-module/reports/income-statement' },
+      { label: 'Balance Sheet', path: '/accounts-module/reports/balance-sheet' },
+      { label: 'Payable', path: '/accounts-module/reports/payable-report' },
+      { label: 'Receivable', path: '/accounts-module/reports/receivable-report' },
     ],
   },
 ];
@@ -83,9 +92,9 @@ export default function AccountsSubNav() {
   return (
     <nav
       ref={navRef}
-      className="border-b border-slate-200 bg-white"
+      className="relative flex items-center gap-1 overflow-x-auto rounded-xl border border-stone-200 bg-white px-2 py-1.5"
     >
-      <div className="mx-auto flex max-w-[1550px] items-center justify-center gap-1 overflow-x-auto px-4 py-2 sm:px-6 lg:px-8">
+      <div className="flex items-center gap-1">
         {NAV_ITEMS.map((item) => {
           const { key, label, icon: Icon, children } = item;
           const isActive = active === key;
@@ -95,10 +104,10 @@ export default function AccountsSubNav() {
             <button
               key={key}
               onClick={(e) => handleItemClick(item, e)}
-              className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+              className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                 isActive
-                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/20'
-                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                  ? 'bg-forest text-lime-200'
+                  : 'text-slate-600 hover:bg-stone-50 hover:text-forest'
               }`}
             >
               <Icon size={15} />
@@ -120,7 +129,7 @@ export default function AccountsSubNav() {
             <button
               key={child.path}
               onClick={() => goTo(child.path, openItem.key)}
-              className="block w-full px-3.5 py-2 text-left text-sm font-medium text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600"
+              className="block w-full px-3.5 py-2 text-left text-sm font-medium text-slate-600 transition-colors hover:bg-stone-50 hover:text-forest"
             >
               {child.label}
             </button>

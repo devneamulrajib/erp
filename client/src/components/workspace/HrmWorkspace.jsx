@@ -30,7 +30,7 @@ import {
   ghostButton,
   selectClass,
   listOf,
-  isoDate,
+  dhakaToday,
   shortDate,
 } from './workspaceKit';
 
@@ -39,8 +39,11 @@ const LEAVE_TONE = { Pending: 'amber', Approved: 'green', Rejected: 'red' };
 
 export default function HrmWorkspace() {
   const navigate = useNavigate();
-  const today = useMemo(() => new Date(), []);
-  const [period, setPeriod] = useState(() => `${today.getFullYear()}-${today.getMonth() + 1}`);
+  const today = useMemo(() => dhakaToday(), []);
+  const [period, setPeriod] = useState(() => {
+    const [y, m] = dhakaToday().split('-');
+    return `${y}-${Number(m)}`;
+  });
   const [year, month] = period.split('-').map(Number);
 
   const [people, setPeople] = useState({ loading: true, error: null, employees: [], attendance: [], corrections: 0 });
@@ -51,7 +54,7 @@ export default function HrmWorkspace() {
     setPeople((p) => ({ ...p, loading: true, error: null }));
     Promise.all([
       api.get('/employee'),
-      api.get('/employee/attendance', { params: { date: isoDate(today) } }),
+      api.get('/employee/attendance', { params: { date: today } }),
       api.get('/attendance-corrections', { params: { status: 'Pending' } }).catch(() => ({ data: [] })),
     ])
       .then(([e, a, c]) =>
@@ -122,9 +125,10 @@ export default function HrmWorkspace() {
 
   const periodOptions = useMemo(() => {
     const out = [];
+    const [y0, m0] = today.split('-').map(Number);
     for (let i = 0; i < 6; i += 1) {
-      const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-      out.push({ value: `${d.getFullYear()}-${d.getMonth() + 1}`, label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}` });
+      const d = new Date(Date.UTC(y0, m0 - 1 - i, 1));
+      out.push({ value: `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}`, label: `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}` });
     }
     return out;
   }, [today]);

@@ -178,13 +178,18 @@ function CrmWidget() {
       state={state}
       stats={(d) => {
         const list = listOf(d);
-        const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        const monthStart = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(0, 7);
+        const open = list.filter((l) => !l.isJunk && !l.isSold && !l.isConverted).length;
+        const won = list.filter((l) => l.isSold || l.isConverted).length;
         return [
-          { label: 'Leads', value: formatCount(totalOf(d)) },
-          { label: 'New this month', value: formatCount(list.filter((l) => new Date(l.createdAt) >= monthStart).length) },
+          { label: 'Open', value: formatCount(open), to: '/dashboard/crm' },
+          { label: 'Leads', value: formatCount(totalOf(d)), to: '/crm-module/lead' },
+          { label: 'Won', value: formatCount(won), to: '/crm-module/lead' },
+          { label: 'New this month', value: formatCount(list.filter((l) => String(l.createdAt || '').slice(0, 7) >= monthStart).length), to: '/dashboard/crm' },
         ];
       }}
       links={[
+        { label: 'CRM dashboard', to: '/dashboard/crm' },
         { label: 'Leads', to: '/crm-module/lead' },
         { label: 'Follow Up', to: '/crm-module/call-center/follow-up' },
         { label: 'Campaigns', to: '/crm-module/campaign' },

@@ -80,6 +80,16 @@ router.get('/follow-ups/all', auth, async (req, res) => {
   }
 });
 
+router.get('/board', auth, async (req, res) => {
+  try {
+    const { crmBoard } = require('../utils/moduleDash');
+    res.json(await crmBoard());
+  } catch (err) {
+    console.error('GET /api/leads/board failed:', err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
 router.get('/', auth, async (req, res) => {
   try {
     const items = await Lead.findAll({ order: [['createdAt', 'DESC']] });

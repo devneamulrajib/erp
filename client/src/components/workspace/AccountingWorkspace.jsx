@@ -80,8 +80,8 @@ export default function AccountingWorkspace({ actionsEl = null }) {
   const loadRecent = useCallback(() => {
     setRecent((r) => ({ ...r, loading: true, error: null }));
     Promise.all([
-      api.get('/vouchers', { params: { type: 'Receipt', page: 1, limit: 6 } }),
-      api.get('/vouchers', { params: { type: 'Payment', page: 1, limit: 6 } }),
+      api.get('/vouchers', { params: { type: 'Receipt', page: 1, limit: 6, from: range.from, to: range.to } }),
+      api.get('/vouchers', { params: { type: 'Payment', page: 1, limit: 6, from: range.from, to: range.to } }),
     ])
       .then(([r, p]) => {
         const rows = [...listOf(r.data), ...listOf(p.data)]
@@ -90,7 +90,7 @@ export default function AccountingWorkspace({ actionsEl = null }) {
         setRecent({ loading: false, error: null, rows });
       })
       .catch((e) => setRecent({ loading: false, error: e.response?.data?.message || e.message, rows: [] }));
-  }, []);
+  }, [range.from, range.to]);
 
   const loadJournal = useCallback(() => {
     setJournal((j) => ({ ...j, loading: true, error: null }));

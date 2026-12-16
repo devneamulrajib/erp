@@ -184,6 +184,8 @@ const InvestorReportsPage = lazyPage(() => import('./pages/InvestorReportsPage')
 import TitleManager from './components/TitleManager'
 import { PageLoader } from './components/PageLoader'
 import { lazyPage } from './utils/lazyPage'
+const HrmDashboard = lazyPage(() => import('./pages/HrmDashboard'))
+const CrmDashboard = lazyPage(() => import('./pages/CrmDashboard'))
 const UserManagementPage = lazyPage(() => import('./pages/UserManagementPage'))
 const WorkspaceDashboard = lazyPage(() => import('./pages/WorkspaceDashboard'))
 import SessionSync from './components/SessionSync'
@@ -284,6 +286,8 @@ function App() {
         <Route path="/workspace" element={<ProtectedRoute><WorkspaceDashboard /></ProtectedRoute>} />
         <Route path="/dashboard/project" element={<ProtectedRoute><ProjectDashboard /></ProtectedRoute>} />
         <Route path="/dashboard/inventory" element={<ProtectedRoute><InventoryDashboard /></ProtectedRoute>} />
+        <Route path="/dashboard/hrm" element={<ProtectedRoute><HrmDashboard /></ProtectedRoute>} />
+        <Route path="/dashboard/crm" element={<ProtectedRoute><CrmDashboard /></ProtectedRoute>} />
         <Route path="/project-module/projects/new" element={<ProtectedRoute><Project /></ProtectedRoute>} />
         <Route path="/project-module/projects/:id/edit" element={<ProtectedRoute><Project /></ProtectedRoute>} />
         <Route path="/project-module/projects/:id" element={<ProtectedRoute><Project360Page /></ProtectedRoute>} />

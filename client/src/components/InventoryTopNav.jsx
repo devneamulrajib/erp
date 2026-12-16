@@ -82,6 +82,7 @@ export default function InventoryTopNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const [openKey, setOpenKey] = useState(null);
+  const [menuPos, setMenuPos] = useState(null);
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -94,18 +95,26 @@ export default function InventoryTopNav() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  function handleTopClick(item) {
+  function handleTopClick(item, event) {
     if (item.children) {
-      setOpenKey((k) => (k === item.key ? null : item.key));
+      if (openKey === item.key) {
+        setOpenKey(null);
+        setMenuPos(null);
+        return;
+      }
+      const rect = event.currentTarget.getBoundingClientRect();
+      setMenuPos({ top: rect.bottom + 6, left: rect.left });
+      setOpenKey(item.key);
     } else if (item.route) {
       navigate(item.route);
       setOpenKey(null);
+      setMenuPos(null);
     }
   }
 
   return (
-    <nav ref={containerRef} className="relative bg-slate-900">
-      <div className="mx-auto flex max-w-[1550px] items-center justify-center gap-1 overflow-x-auto px-4 py-2 sm:px-6 lg:px-8">
+    <nav ref={containerRef} className="relative flex items-center gap-1 overflow-x-auto rounded-xl border border-stone-200 bg-white px-2 py-1.5">
+      <div className="flex items-center gap-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = isItemActive(item, location.pathname);
@@ -114,11 +123,11 @@ export default function InventoryTopNav() {
           return (
             <div key={item.key} className="relative shrink-0">
               <button
-                onClick={() => handleTopClick(item)}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap transition-colors ${
+                onClick={(event) => handleTopClick(item, event)}
+                className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                   active
-                    ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    ? 'bg-forest text-lime-200'
+                    : 'text-slate-600 hover:bg-stone-50 hover:text-forest'
                 }`}
               >
                 <Icon size={15} />
@@ -131,8 +140,11 @@ export default function InventoryTopNav() {
                 )}
               </button>
 
-              {item.children && isOpen && (
-                <div className="absolute left-0 top-full z-50 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg shadow-slate-900/10">
+              {item.children && isOpen && menuPos && (
+                <div
+                  className="fixed z-50 mt-0 w-64 rounded-xl border border-stone-200 bg-white py-1.5 shadow-lg"
+                  style={{ top: menuPos.top, left: menuPos.left }}
+                >
                   {item.children.map((child) => {
                     const childActive = child.route === location.pathname;
                     return (
@@ -142,8 +154,8 @@ export default function InventoryTopNav() {
                         onClick={() => setOpenKey(null)}
                         className={`block px-4 py-2 text-sm font-medium transition-colors ${
                           childActive
-                            ? 'bg-blue-50 text-blue-600'
-                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                            ? 'bg-forest-50 font-medium text-forest'
+                            : 'text-slate-600 hover:bg-stone-50'
                         }`}
                       >
                         {child.label}
