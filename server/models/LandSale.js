@@ -19,6 +19,7 @@ const LandSale = sequelize.define('LandSale', {
   status: { type: DataTypes.STRING(16), allowNull: false, defaultValue: 'agreed' },
   nextCollectionDate: { type: DataTypes.STRING(10), allowNull: true },
   note: { type: DataTypes.TEXT, allowNull: true },
+  crmClientId: { type: DataTypes.INTEGER, allowNull: true },
 }, {
   tableName: 'land_sales',
   timestamps: true,

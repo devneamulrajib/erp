@@ -10,6 +10,7 @@ const FlatSale = sequelize.define('FlatSale', {
   siteId: DataTypes.INTEGER,
   flatId: DataTypes.INTEGER,
   customerId: DataTypes.INTEGER,
+  crmClientId: { type: DataTypes.INTEGER, allowNull: true },
 
   collectionOfficer: DataTypes.STRING,
   salesBy: DataTypes.STRING,

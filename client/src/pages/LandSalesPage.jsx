@@ -43,12 +43,14 @@ export default function LandSalesPage() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [showAccounts, setShowAccounts] = useState(false);
+  const [crmClients, setCrmClients] = useState(null);
   const [form, setForm] = useState({
     projectId: '',
     whole: true,
     saleArea: '',
     buyerName: '',
     buyerId: '',
+    crmClientId: '',
     salePrice: '',
     receivedNow: '',
     date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }),
@@ -86,6 +88,9 @@ export default function LandSalesPage() {
 
   useEffect(() => {
     loadList().catch((err) => setError(err.response?.data?.message || 'Could not load land sales.'));
+    api.get('/crm/clients', { params: { limit: 200 } })
+      .then((res) => setCrmClients(res.data?.rows || []))
+      .catch((err) => setCrmClients(err.response?.status === 403 ? null : []));
   }, []);
 
   useEffect(() => {
@@ -107,6 +112,7 @@ export default function LandSalesPage() {
         ...form,
         projectId: Number(form.projectId),
         buyerId: form.buyerId || null,
+        crmClientId: form.crmClientId || null,
         whole: form.whole,
         receivedNow: form.receivedNow || 0,
       });
@@ -173,6 +179,18 @@ export default function LandSalesPage() {
           <Field label="Buyer">
             <input className={inputClass} value={form.buyerName} onChange={(e) => set('buyerName', e.target.value)} placeholder="Buyer’s name" />
           </Field>
+          {Array.isArray(crmClients) && (
+            <Field label="Link a CRM client" hint="Optional. Fills the buyer name when it is empty.">
+              <select className={inputClass} value={form.crmClientId} onChange={(e) => {
+                const crmClientId = e.target.value;
+                const hit = crmClients.find((c) => String(c.id) === crmClientId);
+                setForm((f) => ({ ...f, crmClientId, buyerName: f.buyerName || hit?.name || '' }));
+              }}>
+                <option value="">Not linked</option>
+                {crmClients.map((c) => <option key={c.id} value={c.id}>{c.code ? `${c.code} · ` : ''}{c.name}</option>)}
+              </select>
+            </Field>
+          )}
           <Field label="Link a customer" hint="Optional.">
             <select className={inputClass} value={form.buyerId} onChange={(e) => {
               const buyerId = e.target.value;

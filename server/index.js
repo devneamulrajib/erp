@@ -122,6 +122,7 @@ app.use('/api/sales', require('./routes/sale'));
 app.use('/api/quote', require('./routes/quote'));
 app.use('/api/customers', require('./routes/customer'));
 app.use('/api/leads', require('./routes/lead'));
+app.use('/api/crm', require('./routes/crm'));
 app.use('/api/lead-category', require('./routes/leadCategory'));
 app.use('/api/lead-source', require('./routes/leadSource'));
 app.use('/api/lead-stage', require('./routes/leadStage'));

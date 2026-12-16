@@ -6,6 +6,7 @@ const {
   FlatSale, FlatSaleInstallment, FlatSaleInstallmentPayment,
   Flat, Project, Site, ChartOfAccount,
 } = require('../models/associations');
+const CrmClient = require('../models/CrmClient');
 
 function generateCode() {
   return 'Sale' + Math.floor(1000000 + Math.random() * 9000000);
@@ -207,6 +208,13 @@ router.post('/', auth, async (req, res) => {
       return res.status(400).json({ message: 'Project, Flat/Land and Customer are required' });
     }
 
+    let crmClientId = null;
+    if (req.body.crmClientId) {
+      const crmClient = await CrmClient.findByPk(req.body.crmClientId, { attributes: ['id'] });
+      if (!crmClient) return res.status(400).json({ message: 'That CRM client was not found' });
+      crmClientId = crmClient.id;
+    }
+
     const flatDoc = await Flat.findByPk(flat);
     const size = flatDoc ? flatDoc.size : 0;
 
@@ -228,6 +236,7 @@ router.post('/', auth, async (req, res) => {
       siteId: site,
       flatId: flat,
       customerId: customer,
+      crmClientId,
       collectionOfficer, salesBy,
       ledger: ledger || 'Flat Sales',
       attachment,
@@ -265,6 +274,15 @@ router.put('/:id', auth, async (req, res) => {
   try {
     const sale = await FlatSale.findByPk(req.params.id);
     if (!sale) return res.status(404).json({ message: 'Not found' });
+
+    if (req.body.crmClientId !== undefined) {
+      if (!req.body.crmClientId) sale.crmClientId = null;
+      else {
+        const crmClient = await CrmClient.findByPk(req.body.crmClientId, { attributes: ['id'] });
+        if (!crmClient) return res.status(400).json({ message: 'That CRM client was not found' });
+        sale.crmClientId = crmClient.id;
+      }
+    }
 
     const map = { project: 'projectId', site: 'siteId', flat: 'flatId', customer: 'customerId' };
     const fields = [

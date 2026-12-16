@@ -113,6 +113,12 @@ const LeadFollowUp = require('./LeadFollowUp');
 const LeadVisit = require('./LeadVisit');
 const LeadNote = require('./LeadNote');
 const LeadActivityLog = require('./LeadActivityLog');
+const CrmClient = require('./CrmClient');
+const CrmActivity = require('./CrmActivity');
+const CrmFollowUp = require('./CrmFollowUp');
+const CrmCallLog = require('./CrmCallLog');
+const CrmVisit = require('./CrmVisit');
+const CrmTransfer = require('./CrmTransfer');
 
 const ServiceItem = require('./ServiceItem');
 const Offer = require('./Offer');
@@ -608,6 +614,21 @@ Lead.belongsTo(Campaign, { foreignKey: 'campaignId' });
 ChartOfAccount.hasMany(Lead, { foreignKey: 'convertedCustomerId' });
 Lead.belongsTo(ChartOfAccount, { foreignKey: 'convertedCustomerId' });
 
+CrmClient.hasMany(CrmActivity, { as: 'activities', foreignKey: 'clientId', onDelete: 'CASCADE' });
+CrmActivity.belongsTo(CrmClient, { foreignKey: 'clientId' });
+CrmClient.hasMany(CrmFollowUp, { as: 'followUps', foreignKey: 'clientId', onDelete: 'CASCADE' });
+CrmFollowUp.belongsTo(CrmClient, { foreignKey: 'clientId' });
+CrmClient.hasMany(CrmCallLog, { as: 'calls', foreignKey: 'clientId', onDelete: 'CASCADE' });
+CrmCallLog.belongsTo(CrmClient, { foreignKey: 'clientId' });
+CrmClient.hasMany(CrmVisit, { as: 'visits', foreignKey: 'clientId', onDelete: 'CASCADE' });
+CrmVisit.belongsTo(CrmClient, { foreignKey: 'clientId' });
+CrmClient.hasMany(CrmTransfer, { as: 'transfers', foreignKey: 'clientId', onDelete: 'CASCADE' });
+CrmTransfer.belongsTo(CrmClient, { foreignKey: 'clientId' });
+CrmClient.belongsTo(Customer, { foreignKey: 'customerId', constraints: false });
+CrmClient.belongsTo(User, { as: 'assignee', foreignKey: 'assignedUserId', constraints: false });
+LandSale.belongsTo(CrmClient, { foreignKey: 'crmClientId', constraints: false });
+FlatSale.belongsTo(CrmClient, { foreignKey: 'crmClientId', constraints: false });
+
 // ---- ServiceItem ----
 Category.hasMany(ServiceItem, { foreignKey: 'categoryId' });
 ServiceItem.belongsTo(Category, { as: 'category', foreignKey: 'categoryId' });
@@ -889,6 +910,12 @@ module.exports = {
   LeadVisit,
   LeadNote,
   LeadActivityLog,
+  CrmClient,
+  CrmActivity,
+  CrmFollowUp,
+  CrmCallLog,
+  CrmVisit,
+  CrmTransfer,
   ServiceItem,
   Offer,
   ServiceRequisition,

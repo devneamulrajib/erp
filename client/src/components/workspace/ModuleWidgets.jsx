@@ -189,10 +189,10 @@ function CrmWidget() {
         ];
       }}
       links={[
-        { label: 'CRM dashboard', to: '/dashboard/crm' },
+        { label: 'Clients', to: '/crm' },
+        { label: 'Follow-ups', to: '/crm/follow-ups' },
         { label: 'Leads', to: '/crm-module/lead' },
-        { label: 'Follow Up', to: '/crm-module/call-center/follow-up' },
-        { label: 'Campaigns', to: '/crm-module/campaign' },
+        { label: 'Lead board', to: '/dashboard/crm' },
       ]}
     />
   );

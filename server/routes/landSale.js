@@ -7,6 +7,7 @@ const Project = require('../models/Project');
 const LandSale = require('../models/LandSale');
 const LandSaleReceipt = require('../models/LandSaleReceipt');
 const ChartOfAccount = require('../models/ChartOfAccount');
+const CrmClient = require('../models/CrmClient');
 const { postProjectCash, httpError, round2, num } = require('../utils/landPosting');
 const T = require('../utils/dhakaTime');
 
@@ -143,6 +144,13 @@ router.post('/', auth, canSell, async (req, res) => {
       const buyer = await ChartOfAccount.findByPk(body.buyerId, { attributes: ['name'] });
       if (buyer && !buyerName) buyerName = buyer.name;
     }
+    let crmClientId = null;
+    if (body.crmClientId) {
+      const crmClient = await CrmClient.findByPk(body.crmClientId, { attributes: ['id', 'name'] });
+      if (!crmClient) return res.status(400).json({ message: 'That CRM client was not found' });
+      crmClientId = crmClient.id;
+      if (!buyerName) buyerName = crmClient.name;
+    }
     if (!buyerName) return res.status(400).json({ message: 'Add the buyer’s name' });
     const receivedNow = round2(body.receivedNow || 0);
     if (receivedNow - salePrice > 0.009) return res.status(400).json({ message: 'Money received now is higher than the sale price' });
@@ -153,6 +161,7 @@ router.post('/', auth, canSell, async (req, res) => {
       date: ymd(body.date) || T.todayStr(),
       buyerId: body.buyerId || null,
       buyerName,
+      crmClientId,
       saleArea,
       areaUnit: whole ? (project.areaUnit || null) : (body.areaUnit || project.areaUnit || null),
       whole,

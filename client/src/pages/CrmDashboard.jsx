@@ -15,6 +15,9 @@ export default function CrmDashboard() {
       description="Open leads, follow-ups that are due, and how many new leads arrived each month."
       actions={(
         <>
+          <Link to="/crm" className={primaryButton}>
+            <UserPlus className="size-4" /> Clients
+          </Link>
           <Link to="/crm-module/lead" className={primaryButton}>
             <UserPlus className="size-4" /> Leads
           </Link>

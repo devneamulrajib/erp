@@ -15,6 +15,9 @@ import {
   UserPlus,
   MapPin,
   FileBarChart2,
+  Phone,
+  Upload,
+  ArrowLeftRight,
   Users,
   Wallet,
   HandCoins,
@@ -399,6 +402,23 @@ const HRM_SUBPAGES = [
 ];
 
 const CRM_SUBPAGES = [
+  { key: 'crm-home', label: 'CRM home', icon: Waypoints, route: '/crm' },
+  { key: 'crm-clients', label: 'Clients', icon: Users, route: '/crm/clients' },
+  { key: 'crm-import', label: 'Import clients', icon: Upload, route: '/crm/import' },
+  { key: 'crm-follow-ups', label: 'Follow-ups', icon: Phone, route: '/crm/follow-ups' },
+  { key: 'crm-calls', label: 'Call log', icon: Phone, route: '/crm/calls' },
+  { key: 'crm-visits', label: 'Visits', icon: MapPin, route: '/crm/visits' },
+  { key: 'crm-transfers', label: 'Transfers', icon: ArrowLeftRight, route: '/crm/transfers' },
+  { key: 'crm-reports', label: 'Reports', icon: FileBarChart2, route: '/crm/reports' },
+  { key: 'lead', label: 'Leads', icon: UserPlus, route: '/crm-module/lead' },
+  {
+    key: 'call-center',
+    label: 'Lead call center',
+    route: null,
+    children: [
+      { key: 'follow-up', label: 'Lead follow-ups', route: '/crm-module/call-center/follow-up' },
+    ],
+  },
   {
     key: 'configuration',
     label: 'Configuration',
@@ -415,29 +435,6 @@ const CRM_SUBPAGES = [
       { key: 'lead-stage', label: 'Lead Stage', route: '/crm-module/lead_status' },
     ],
   },
-  { key: 'lead', label: 'Lead', icon: UserPlus, route: '/crm-module/lead' },
-  {
-    key: 'call-center',
-    label: 'Call Center',
-    route: null,
-    children: [
-      { key: 'follow-up', label: 'Follow Up', route: '/crm-module/call-center/follow-up' },
-      { key: 'transfer', label: 'Transfer', route: '/crm-module/call-center/transfer', comingSoon: true },
-      { key: 'call-report', label: 'Call Report', route: '/crm-module/call-center/call-report', comingSoon: true },
-      { key: 'call-details-report', label: 'Call Details Report', route: '/crm-module/call-center/call-details-report', comingSoon: true },
-    ],
-  },
-  {
-    key: 'visits',
-    label: 'Visits',
-    icon: MapPin,
-    route: null,
-    children: [
-      { key: 'visits-list', label: 'Visits', route: '/crm-module/visits', comingSoon: true },
-      { key: 'visit-report', label: 'Visit Report', route: '/crm-module/visits/report', comingSoon: true },
-    ],
-  },
-  { key: 'user-wise-report', label: 'User Wise Report', icon: FileBarChart2, route: '/crm-module/user-wise-report', comingSoon: true },
 ];
 
 const SETTINGS_SUBPAGES = [
@@ -474,7 +471,7 @@ export const TOP_MODULES = [
     ui: { priority: 6, accent: 'indigo' },
   },
   { key: 'hrm',         label: 'HRM',        shortLabel: 'HR',        icon: UserRound,     route: null,                   children: HRM_SUBPAGES,         ui: { priority: 7, accent: 'rose' } },
-  { key: 'crm',         label: 'CRM',        shortLabel: 'CRM',       icon: FileText,      route: null,                   children: CRM_SUBPAGES,         ui: { priority: 8, accent: 'cyan' } },
+  { key: 'crm',         label: 'CRM',        shortLabel: 'CRM',       icon: Waypoints,     route: '/crm',                 children: CRM_SUBPAGES,         ui: { priority: 8, accent: 'cyan' } },
   { key: 'settings',    label: 'Settings',   shortLabel: 'Settings',  icon: Settings,      route: null,                   children: SETTINGS_SUBPAGES,    ui: { priority: 9, accent: 'slate' } },
 ];
 

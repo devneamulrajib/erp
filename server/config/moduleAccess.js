@@ -28,6 +28,7 @@ const API_MODULES = {
   '/quote': ['accounts'],
   '/customers': ['accounts', 'inventory', 'project'],
 
+  '/crm': ['crm'],
   '/leads': ['crm'],
   '/lead-category': ['crm'],
   '/lead-source': ['crm'],

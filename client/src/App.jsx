@@ -189,6 +189,16 @@ import { PageLoader } from './components/PageLoader'
 import { lazyPage } from './utils/lazyPage'
 const HrmDashboard = lazyPage(() => import('./pages/HrmDashboard'))
 const CrmDashboard = lazyPage(() => import('./pages/CrmDashboard'))
+const CrmHome = lazyPage(() => import('./pages/crm/CrmHome'))
+const CrmClientsPage = lazyPage(() => import('./pages/crm/CrmClientsPage'))
+const CrmClientForm = lazyPage(() => import('./pages/crm/CrmClientForm'))
+const CrmClientProfile = lazyPage(() => import('./pages/crm/CrmClientProfile'))
+const CrmImportPage = lazyPage(() => import('./pages/crm/CrmImportPage'))
+const CrmFollowUpsPage = lazyPage(() => import('./pages/crm/CrmFollowUpsPage'))
+const CrmCallsPage = lazyPage(() => import('./pages/crm/CrmCallsPage'))
+const CrmVisitsPage = lazyPage(() => import('./pages/crm/CrmVisitsPage'))
+const CrmTransfersPage = lazyPage(() => import('./pages/crm/CrmTransfersPage'))
+const CrmReportsPage = lazyPage(() => import('./pages/crm/CrmReportsPage'))
 const UserManagementPage = lazyPage(() => import('./pages/UserManagementPage'))
 const WorkspaceDashboard = lazyPage(() => import('./pages/WorkspaceDashboard'))
 import SessionSync from './components/SessionSync'
@@ -296,6 +306,17 @@ function App() {
         <Route path="/dashboard/inventory" element={<ProtectedRoute><InventoryDashboard /></ProtectedRoute>} />
         <Route path="/dashboard/hrm" element={<ProtectedRoute><HrmDashboard /></ProtectedRoute>} />
         <Route path="/dashboard/crm" element={<ProtectedRoute><CrmDashboard /></ProtectedRoute>} />
+        <Route path="/crm" element={<ProtectedRoute><CrmHome /></ProtectedRoute>} />
+        <Route path="/crm/clients" element={<ProtectedRoute><CrmClientsPage /></ProtectedRoute>} />
+        <Route path="/crm/clients/new" element={<ProtectedRoute><CrmClientForm /></ProtectedRoute>} />
+        <Route path="/crm/clients/:id/edit" element={<ProtectedRoute><CrmClientForm /></ProtectedRoute>} />
+        <Route path="/crm/clients/:id" element={<ProtectedRoute><CrmClientProfile /></ProtectedRoute>} />
+        <Route path="/crm/import" element={<ProtectedRoute><CrmImportPage /></ProtectedRoute>} />
+        <Route path="/crm/follow-ups" element={<ProtectedRoute><CrmFollowUpsPage /></ProtectedRoute>} />
+        <Route path="/crm/calls" element={<ProtectedRoute><CrmCallsPage /></ProtectedRoute>} />
+        <Route path="/crm/visits" element={<ProtectedRoute><CrmVisitsPage /></ProtectedRoute>} />
+        <Route path="/crm/transfers" element={<ProtectedRoute><CrmTransfersPage /></ProtectedRoute>} />
+        <Route path="/crm/reports" element={<ProtectedRoute><CrmReportsPage /></ProtectedRoute>} />
         <Route path="/project-module/projects/new" element={<ProtectedRoute><ProjectDealForm /></ProtectedRoute>} />
         <Route path="/project-module/projects/:id/edit" element={<ProtectedRoute><ProjectDealForm /></ProtectedRoute>} />
         <Route path="/sell" element={<ProtectedRoute><SellHome /></ProtectedRoute>} />

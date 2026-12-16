@@ -20,7 +20,7 @@ const MODULE_KEYS = [
   'project', // Projects, flats, share project
   'requisition', // Material / service / fund requisitions
   'investors', // Investor management
-  'crm', // CRM & leads
+  'crm', // CRM clients, follow-ups, calls, and leads
   'tasks', // Tasks & work log
   'support', // Support ticket desk
   'settings', // Team members (user management)

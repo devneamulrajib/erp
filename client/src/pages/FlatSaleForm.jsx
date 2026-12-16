@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Plus, Search, Trash2, UserPlus } from 'lucide-react';
+import api from '../api/axios';
 import { getFlats } from '../api/flat';
 import { getCustomers } from '../api/customer';
 import { getProjects } from '../api/project';
@@ -54,6 +55,8 @@ export default function FlatSaleForm() {
   const [collectionOfficer, setCollectionOfficer] = useState('');
   const [attachmentName, setAttachmentName] = useState('');
   const [customerId, setCustomerId] = useState('');
+  const [crmClients, setCrmClients] = useState(null);
+  const [crmClientId, setCrmClientId] = useState('');
   const [salesBy, setSalesBy] = useState('');
   const [ledger, setLedger] = useState('Flat Sales');
 
@@ -80,6 +83,9 @@ export default function FlatSaleForm() {
   useEffect(() => {
     getProjects().then((d) => setProjects(asList(d))).catch(() => setProjects([]));
     getCustomers().then((d) => setCustomers(asList(d))).catch(() => setCustomers([]));
+    api.get('/crm/clients', { params: { limit: 200 } })
+      .then((res) => setCrmClients(res.data?.rows || []))
+      .catch((err) => setCrmClients(err.response?.status === 403 ? null : []));
   }, []);
 
   const loadFlats = useCallback(async () => {
@@ -108,6 +114,7 @@ export default function FlatSaleForm() {
       setFlatId(String(sale.flatId || eid(sale.Flat || sale.flat) || ''));
       setCollectionOfficer(sale.collectionOfficer || '');
       setCustomerId(String(sale.customerId || eid(sale.ChartOfAccount || sale.customer) || ''));
+      setCrmClientId(sale.crmClientId ? String(sale.crmClientId) : '');
       setSalesBy(sale.salesBy || '');
       setLedger(sale.ledger || 'Flat Sales');
       setAttachmentName(sale.attachment || '');
@@ -231,6 +238,7 @@ export default function FlatSaleForm() {
         rate: num(rate), parking: num(parking), utilityCharge: num(utilityCharge),
         otherCost: num(otherCost), discount: num(discount),
         bookingMoney: num(bookingMoney),
+        crmClientId: crmClientId || null,
         paymentMethod: ifCheque ? 'Cheque' : 'Cash',
         chequeReceiptNo,
         installments: installments.map((r) => ({ date: r.date, type: r.type || 'Installment', amount: num(r.amount) })),
@@ -349,6 +357,18 @@ export default function FlatSaleForm() {
             </div>
           )}
           {triedSave && fieldErrors.customer ? <p className="mt-2 text-xs font-medium text-rose-600">{fieldErrors.customer}</p> : null}
+          {Array.isArray(crmClients) && (
+            <label className="mt-4 block text-sm">
+              <span className="mb-1 block font-medium text-slate-700">Link a CRM client</span>
+              <select className={inputClass} value={crmClientId} onChange={(e) => setCrmClientId(e.target.value)}>
+                <option value="">Not linked</option>
+                {crmClients.map((c) => (
+                  <option key={c.id} value={c.id}>{c.code ? `${c.code} · ` : ''}{c.name}</option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs text-slate-400">Optional. The accounting customer above is still required.</span>
+            </label>
+          )}
         </StepCard>
 
         <StepCard step={3} title="Price and down payment" hint="Rate × size, plus extras, minus any discount. Booking money is collected now.">
