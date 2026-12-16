@@ -371,6 +371,7 @@ async function projectFinancials(id, query = {}) {
   const [tx, info] = await Promise.all([collect(project, range), infoFor(project)]);
   const totals = totalsOf(tx);
   const budget = num(project.budget);
+  const dealResult = await realisedDeal(project, totals, range);
   return {
     project: {
       id: project.id, code: project.code, name: project.name,
@@ -389,7 +390,41 @@ async function projectFinancials(id, query = {}) {
     monthly: monthlyOf(tx),
     transactions: tx.slice(0, 500),
     transactionCount: tx.length,
+    dealResult,
   };
+}
+
+async function realisedDeal(project, totals, range) {
+  const { applyRealised } = require('./landDeal');
+  const row = {
+    id: project.id,
+    name: project.name,
+    code: project.code,
+    category: project.category === 'Land' ? 'Land' : 'Building',
+    cost: num(totals.cost.total),
+    revenue: num(totals.revenue.total),
+    areaValue: project.areaValue,
+    linkedLandId: project.linkedLandId,
+    totalUnits: project.totalUnits,
+  };
+  const rows = [row];
+  if (project.linkedLandId) {
+    const land = await Project.findByPk(project.linkedLandId, { attributes: { exclude: ['image'] }, raw: true });
+    if (land) {
+      const landTotals = totalsOf(await collect(land, range));
+      rows.push({
+        id: land.id,
+        name: land.name,
+        code: land.code,
+        category: 'Land',
+        cost: num(landTotals.cost.total),
+        revenue: num(landTotals.revenue.total),
+        areaValue: land.areaValue,
+      });
+    }
+  }
+  await applyRealised(rows);
+  return row;
 }
 
 // Records pointing at a project id that no longer exists (e.g. a deleted and
@@ -445,6 +480,11 @@ async function projectsFinancialOverview(query = {}) {
   const sum = (k) => list.reduce((s, r) => s + num(r[k]), 0);
   const totals = { funds: sum('funds'), cost: sum('cost'), revenue: sum('revenue'), collected: sum('collected'), costPaid: sum('costPaid') };
   totals.profit = totals.revenue - totals.cost;
+  const realised = await require('./landDeal').applyRealised(list);
+  totals.realisedProfit = realised.profitAmount;
+  totals.realisedLoss = realised.lossAmount;
+  totals.realisedNet = realised.realisedNet;
+  totals.unsoldInvestment = realised.unsoldInvestment;
   return { projects: list, totals, unlinked: await unlinkedRecords(projects.map((p) => p.id)) };
 }
 

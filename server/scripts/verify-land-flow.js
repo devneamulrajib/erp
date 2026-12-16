@@ -206,9 +206,11 @@ async function main() {
     const invested = summary.json.totals.invested;
     const own = summary.json.projects.reduce((s, p) => s + Number(p.cost || 0), 0);
     assert(Math.round(invested) === Math.round(own), `company invested ${invested} double-counted against own costs ${own}`);
-    const resultSum = summary.json.projects.reduce((s, p) => s + Number(p.result || 0), 0);
-    const pnl = Number(summary.json.totals.salesValue) - Number(summary.json.totals.invested);
-    assert(Math.round(resultSum) === Math.round(pnl), `profit/loss ${resultSum} does not match sale price minus invested ${pnl}`);
+    assert(Math.round(summary.json.totals.profitAmount) === 0, 'unsold projects must not count as profit');
+    assert(Math.round(summary.json.totals.lossAmount) === 0, 'unsold projects must not count as a loss');
+    assert(Math.round(summary.json.totals.unsoldInvestment) === Math.round(landRow.cost), `unsold investment ${summary.json.totals.unsoldInvestment} should be the land cost`);
+    assert(landRow.outcome === 'unsold' && Math.round(landRow.profitAmount) === 0, 'unsold land card is not a profit');
+    assert(buildingRow.outcome === 'unsold', 'building with no sales is not a loss');
 
     const sale = await call('POST', '/api/land-sales', {
       projectId: landId,

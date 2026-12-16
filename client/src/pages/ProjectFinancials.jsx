@@ -65,7 +65,7 @@ const REVENUE_HINTS = {
   receipts: 'Money received that is not already on a sale or bill',
 };
 
-const PNL_INTRO = 'This is the full money record of the project: what was spent, what was earned from flats and land, and the money put in. Profit is money earned minus money spent. Each amount says which saved record it came from.';
+const PNL_INTRO = 'This is the full money record of the project: what was spent, and what was earned from flats and land. Profit and loss count only what is already sold. Money still in unsold land or flats is not a loss.';
 
 export default function ProjectFinancials() {
   const navigate = useNavigate();
@@ -162,7 +162,7 @@ export default function ProjectFinancials() {
         ['Revenue earned', data.revenue.total],
         ...Object.entries(data.labels.revenue).map(([k, l]) => [`  ${l}`, data.revenue[k]]),
         ['Sales received', data.revenue.collected],
-        ['Profit / loss', data.profit],
+        ['Profit / loss', data.dealResult?.realised ?? ''],
         ['Margin %', data.margin ?? ''],
         [],
         ['Date', 'Type', 'Source', 'Reference', 'Description', 'Category', 'Amount', 'Paid / collected'],
@@ -174,8 +174,8 @@ export default function ProjectFinancials() {
     } else if (overview) {
       rows = [
         ['Project', 'Funds added', 'Total invested', 'Paid out', 'Revenue earned', 'Sales received', 'Profit / loss', 'Margin %'],
-        ...overview.projects.map((p) => [p.name, p.funds, p.cost, p.costPaid, p.revenue, p.collected, p.profit, p.margin ?? '']),
-        ['Total', overview.totals.funds, overview.totals.cost, overview.totals.costPaid, overview.totals.revenue, overview.totals.collected, overview.totals.profit, ''],
+        ...overview.projects.map((p) => [p.name, p.funds, p.cost, p.costPaid, p.revenue, p.collected, p.realised ?? 'Not sold', p.margin ?? '']),
+        ['Total', overview.totals.funds, overview.totals.cost, overview.totals.costPaid, overview.totals.revenue, overview.totals.collected, overview.totals.realisedNet ?? 0, ''],
       ];
       name = 'projects-pnl-overview';
     } else return;
@@ -335,15 +335,15 @@ function OverviewView({ overview, canGo, navigate, openProject }) {
   }
   return (
     <>
-      <SummaryLine cost={t.cost} revenue={t.revenue} profit={t.profit} label="All projects" />
+      <SummaryLine cost={t.cost} revenue={t.revenue} profit={t.realisedNet || 0} label="All projects" caption={`Sold deals only · ${(t.realisedNet || 0) < 0 ? 'Loss' : 'Profit'} ${money(Math.abs(t.realisedNet || 0))}`} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Funds added" value={money(t.funds)} sub="Investor capital and share money" icon={PiggyBank} tile="bg-lime-100 text-forest" />
         <Kpi label="Total invested" value={money(t.cost)} sub={`${money(t.costPaid)} paid out`} icon={Hammer} tile="bg-orange-50 text-orange-600" />
         <Kpi label="Revenue earned" value={money(t.revenue)} sub={`${money(t.collected)} collected`} icon={ArrowUpRight} tile="bg-lime-100 text-forest" />
         <Kpi
-          label="Net profit / loss"
-          value={money(t.profit)}
-          sub={t.profit < 0 ? 'Costs exceed revenue so far' : 'Revenue minus cost'}
+          label="Profit / loss"
+          value={money(t.realisedNet || 0)}
+          sub={`Sold deals only · unsold ${money(t.unsoldInvestment || 0)} is not a loss`}
           icon={Scale}
           tile="bg-forest text-lime-200"
           negative={t.profit < 0}
@@ -374,7 +374,7 @@ function OverviewView({ overview, canGo, navigate, openProject }) {
                 <td className="px-3 py-3 text-right tabular-nums">{money(p.cost)}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{money(p.revenue)}</td>
                 <td className="px-3 py-3 text-right tabular-nums text-slate-500">{money(p.collected)}</td>
-                <td className={`px-3 py-3 text-right font-semibold tabular-nums ${p.profit < 0 ? 'text-rose-600' : 'text-forest'}`}>{money(p.profit)}</td>
+                <td className={`px-3 py-3 text-right font-semibold tabular-nums ${p.outcome === 'sold-loss' || p.partialTone === 'loss' ? 'text-rose-600' : 'text-forest'}`}>{p.realised == null ? 'Not sold' : money(p.realised)}</td>
                 <td className="px-6 py-3 text-right tabular-nums text-slate-500">{p.margin == null ? '\u2014' : `${p.margin}%`}</td>
               </tr>
             ))}
@@ -386,7 +386,7 @@ function OverviewView({ overview, canGo, navigate, openProject }) {
               <td className="px-3 py-3 text-right tabular-nums">{money(t.cost)}</td>
               <td className="px-3 py-3 text-right tabular-nums">{money(t.revenue)}</td>
               <td className="px-3 py-3 text-right tabular-nums">{money(t.collected)}</td>
-              <td className={`px-3 py-3 text-right tabular-nums ${t.profit < 0 ? 'text-rose-600' : 'text-forest'}`}>{money(t.profit)}</td>
+              <td className={`px-3 py-3 text-right tabular-nums ${(t.realisedNet || 0) < 0 ? 'text-rose-600' : 'text-forest'}`}>{money(t.realisedNet || 0)}</td>
               <td className="px-6 py-3" />
             </tr>
           </tfoot>
@@ -435,7 +435,15 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
 
   return (
     <>
-      <SummaryLine cost={cost.total} revenue={revenue.total} profit={data.profit} label={data.project.name} />
+      <SummaryLine
+        cost={cost.total}
+        revenue={revenue.total}
+        profit={data.dealResult?.realised == null ? 0 : data.dealResult.realised}
+        label={data.project.name}
+        caption={data.dealResult?.realised == null
+          ? `Not sold · sell above ${money(data.dealResult?.breakEven ?? cost.total)} to make a profit`
+          : `${Number(data.dealResult.realised) < 0 ? 'Loss' : 'Profit'} ${money(Math.abs(data.dealResult.realised))} · sold share only`}
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
@@ -460,12 +468,12 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
           tile="bg-lime-100 text-forest"
         />
         <Kpi
-          label="Net profit / loss"
-          value={money(data.profit)}
-          sub={data.margin == null ? 'Margin shows once revenue is recorded' : `${data.margin}% margin`}
+          label={data.dealResult?.realised == null ? 'Not sold yet' : 'Profit / loss'}
+          value={data.dealResult?.realised == null ? money(data.dealResult?.breakEven ?? cost.total) : money(data.dealResult.realised)}
+          sub={data.dealResult?.realised == null ? 'Sell above this to make a profit' : (data.margin == null ? 'Sold share of the cost' : `${data.margin}% margin on all revenue`)}
           icon={Scale}
           tile="bg-forest text-lime-200"
-          negative={data.profit < 0}
+          negative={Number(data.dealResult?.realised) < 0}
         />
       </div>
 
@@ -678,7 +686,7 @@ function ProjectView({ data, canGo, navigate, kind, setKind, source, setSource, 
 /* ------------------------------------------------------------------ */
 /* Pieces                                                               */
 /* ------------------------------------------------------------------ */
-function SummaryLine({ cost, revenue, profit, label }) {
+function SummaryLine({ cost, revenue, profit, label, caption }) {
   const loss = profit < 0;
   return (
     <section className={`${cardBase} flex flex-col gap-2 px-6 py-5 md:flex-row md:items-center md:justify-between`}>
@@ -692,10 +700,14 @@ function SummaryLine({ cost, revenue, profit, label }) {
           Earned <strong className="font-semibold tabular-nums text-slate-900">{money(revenue)}</strong>
         </span>
         <span className="text-stone-300">&bull;</span>
-        <span>
-          {loss ? 'Loss' : 'Profit'}{' '}
-          <strong className={`font-semibold tabular-nums ${loss ? 'text-rose-600' : 'text-forest'}`}>{money(Math.abs(profit))}</strong>
-        </span>
+        {caption ? (
+          <span>{caption}</span>
+        ) : (
+          <span>
+            {loss ? 'Loss' : 'Profit'}{' '}
+            <strong className={`font-semibold tabular-nums ${loss ? 'text-rose-600' : 'text-forest'}`}>{money(Math.abs(profit))}</strong>
+          </span>
+        )}
       </p>
     </section>
   );

@@ -5,13 +5,13 @@ import { CalendarClock, HandCoins, Landmark, Plus, Wallet } from 'lucide-react';
 import api from '../api/axios';
 import {
   ErrorBanner,
-  KpiCard,
   PageHeader,
   PageShell,
   TableSkeleton,
   btnPrimary,
   cardClass,
 } from '../components/inventory/AdjustmentKit';
+import KpiLink, { MiniBar, KPI_TONE } from '../components/KpiLink';
 
 const money = (v) => `${Number(v) < 0 ? '-' : ''}\u09f3${Math.abs(Number(v) || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
 
@@ -57,15 +57,15 @@ export default function SellHome() {
       {error && <ErrorBanner message={error} onRetry={load} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiCard label="Sold value" value={loading ? '—' : money(data?.soldValue)} hint="Sale price, land and flats" icon={HandCoins} tone="forest" loading={loading} />
-        <KpiCard label="Received" value={loading ? '—' : money(data?.received)} hint={loading ? '' : `Land ${money(data?.landReceived)} · flats ${money(data?.flatReceived)}`} icon={Wallet} tone="lime" loading={loading} />
-        <KpiCard label="Still due" value={loading ? '—' : money(data?.due)} hint="Sale price minus received" icon={Landmark} tone="slate" loading={loading} />
-        <KpiCard label="Upcoming" value={loading ? '—' : money(data?.upcoming)} hint="Next 30 days" icon={CalendarClock} tone="slate" loading={loading} />
-        <KpiCard label="Overdue" value={loading ? '—' : money(data?.overdue)} hint="Past the date" icon={CalendarClock} tone="amber" loading={loading} />
+        <KpiLink to="/inventory-module/flat-sale" label="Sold value" value={loading ? '—' : money(data?.soldValue)} hint="Sale price, land and flats" icon={HandCoins} tone="forest" loading={loading} bar={<MiniBar value={data?.received} total={data?.soldValue} color={KPI_TONE.forest.bar} />} />
+        <KpiLink to="/accounts-module/receipt-list" label="Received" value={loading ? '—' : money(data?.received)} hint={loading ? '' : `Land ${money(data?.landReceived)} · flats ${money(data?.flatReceived)}`} icon={Wallet} tone="lime" loading={loading} bar={<MiniBar value={data?.received} total={data?.soldValue} color={KPI_TONE.lime.bar} />} />
+        <KpiLink to="/inventory-module/installment-report?status=Due" label="Still due" value={loading ? '—' : money(data?.due)} hint="Sale price minus received" icon={Landmark} tone="slate" loading={loading} bar={<MiniBar value={data?.due} total={data?.soldValue} color={KPI_TONE.slate.bar} />} />
+        <KpiLink to="/inventory-module/installment-report?status=Upcoming" label="Upcoming" value={loading ? '—' : money(data?.upcoming)} hint="Next 30 days" icon={CalendarClock} tone="slate" loading={loading} bar={<MiniBar value={data?.upcoming} total={Number(data?.upcoming || 0) + Number(data?.overdue || 0)} color={KPI_TONE.slate.bar} />} />
+        <KpiLink to="/inventory-module/installment-report?status=Overdue" label="Overdue" value={loading ? '—' : money(data?.overdue)} hint="Past the date" icon={CalendarClock} tone="amber" loading={loading} bar={<MiniBar value={data?.overdue} total={Number(data?.upcoming || 0) + Number(data?.overdue || 0)} color={KPI_TONE.amber.bar} />} />
       </div>
 
       <p className="text-xs leading-relaxed text-slate-500">
-        {how.soldValue} {how.received} {how.due} {how.upcoming} {how.overdue}
+        {how.soldValue} {how.received} {how.due} {how.upcoming} {how.overdue} Profit and loss are on Projects, and only after something is sold. Unsold land is not a loss.
       </p>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

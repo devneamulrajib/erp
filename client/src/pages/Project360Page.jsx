@@ -311,7 +311,21 @@ export default function Project360Page() {
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <KpiCard label="Total invested" value={money(cost.total)} hint={`Paid ${money(cost.paid)} · payable ${money(cost.payable)}`} icon={Scale} />
                 <KpiCard label="Sale price" value={money(revenue.total)} hint={`Sales received ${money(revenue.collected)} · due ${money(revenue.due)}`} icon={Wallet} tone="lime" />
-                <KpiCard label="Profit / loss" value={money(data.profit)} hint={data.margin != null ? `${data.margin}% margin` : 'Matches Project P&L'} icon={Building2} tone={Number(data.profit) < 0 ? 'amber' : 'forest'} />
+                <KpiCard
+                  label={data.dealResult?.outcome === 'unsold' || data.dealResult?.outcome === 'partial' ? 'To break even' : 'Profit / loss'}
+                  value={data.dealResult?.outcome === 'sold-loss'
+                    ? money(data.dealResult.lossAmount)
+                    : data.dealResult?.outcome === 'sold-profit'
+                      ? money(data.dealResult.profitAmount)
+                      : money(data.dealResult?.breakEven ?? data.profit)}
+                  hint={data.dealResult?.outcome === 'unsold'
+                    ? 'Sell above this to make a profit. Unsold cost is not a loss.'
+                    : data.dealResult?.outcome === 'partial'
+                      ? 'Still to sell, after the sale price so far'
+                      : 'Only the sold share of the cost'}
+                  icon={Building2}
+                  tone={data.dealResult?.outcome === 'sold-loss' ? 'amber' : 'forest'}
+                />
                 <KpiCard
                   label="Collections & dues"
                   value={money(revenue.collected)}
