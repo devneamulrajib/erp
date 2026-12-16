@@ -78,6 +78,7 @@ const AdjustmentBillPage = lazyPage(() => import('./pages/AdjustmentBillPage'))
 const AdjustmentBillList = lazyPage(() => import('./pages/AdjustmentBillList'))
 const ExpenseListPage = lazyPage(() => import('./pages/ExpenseListPage'))
 const ExpensePage = lazyPage(() => import('./pages/ExpensePage'))
+const ExpenseEntryPage = lazyPage(() => import('./pages/ExpenseEntryPage'))
 const ReceiptVoucherPage = lazyPage(() => import('./pages/ReceiptVoucherPage'))
 const DepositWithdrawalPage = lazyPage(() => import('./pages/DepositWithdrawalPage'))
 const DayBookPage = lazyPage(() => import('./pages/DayBookPage'))
@@ -393,6 +394,7 @@ function App() {
         <Route path="/billing/adjustment-bill/:id" element={<ProtectedRoute><AdjustmentBillPage /></ProtectedRoute>} />
         <Route path="/accounts-module/expense_list" element={<ProtectedRoute><ExpenseListPage /></ProtectedRoute>} />
         <Route path="/accounts-module/expense" element={<ProtectedRoute><ExpensePage /></ProtectedRoute>} />
+        <Route path="/accounts-module/expense-entry" element={<ProtectedRoute><ExpenseEntryPage /></ProtectedRoute>} />
         <Route path="/accounts-module/expense/:id" element={<ProtectedRoute><ExpensePage /></ProtectedRoute>} />
         <Route path="/accounts-module/deposit-withdrawal" element={<ProtectedRoute><DepositWithdrawalPage /></ProtectedRoute>} />
         <Route path="/accounts-module/receipt-list" element={<ProtectedRoute><ReceiptVoucherPage /></ProtectedRoute>} />

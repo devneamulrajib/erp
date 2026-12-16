@@ -25,7 +25,7 @@ const OfficeExpense = sequelize.define('OfficeExpense', {
   // --- Voucher fields (all optional) ---
   paidTo: { type: DataTypes.STRING, defaultValue: '' }, // payee / vendor
   billNo: { type: DataTypes.STRING, defaultValue: '' }, // supplier bill / invoice number
-  paymentMethod: { type: DataTypes.STRING, defaultValue: '' }, // Cash | Bank | Cheque | Bkash | Due
+  paymentMethod: { type: DataTypes.STRING, defaultValue: '' }, // Cash | Bank | Cheque
   paymentRef: { type: DataTypes.STRING, defaultValue: '' }, // cheque no. / bank txn ref
 }, { timestamps: true });
 

@@ -25,6 +25,7 @@ import {
   Sparkles,
   Landmark,
   Receipt,
+  Banknote,
   BookOpen,
   Activity,
 } from 'lucide-react';
@@ -220,6 +221,7 @@ const ACCOUNTING_SUBPAGES = [
   },
   // Daily entry pages first (also the first items of the left sidebar's Accounting).
   { key: 'daily-expense-entry', label: 'Daily Expense Entry', icon: Receipt, route: '/accounts-module/office-expense' },
+  { key: 'expense-entry', label: 'Expense Entry', icon: Banknote, route: '/accounts-module/expense-entry' },
   { key: 'deposit-withdrawal', label: 'Deposit & Withdrawal', icon: Landmark, route: '/accounts-module/deposit-withdrawal' },
   { key: 'journal-entry', label: 'Journal Entry', icon: BookOpen, route: '/accounts-module/journal_list_add' },
   {

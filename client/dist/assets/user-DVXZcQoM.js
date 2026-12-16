@@ -1,1 +1,0 @@
-import{Ot as e}from"./index-CDTygjV4.js";async function t(){return(await e.get(`/users`)).data}export{t};

@@ -78,6 +78,8 @@ async function syncExpenseVoucher(expense, req) {
   voucher.reference = expense.reference;
   voucher.amount = Number(expense.amount);
   voucher.attachment = expense.attachment || '';
+  if (req.body?.paymentMethod) voucher.paymentMethod = String(req.body.paymentMethod).slice(0, 40);
+  if (req.body?.paymentRef) voucher.chequeReceiptNo = String(req.body.paymentRef).slice(0, 80);
   await voucher.save();
 
   await VoucherEntry.destroy({ where: { voucherId: voucher.id } });
@@ -151,6 +153,9 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
 
     if (!drAccount || !crAccount || !amount) {
       return res.status(400).json({ message: 'Debit account, Credit account and Amount are required' });
+    }
+    if (String(drAccount).trim() === String(crAccount).trim()) {
+      return res.status(400).json({ message: 'The expense account and the account the money leaves must be different.' });
     }
 
     const expense = await Expense.create({
