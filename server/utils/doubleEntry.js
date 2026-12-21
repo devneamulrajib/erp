@@ -77,6 +77,170 @@ function withdrawalLines({ ledgerAccount, counterAccount, amount, note = '' }) {
   return pairLines({ debitAccount: counterAccount, creditAccount: ledgerAccount, amount, note });
 }
 
+// Reports treat approved and legacy null-status vouchers as posted.
+// Pending / rejected rows stay out of Trial Balance, P&L, cash books, etc.
+function isPostedStatus(status) {
+  if (status == null || status === '') return true;
+  return String(status).toLowerCase() === 'approved';
+}
+
+function postedVoucherWhere(extra = {}) {
+  const { Op } = require('sequelize');
+  return {
+    ...extra,
+    [Op.and]: [
+      ...(extra[Op.and] ? [].concat(extra[Op.and]) : []),
+      {
+        [Op.or]: [
+          { status: 'approved' },
+          { status: null },
+        ],
+      },
+    ],
+  };
+}
+
+function sourceRef({ sourceType, sourceId, sourceKey = 'main' }) {
+  if (!sourceType || sourceId == null) throw fail('sourceType and sourceId are required');
+  return {
+    sourceType: String(sourceType),
+    sourceId: Number(sourceId),
+    sourceKey: String(sourceKey || 'main'),
+  };
+}
+
+function voucherPrefix(type) {
+  const map = {
+    Journal: 'JV', Payment: 'PV', Receipt: 'RV', Contra: 'CV',
+    Expense: 'EV', Purchase: 'PU', Sales: 'SV', 'Office Expense': 'OE',
+  };
+  return map[type] || 'JV';
+}
+
+async function nextVoucherNo(Voucher, type, transaction) {
+  const { Op } = require('sequelize');
+  const d = new Date();
+  const stamp = `${String(d.getFullYear()).slice(-2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const prefix = `${voucherPrefix(type)}${stamp}`;
+  const last = await Voucher.findOne({
+    where: { voucherNo: { [Op.like]: `${prefix}-%` } },
+    order: [['voucherNo', 'DESC']],
+    transaction,
+  });
+  const lastSeq = last ? parseInt(String(last.voucherNo).split('-').pop(), 10) || 0 : 0;
+  return `${prefix}-${String(lastSeq + 1).padStart(4, '0')}`;
+}
+
+async function findSourceVoucher(Voucher, ref, transaction) {
+  return Voucher.findOne({
+    where: sourceRef(ref),
+    transaction,
+  });
+}
+
+async function destroyVoucher(Voucher, VoucherEntry, voucher, transaction) {
+  if (!voucher) return;
+  const VoucherApproval = require('../models/VoucherApproval');
+  await VoucherEntry.destroy({ where: { voucherId: voucher.id }, transaction });
+  await VoucherApproval.destroy({ where: { voucherId: voucher.id }, transaction }).catch(() => {});
+  await Voucher.destroy({ where: { id: voucher.id }, transaction });
+}
+
+async function removeSourceVoucher(ref, transaction) {
+  const Voucher = require('../models/Voucher');
+  const VoucherEntry = require('../models/VoucherEntry');
+  const voucher = await findSourceVoucher(Voucher, ref, transaction);
+  await destroyVoucher(Voucher, VoucherEntry, voucher, transaction);
+}
+
+async function removeAllSourceVouchers(sourceType, sourceId, transaction) {
+  const Voucher = require('../models/Voucher');
+  const VoucherEntry = require('../models/VoucherEntry');
+  const vouchers = await Voucher.findAll({
+    where: { sourceType: String(sourceType), sourceId: Number(sourceId) },
+    transaction,
+  });
+  for (const voucher of vouchers) {
+    // eslint-disable-next-line no-await-in-loop
+    await destroyVoucher(Voucher, VoucherEntry, voucher, transaction);
+  }
+}
+
+// Create or replace the voucher for one operational source.
+// status must be 'approved' for the row to land in financial reports.
+async function upsertSourceVoucher(opts = {}) {
+  const Voucher = require('../models/Voucher');
+  const VoucherEntry = require('../models/VoucherEntry');
+  const ref = sourceRef(opts);
+  const amount = requireAmount(opts.amount);
+  const lines = (opts.lines || pairLines({
+    debitAccount: opts.debitAccountId,
+    creditAccount: opts.creditAccountId,
+    amount,
+    note: opts.narration || '',
+  })).map((line) => ({
+    accountId: Number(line.accountId || line.account),
+    debit: round2(line.debit),
+    credit: round2(line.credit),
+    note: String(line.note || opts.narration || '').slice(0, 250),
+  }));
+
+  if (lines.some((l) => !l.accountId)) throw fail('Every ledger line needs an account');
+  if (!isBalanced(lines.map((l) => ({ ...l, account: l.accountId })))) {
+    throw fail('Journal entry is not balanced');
+  }
+
+  const status = opts.status === 'approved' ? 'approved' : (opts.status || 'pending');
+  if (status !== 'approved') {
+    await removeSourceVoucher(ref, opts.transaction);
+    return null;
+  }
+
+  let voucher = await findSourceVoucher(Voucher, ref, opts.transaction);
+  if (!voucher && opts.existingVoucherId) {
+    voucher = await Voucher.findByPk(opts.existingVoucherId, { transaction: opts.transaction });
+  }
+
+  const fields = {
+    type: opts.type || 'Journal',
+    date: opts.date || new Date(),
+    projectId: opts.projectId || null,
+    contactId: opts.contactId || null,
+    bankId: opts.bankId || null,
+    narration: opts.narration || '',
+    reference: opts.reference || `${ref.sourceType}:${ref.sourceId}`,
+    amount,
+    paymentMethod: opts.paymentMethod || '',
+    ifCheque: !!opts.ifCheque,
+    chequeReceiptNo: opts.chequeReceiptNo || null,
+    chequeDate: opts.chequeDate || null,
+    titleOfWork: opts.titleOfWork || '',
+    attachment: opts.attachment || '',
+    status: 'approved',
+    sourceType: ref.sourceType,
+    sourceId: ref.sourceId,
+    sourceKey: ref.sourceKey,
+  };
+
+  if (!voucher) {
+    voucher = await Voucher.create({
+      voucherNo: opts.voucherNo || await nextVoucherNo(Voucher, fields.type, opts.transaction),
+      addedBy: opts.addedBy || 'Admin',
+      ...fields,
+    }, { transaction: opts.transaction });
+  } else {
+    Object.assign(voucher, fields, { editedBy: opts.addedBy || voucher.editedBy });
+    await voucher.save({ transaction: opts.transaction });
+  }
+
+  await VoucherEntry.destroy({ where: { voucherId: voucher.id }, transaction: opts.transaction });
+  await VoucherEntry.bulkCreate(
+    lines.map((line) => ({ ...line, voucherId: voucher.id })),
+    { transaction: opts.transaction },
+  );
+  return voucher;
+}
+
 module.exports = {
   round2,
   totals,
@@ -88,4 +252,10 @@ module.exports = {
   expenseLines,
   depositLines,
   withdrawalLines,
+  isPostedStatus,
+  postedVoucherWhere,
+  sourceRef,
+  upsertSourceVoucher,
+  removeSourceVoucher,
+  removeAllSourceVouchers,
 };

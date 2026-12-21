@@ -5,6 +5,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const { PeriodBill, ChartOfAccount, Project, Site } = require('../models/associations');
+const { syncPeriodBill, unpost, safeSync } = require('../utils/operationalPosting');
 
 const uploadDir = path.join(__dirname, '..', 'uploads', 'period-bills');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -103,6 +104,7 @@ router.post('/', auth, async (req, res) => {
       ...totals,
       addedBy: req.user?.name || 'Admin',
     });
+    await safeSync('periodBill', () => syncPeriodBill(bill, { addedBy: req.user?.name }));
 
     const populated = await PeriodBill.findByPk(bill.id, { include: listInclude });
     res.status(201).json(populated);
@@ -129,6 +131,7 @@ router.put('/:id', auth, async (req, res) => {
     Object.assign(bill, totals);
 
     await bill.save();
+    await safeSync('periodBill', () => syncPeriodBill(bill, { addedBy: req.user?.name }));
     const populated = await PeriodBill.findByPk(bill.id, { include: listInclude });
     res.json(populated);
   } catch (err) {
@@ -163,6 +166,7 @@ router.delete('/:id', auth, async (req, res) => {
   try {
     const deleted = await PeriodBill.destroy({ where: { id: req.params.id } });
     if (!deleted) return res.status(404).json({ message: 'Not found' });
+    await safeSync('periodBill', () => unpost('periodBill', req.params.id));
     res.json({ deleted: true });
   } catch (err) {
     res.status(500).json({ message: err.message });

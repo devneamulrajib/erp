@@ -2,6 +2,7 @@ const router = require('express').Router();
 const auth = require('../middleware/auth');
 const { Op } = require('sequelize');
 const { AdjustmentBill, AdjustmentBillItem, AdjustmentBillPayment } = require('../models/associations');
+const { syncAdjustmentBill, unpost, safeSync } = require('../utils/operationalPosting');
 
 function generateCode() {
   return 'Bill' + Math.floor(1000000 + Math.random() * 9000000);
@@ -122,6 +123,7 @@ router.post('/', auth, async (req, res) => {
         await AdjustmentBillPayment.create({ ...p, adjustmentBillId: bill.id });
       }
     }
+    await safeSync('adjustmentBill', () => syncAdjustmentBill(bill, { addedBy: req.user?.name }));
 
     const populated = await AdjustmentBill.findByPk(bill.id, {
       include: [{ model: AdjustmentBillItem }, { model: AdjustmentBillPayment }],
@@ -190,6 +192,7 @@ router.put('/:id', auth, async (req, res) => {
     Object.assign(bill, totals);
 
     await bill.save();
+    await safeSync('adjustmentBill', () => syncAdjustmentBill(bill, { addedBy: req.user?.name }));
 
     const populated = await AdjustmentBill.findByPk(bill.id, {
       include: [{ model: AdjustmentBillItem }, { model: AdjustmentBillPayment }],
@@ -205,6 +208,7 @@ router.delete('/:id', auth, async (req, res) => {
   try {
     const deleted = await AdjustmentBill.destroy({ where: { id: req.params.id } });
     if (!deleted) return res.status(404).json({ message: 'Not found' });
+    await safeSync('adjustmentBill', () => unpost('adjustmentBill', req.params.id));
     res.json({ deleted: true });
   } catch (err) {
     res.status(500).json({ message: err.message });

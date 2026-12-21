@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const auth = require('../middleware/auth');
 const { Purchase, PurchaseItem, PurchasePayment, PurchaseApproval, Project, Site, ChartOfAccount, Category } = require('../models/associations');
+const { syncPurchase, unpost, safeSync } = require('../utils/operationalPosting');
 const { listOrPage, sumColumns } = require('../utils/paginate');
 const { buildStockReport, stockQtyFor, itemMovements } = require('../utils/stockReport');
 
@@ -157,6 +158,7 @@ router.post('/', auth, async (req, res) => {
       }
     }
     await PurchaseApproval.create({ name: 'Admin', approved: false, purchaseId: purchase.id });
+    await safeSync('purchase', () => syncPurchase(purchase, { addedBy: req.user?.name }));
 
     const populated = await Purchase.findByPk(purchase.id, { include: includeAll });
     res.status(201).json(populated);
@@ -208,6 +210,7 @@ router.put('/:id', auth, async (req, res) => {
     purchase.due = purchase.grandTotal - purchase.paid;
 
     await purchase.save();
+    await safeSync('purchase', () => syncPurchase(purchase, { addedBy: req.user?.name }));
     const populated = await Purchase.findByPk(purchase.id, { include: includeAll });
     res.json(populated);
   } catch (err) {
@@ -219,6 +222,7 @@ router.delete('/:id', auth, async (req, res) => {
   try {
     const deleted = await Purchase.destroy({ where: { id: req.params.id } });
     if (!deleted) return res.status(404).json({ message: 'Not found' });
+    await safeSync('purchase', () => unpost('purchase', req.params.id));
     res.json({ deleted: true });
   } catch (err) {
     res.status(500).json({ message: err.message });

@@ -3,6 +3,7 @@ const auth = require('../middleware/auth');
 const sequelize = require('../config/db');
 const puppeteer = require('puppeteer');
 const { Agreement, AgreementParty, AgreementPayment } = require('../models/associations');
+const { resolveProjectLink } = require('../utils/projectLink');
 
 const includes = [
   { model: AgreementParty, as: 'parties' },
@@ -248,10 +249,12 @@ router.get('/:id/pdf', auth, async (req, res) => {
 router.post('/', auth, async (req, res) => {
   const t = await sequelize.transaction();
   try {
-    const { date, project, reference, title, termsConditions, footer, parties, payments } = req.body;
+    const { date, project, projectId, reference, title, termsConditions, footer, parties, payments } = req.body;
+    const link = await resolveProjectLink({ projectId, project });
 
     const agreement = await Agreement.create({
-      date: date || '', project: project || '', reference: reference || '', title: title || '',
+      date: date || '', project: link.project || '', projectId: link.projectId,
+      reference: reference || '', title: title || '',
       termsConditions: termsConditions || '', footer: footer || '',
     }, { transaction: t });
 
@@ -280,10 +283,13 @@ router.put('/:id', auth, async (req, res) => {
       return res.status(404).json({ message: 'Not found' });
     }
 
-    const fields = ['date', 'project', 'reference', 'title', 'termsConditions', 'footer'];
+    const fields = ['date', 'project', 'projectId', 'reference', 'title', 'termsConditions', 'footer'];
     fields.forEach((f) => {
       if (req.body[f] !== undefined) agreement[f] = req.body[f];
     });
+    const link = await resolveProjectLink({ projectId: agreement.projectId, project: agreement.project });
+    agreement.projectId = link.projectId;
+    agreement.project = link.project || agreement.project || '';
 
     if (req.body.parties !== undefined) {
       await AgreementParty.destroy({ where: { agreementId: agreement.id }, transaction: t });

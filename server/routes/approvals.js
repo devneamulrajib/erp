@@ -349,6 +349,13 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
 
       exp.status = action;
       await exp.save();
+      try {
+        const { syncExpense } = require('../utils/operationalPosting');
+        await syncExpense(exp, { addedBy: adminName });
+        await exp.save();
+      } catch (ledgerErr) {
+        console.error('Expense approval ledger sync failed:', ledgerErr.message);
+      }
 
       await safeLog({
         module: 'Expense',
@@ -378,6 +385,13 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
       voucher.status = action;
       if (remarks) voucher.comment = `${voucher.comment ? `${voucher.comment} | ` : ''}Admin: ${remarks}`;
       await voucher.save();
+      try {
+        const posting = require('../utils/operationalPosting');
+        if (requestType === 'PaymentVoucher') await posting.syncPaymentVoucher(voucher, { addedBy: adminName });
+        if (requestType === 'ReceiptVoucher') await posting.syncReceiptVoucher(voucher, { addedBy: adminName });
+      } catch (ledgerErr) {
+        console.error(`${requestType} approval ledger sync failed:`, ledgerErr.message);
+      }
 
       const amount = cfg.amount(voucher);
       const ref = voucher.voucherNo || `${cfg.prefix}-${voucher.id}`;
@@ -462,6 +476,13 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
           a.approved = action === 'approved';
           await a.save();
         }
+      }
+      try {
+        const { syncSale, unpost } = require('../utils/operationalPosting');
+        if (action === 'approved') await syncSale(sale, { addedBy: adminName });
+        else await unpost('sale', sale.id);
+      } catch (ledgerErr) {
+        console.error('Sale approval ledger sync failed:', ledgerErr.message);
       }
 
       await safeLog({

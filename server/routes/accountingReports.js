@@ -7,6 +7,9 @@ const {
   JournalVoucher, JournalVoucherLine,
   ContraVoucher, ContraVoucherLine,
 } = require('../models/associations');
+const { postedVoucherWhere, isPostedStatus } = require('../utils/doubleEntry');
+
+const posted = (where = {}) => postedVoucherWhere(where);
 
 const voucherIncludes = [
   { model: VoucherEntry, as: 'entries', include: [{ model: ChartOfAccount, as: 'account', attributes: ['id', 'name', 'code'] }] },
@@ -73,7 +76,7 @@ router.get('/day-book', auth, async (req, res) => {
     }
 
     if (wantType('Payment')) {
-      const where = { date: dateWhere, type: 'Payment' };
+      const where = posted({ date: dateWhere, type: 'Payment' });
       if (project) where.projectId = project;
       const vouchers = await Voucher.findAll({
         where,
@@ -95,7 +98,7 @@ router.get('/day-book', auth, async (req, res) => {
     }
 
     if (wantType('Receipt')) {
-      const where = { date: dateWhere, type: 'Receipt' };
+      const where = posted({ date: dateWhere, type: 'Receipt' });
       if (project) where.projectId = project;
       const vouchers = await Voucher.findAll({
         where,
@@ -119,7 +122,7 @@ router.get('/day-book', auth, async (req, res) => {
     // Expense — bridged via server/routes/expense.js, which creates a
     // matching Voucher/VoucherEntry pair for every Expense record.
     if (wantType('Expense')) {
-      const where = { date: dateWhere, type: 'Expense' };
+      const where = posted({ date: dateWhere, type: 'Expense' });
       if (project) where.projectId = project;
       const vouchers = await Voucher.findAll({
         where,
@@ -146,6 +149,31 @@ router.get('/day-book', auth, async (req, res) => {
     // so nothing is listed twice.
     if (wantType('Office Expense')) {
       const where = { date: dateWhere, type: 'Office Expense', status: 'approved' };
+      if (project) where.projectId = project;
+      const vouchers = await Voucher.findAll({
+        where,
+        include: voucherIncludes,
+        order: [['date', 'ASC'], ['createdAt', 'ASC']],
+      });
+      vouchers.forEach((v) => {
+        (v.entries || []).forEach((e) => {
+          const debit = Number(e.debit) || 0;
+          const credit = Number(e.credit) || 0;
+          totalDebit += debit;
+          totalCredit += credit;
+          rows.push({
+            date: v.date, voucherNo: v.voucherNo, project: v.project?.name || '-',
+            description: e.account?.name || '', debit, credit, note: v.narration || '',
+          });
+        });
+      });
+    }
+
+    // Auto-posted operational vouchers (purchases, sales, bills) also belong
+    // on the day book once they are approved.
+    if (!voucherType || voucherType === 'Purchase' || voucherType === 'Sales') {
+      const types = voucherType ? [voucherType] : ['Purchase', 'Sales'];
+      const where = posted({ date: dateWhere, type: { [Op.in]: types } });
       if (project) where.projectId = project;
       const vouchers = await Voucher.findAll({
         where,
@@ -205,7 +233,7 @@ router.get('/cash-bank-books', auth, async (req, res) => {
     // Two queries for all banks (instead of two per bank), grouped by bankId.
     // Same filters and ordering as the old per-bank queries.
     const bankIds = banks.map((b) => b.id);
-    const baseWhere = { bankId: bankIds };
+    const baseWhere = posted({ bankId: bankIds });
     if (voucherType) baseWhere.type = voucherType;
     const groupByBank = (list) => {
       const map = new Map();
@@ -229,7 +257,7 @@ router.get('/cash-bank-books', auth, async (req, res) => {
     for (const b of banks) {
       const openingVouchers = openingByBank.get(String(b.id)) || [];
       let openingBalance = Number(b.balance) || 0;
-      openingVouchers.forEach((v) => {
+      openingVouchers.filter((v) => isPostedStatus(v.status)).forEach((v) => {
         movements(v).forEach((m) => {
           openingBalance += m.debit - m.credit;
         });
@@ -242,7 +270,7 @@ router.get('/cash-bank-books', auth, async (req, res) => {
       let periodDebit = 0;
       let periodCredit = 0;
 
-      periodVouchers.forEach((v) => {
+      periodVouchers.filter((v) => isPostedStatus(v.status)).forEach((v) => {
         movements(v).forEach((m) => {
           periodDebit += m.debit;
           periodCredit += m.credit;
@@ -285,7 +313,7 @@ router.get('/income-statement', auth, async (req, res) => {
     const end = to ? new Date(to) : new Date();
     end.setHours(23, 59, 59, 999);
 
-    const voucherWhere = { date: { [Op.gte]: start, [Op.lte]: end } };
+    const voucherWhere = posted({ date: { [Op.gte]: start, [Op.lte]: end } });
     if (project) voucherWhere.projectId = project;
 
     const entries = await VoucherEntry.findAll({
@@ -353,7 +381,7 @@ router.get('/cash-flow-statement', auth, async (req, res) => {
     const totalOpeningFromAccounts = openingBalances.reduce((s, b) => s + (Number(b.balance) || 0), 0);
 
     const priorVouchers = await Voucher.findAll({
-      where: { bankId: { [Op.ne]: null }, date: { [Op.lt]: start }, type: { [Op.in]: ['Payment', 'Receipt'] } },
+      where: posted({ bankId: { [Op.ne]: null }, date: { [Op.lt]: start }, type: { [Op.in]: ['Payment', 'Receipt'] } }),
     });
     let openingCash = totalOpeningFromAccounts;
     priorVouchers.forEach((v) => {
@@ -362,11 +390,11 @@ router.get('/cash-flow-statement', auth, async (req, res) => {
     });
 
     const periodVouchers = await Voucher.findAll({
-      where: {
+      where: posted({
         bankId: { [Op.ne]: null },
         date: { [Op.gte]: start, [Op.lte]: end },
         type: { [Op.in]: ['Payment', 'Receipt'] },
-      },
+      }),
       include: voucherIncludes,
       order: [['date', 'ASC'], ['createdAt', 'ASC']],
     });
@@ -431,7 +459,7 @@ router.get('/trial-balance', auth, async (req, res) => {
 
     const entries = await VoucherEntry.findAll({
       include: [
-        { model: Voucher, attributes: [], where: { date: { [Op.lte]: end } } },
+        { model: Voucher, attributes: [], where: posted({ date: { [Op.lte]: end } }) },
         { model: ChartOfAccount, as: 'account', attributes: ['id', 'name', 'code'] },
       ],
     });
@@ -477,7 +505,7 @@ router.get('/balance-sheet', auth, async (req, res) => {
 
     const entries = await VoucherEntry.findAll({
       include: [
-        { model: Voucher, attributes: [], where: { date: { [Op.lte]: end } } },
+        { model: Voucher, attributes: [], where: posted({ date: { [Op.lte]: end } }) },
         { model: ChartOfAccount, as: 'account', attributes: ['id', 'name', 'code', 'chartOfGroupId', 'openingBalance'] },
       ],
     });
@@ -631,7 +659,7 @@ router.get('/contact-ledger-summary', auth, async (req, res) => {
     const accountIds = accounts.map((a) => a.id);
 
     const entryWhere = { accountId: { [Op.in]: accountIds } };
-    const voucherWhere = {};
+    const voucherWhere = posted({});
     if (project) voucherWhere.projectId = project;
 
     const entriesResult = await VoucherEntry.findAll({
@@ -727,7 +755,7 @@ router.get('/receive-payment-statement', auth, async (req, res) => {
     const end = to ? new Date(to) : new Date();
     end.setHours(23, 59, 59, 999);
 
-    const voucherWhere = {};
+    const voucherWhere = posted({});
     if (project) voucherWhere.projectId = project;
     if (voucherType) voucherWhere.type = voucherType;
     if (exceptContra === 'true') voucherWhere.type = { ...(voucherType ? { [Op.eq]: voucherType } : {}), [Op.ne]: 'Contra' };

@@ -4,7 +4,8 @@
 // tables. One authoritative source per money flow, so nothing is counted twice:
 //
 //   FUNDS IN (financing, not revenue)
-//     Investment.principalAmount (projectId; cancelled excluded)
+//     InvestmentReceipt.amount   (cash actually collected from investors)
+//     InvestorPayment.amount     (completed payouts / capital returns, subtracted)
 //     AssignShare.paidAmount     (projectId; share money collected)
 //   COST TO BUILD
 //     Material    Purchase.grandTotal (projectId)
@@ -41,6 +42,9 @@ const load = (name) => {
 };
 const Project = load('Project');
 const Investment = load('Investment');
+const InvestmentReceipt = load('InvestmentReceipt');
+const InvestorPayment = load('InvestorPayment');
+const Investor = load('Investor');
 const AssignShare = load('AssignShare');
 const Purchase = load('Purchase');
 const Bill = load('Bill');
@@ -87,7 +91,7 @@ const REVENUE_LABELS = {
   invoices: 'Client bills & invoices',
   receipts: 'Other receipts',
 };
-const FUND_LABELS = { investors: 'Investor capital', shares: 'Share money' };
+const FUND_LABELS = { investors: 'Investor capital', payouts: 'Investor payouts', shares: 'Share money' };
 const COST_HINTS = {
   material: 'Purchases and supplier bills saved on this project',
   contractor: 'Contractor bills for work on this project',
@@ -102,11 +106,13 @@ const REVENUE_HINTS = {
   receipts: 'Money received that is not already on a sale or bill',
 };
 const FUND_HINTS = {
-  investors: 'Investor money put into this project',
+  investors: 'Cash actually received from investors on this project',
+  payouts: 'Completed payouts and capital returns to investors',
   shares: 'Share money collected for this project',
 };
 const COMES_FROM = {
-  Investment: 'Investor record',
+  Investment: 'Investor receipt',
+  'Investor payout': 'Investor payout',
   Share: 'Share record',
   Purchase: 'Purchase record',
   'Supplier bill': 'Supplier bill',
@@ -156,10 +162,26 @@ async function collect(project, range) {
   ] = await Promise.all([
     rows(Investment, byId), rows(AssignShare, byId), rows(Purchase, byId), rows(Bill, byId),
     rows(ContractorBill, byId), rows(LabourBill, byId), rows(FundRequisition, byId),
-    rows(Expense, byName), rows(PaymentVoucher, byName), rows(ReceiptVoucher, byName),
+    rows(Expense, { [Op.or]: [{ projectId: id }, { project: project.name }] }),
+    rows(PaymentVoucher, { [Op.or]: [{ projectId: id }, { project: project.name }] }),
+    rows(ReceiptVoucher, { [Op.or]: [{ projectId: id }, { project: project.name }] }),
     rows(FlatSale, byId), rows(LandSale, byId), rows(Sale, byId), rows(AdjustmentBill, byId), rows(PeriodBill, byId),
   ]);
   const suppliers = await supplierIds(bills.map((b) => b.customerId));
+  const investmentIds = investments.map((r) => r.id);
+  const [receipts, payouts] = await Promise.all([
+    investmentIds.length && InvestmentReceipt
+      ? rows(InvestmentReceipt, { investmentId: { [Op.in]: investmentIds } })
+      : Promise.resolve([]),
+    investmentIds.length && InvestorPayment
+      ? rows(InvestorPayment, { investmentId: { [Op.in]: investmentIds } })
+      : Promise.resolve([]),
+  ]);
+  const receiptsByInvestment = {};
+  receipts.forEach((r) => {
+    if (!receiptsByInvestment[r.investmentId]) receiptsByInvestment[r.investmentId] = [];
+    receiptsByInvestment[r.investmentId].push(r);
+  });
 
   const tx = [];
   const add = (kind, category, source, r, f) => {
@@ -186,10 +208,29 @@ async function collect(project, range) {
     });
   };
 
-  investments.forEach((r) => add('fund', 'investors', 'Investment', r, {
-    date: r.investmentDate, amount: r.principalAmount, ref: r.investmentCode,
-    description: `${String(r.investmentType || '').replace(/_/g, ' ')} investment`, link: `/investments/${r.id}`,
-  }));
+  investments.forEach((r) => {
+    const recs = receiptsByInvestment[r.id] || [];
+    if (recs.length) {
+      recs.forEach((rec) => add('fund', 'investors', 'Investment', { ...r, status: r.status }, {
+        date: rec.receiptDate, amount: rec.amount, ref: rec.receiptCode || r.investmentCode,
+        description: `${String(r.investmentType || '').replace(/_/g, ' ')} cash received`,
+        link: `/investments/${r.id}`,
+      }));
+    } else {
+      add('fund', 'investors', 'Investment', r, {
+        date: r.investmentDate, amount: r.principalAmount, ref: r.investmentCode,
+        description: `${String(r.investmentType || '').replace(/_/g, ' ')} investment`, link: `/investments/${r.id}`,
+      });
+    }
+  });
+  payouts.forEach((r) => {
+    if (String(r.status || 'completed').toLowerCase() !== 'completed') return;
+    add('fund', 'payouts', 'Investor payout', r, {
+      date: r.paymentDate, amount: r.amount, ref: r.paymentCode,
+      description: String(r.paymentType || 'payout').replace(/_/g, ' '),
+      link: `/investments/${r.investmentId}`,
+    });
+  });
   shares.forEach((r) => add('fund', 'shares', 'Share', r, {
     date: r.createdAt, amount: r.paidAmount, ref: r.shareCode,
     description: `${num(r.noOfShare)} shares`, link: '/project-module/share-project/share-report',
@@ -287,7 +328,9 @@ function totalsOf(tx) {
   tx.forEach((t) => {
     if (t.kind === 'cost') { cost[t.category] += t.amount; paidOut += t.settled; }
     if (t.kind === 'revenue') { revenue[t.category] += t.amount; collected += t.settled; }
-    if (t.kind === 'fund') funds[t.category] += t.amount;
+    if (t.kind === 'fund') {
+      funds[t.category] += t.category === 'payouts' ? -t.amount : t.amount;
+    }
   });
   const sum = (o) => Object.values(o).reduce((s, v) => s + v, 0);
   const costTotal = sum(cost);
@@ -326,12 +369,56 @@ function monthlyOf(tx) {
   return out.slice(-24);
 }
 
+async function fundingFor(project, range) {
+  const investments = (await rows(Investment, { projectId: project.id })).filter((r) => !dead(r.status));
+  const ids = investments.map((r) => r.id);
+  const investorIds = [...new Set(investments.map((r) => r.investorId).filter(Boolean))];
+  const [receipts, payouts, investors] = await Promise.all([
+    ids.length && InvestmentReceipt ? rows(InvestmentReceipt, { investmentId: { [Op.in]: ids } }) : Promise.resolve([]),
+    ids.length && InvestorPayment ? rows(InvestorPayment, { investmentId: { [Op.in]: ids } }) : Promise.resolve([]),
+    investorIds.length && Investor ? rows(Investor, { id: { [Op.in]: investorIds } }) : Promise.resolve([]),
+  ]);
+  const investorMap = Object.fromEntries(investors.map((i) => [i.id, i]));
+  const rowsOut = investments.map((inv) => {
+    const recs = receipts.filter((r) => r.investmentId === inv.id && inRange(toDate(r.receiptDate), range));
+    const pays = payouts.filter((p) => p.investmentId === inv.id
+      && String(p.status || 'completed').toLowerCase() === 'completed'
+      && inRange(toDate(p.paymentDate), range));
+    const committed = num(inv.principalAmount);
+    const received = recs.length || receipts.some((r) => r.investmentId === inv.id)
+      ? recs.reduce((s, r) => s + num(r.amount), 0)
+      : committed;
+    const paidOut = pays.reduce((s, p) => s + num(p.amount), 0);
+    const investor = investorMap[inv.investorId];
+    return {
+      id: inv.id,
+      investmentCode: inv.investmentCode,
+      investorId: inv.investorId,
+      investorName: investor?.name || `Investor #${inv.investorId}`,
+      type: inv.investmentType,
+      status: inv.status,
+      committed,
+      received,
+      paidOut,
+      net: received - paidOut,
+    };
+  });
+  const sum = (key) => rowsOut.reduce((s, r) => s + num(r[key]), 0);
+  return {
+    investors: rowsOut,
+    committed: sum('committed'),
+    received: sum('received'),
+    paidOut: sum('paidOut'),
+    net: sum('net'),
+  };
+}
+
 async function infoFor(project) {
   const byId = { projectId: project.id };
   const [flats, tasks, pos, usages, journals, workorders, cWorkorders, agreements] = await Promise.all([
     rows(Flat, byId), rows(Task, byId), rows(PurchaseOrder, byId), rows(MaterialUsage, byId),
     rows(JournalVoucher, { project: project.name }), rows(Workorder, byId), rows(ContractorWorkorder, byId),
-    rows(Agreement, { project: project.name }),
+    rows(Agreement, { [Op.or]: [{ projectId: project.id }, { project: project.name }] }),
   ]);
   const flatCount = (s) => flats.filter((f) => (f.status || 'Available') === s).length;
   const doneTasks = tasks.filter((t) => /complete|done/i.test(t.status || '')).length;
@@ -368,7 +455,7 @@ async function projectFinancials(id, query = {}) {
   const project = await Project.findByPk(id, { attributes: { exclude: ['image'] }, raw: true });
   if (!project) return null;
   const range = parseRange(query);
-  const [tx, info] = await Promise.all([collect(project, range), infoFor(project)]);
+  const [tx, info, funding] = await Promise.all([collect(project, range), infoFor(project), fundingFor(project, range)]);
   const totals = totalsOf(tx);
   const budget = num(project.budget);
   const dealResult = await realisedDeal(project, totals, range);
@@ -387,6 +474,7 @@ async function projectFinancials(id, query = {}) {
     ...totals,
     budgetUsedPct: budget > 0 ? Math.round((totals.cost.total / budget) * 1000) / 10 : null,
     ...info,
+    funding,
     monthly: monthlyOf(tx),
     transactions: tx.slice(0, 500),
     transactionCount: tx.length,

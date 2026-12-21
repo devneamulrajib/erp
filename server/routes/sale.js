@@ -2,6 +2,7 @@ const router = require('express').Router();
 const auth = require('../middleware/auth');
 const { Op } = require('sequelize');
 const { Sale, SaleItem, SalePayment, SaleApproval, ChartOfAccount, Project } = require('../models/associations');
+const { syncSale, unpost, safeSync } = require('../utils/operationalPosting');
 const { listOrPage } = require('../utils/paginate');
 
 async function generateSaleCode() {
@@ -109,6 +110,7 @@ router.post('/', auth, async (req, res) => {
     for (const a of (Array.isArray(payload.approvals) ? payload.approvals : [{ name: 'Admin', approved: false }])) {
       await SaleApproval.create({ ...a, saleId: item.id });
     }
+    await safeSync('sale', () => syncSale(item, { addedBy: req.user?.name }));
 
     const populated = await Sale.findByPk(item.id, { include: includeAll });
     res.status(201).json(populated);
@@ -156,6 +158,7 @@ router.put('/:id', auth, async (req, res) => {
     }
 
     await item.save();
+    await safeSync('sale', () => syncSale(item, { addedBy: req.user?.name }));
     const populated = await Sale.findByPk(item.id, { include: includeAll });
     res.json(populated);
   } catch (err) {
@@ -168,6 +171,7 @@ router.delete('/:id', auth, async (req, res) => {
   try {
     const deleted = await Sale.destroy({ where: { id: req.params.id } });
     if (!deleted) return res.status(404).json({ message: 'Not found' });
+    await safeSync('sale', () => unpost('sale', req.params.id));
     res.json({ deleted: true });
   } catch (err) {
     res.status(500).json({ message: err.message });

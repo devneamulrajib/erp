@@ -68,7 +68,7 @@ async function nextVoucherNo(prefix) {
  * direction: 'receipt' | 'payout'
  * Reads the saved lines of the parent, posts a voucher for each, stores voucherId on the line.
  */
-async function postParentLines({ direction, parentId, investor, date, code, investmentCode, createdBy }) {
+async function postParentLines({ direction, parentId, investor, date, code, investmentCode, createdBy, projectId }) {
   const parentType = direction === 'receipt' ? 'receipt' : 'payout';
   const lines = await InvestorPaymentLine.findAll({
     where: { parentType, parentId },
@@ -99,6 +99,7 @@ async function postParentLines({ direction, parentId, investor, date, code, inve
       voucherNo: await nextVoucherNo(isReceipt ? 'RV' : 'PV'),
       type: isReceipt ? 'Receipt' : 'Payment',
       date,
+      projectId: projectId || null,
       bankId: bank ? bank.id : line.method === 'Cash' && cashBook ? cashBook.id : null,
       ifCheque: line.method === 'Cheque',
       chequeReceiptNo: line.method === 'Cheque' ? line.chequeNo : null,

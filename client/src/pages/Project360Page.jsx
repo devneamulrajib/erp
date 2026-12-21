@@ -50,6 +50,7 @@ const TABS = [
   { key: 'requisitions', label: 'Requisitions' },
   { key: 'expenses', label: 'Expenses' },
   { key: 'parties', label: 'Parties & Agreements' },
+  { key: 'funding', label: 'Investors & Funding' },
   { key: 'documents', label: 'Documents' },
 ];
 
@@ -650,6 +651,31 @@ export default function Project360Page() {
                   empty={{ title: 'No bill parties yet', text: 'Contractors and labour parties appear here once their bills are booked to this project.' }}
                 />
               </div>
+            </section>
+          )}
+
+          {tab === 'funding' && (
+            <section className="space-y-6">
+              <p className="text-sm leading-relaxed text-slate-600">Investor cash on this project. Committed is the agreed amount. Received is money actually collected. Payouts are completed returns and profit distributions. Net funding is received minus payouts, matching Project P&L.</p>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <KpiCard label="Committed" value={money(data.funding?.committed)} hint="Agreed investor capital" icon={Landmark} />
+                <KpiCard label="Received" value={money(data.funding?.received)} hint="Cash collected from investors" icon={Wallet} tone="lime" />
+                <KpiCard label="Payouts / returns" value={money(data.funding?.paidOut)} hint="Completed investor payments" icon={Scale} tone="amber" />
+                <KpiCard label="Net funding" value={money(data.funding?.net)} hint="Received minus payouts" icon={Building2} tone="forest" />
+              </div>
+              <MiniTable
+                columns={[
+                  { key: 'investorName', label: 'Investor', render: (r) => r.investorName || '—' },
+                  { key: 'investmentCode', label: 'Investment', render: (r) => r.investmentCode || '—' },
+                  { key: 'status', label: 'Status', render: (r) => <Pill status={r.status} /> },
+                  { key: 'committed', label: 'Committed', align: 'right', render: (r) => money(r.committed) },
+                  { key: 'received', label: 'Received', align: 'right', render: (r) => money(r.received) },
+                  { key: 'paidOut', label: 'Payouts', align: 'right', render: (r) => money(r.paidOut) },
+                  { key: 'net', label: 'Net', align: 'right', render: (r) => money(r.net) },
+                ]}
+                rows={data.funding?.investors || []}
+                empty={{ title: 'No investors on this project', text: 'Record an investment against this project to see committed and received cash here.' }}
+              />
             </section>
           )}
 

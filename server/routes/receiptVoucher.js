@@ -5,6 +5,8 @@ const fs = require('fs');
 const auth = require('../middleware/auth');
 const { Op } = require('sequelize');
 const { ReceiptVoucher, ReceiptVoucherApproval } = require('../models/associations');
+const { resolveProjectLink } = require('../utils/projectLink');
+const { syncReceiptVoucher, unpost, safeSync } = require('../utils/operationalPosting');
 
 const uploadDir = path.join(__dirname, '..', 'uploads', 'receipt-vouchers');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -35,9 +37,10 @@ router.get('/next-code', auth, async (req, res) => {
 
 router.get('/', auth, async (req, res) => {
   try {
-    const { project, creditAccount, debitAccount, titleOfWork, site, task, from, to } = req.query;
+    const { project, projectId, creditAccount, debitAccount, titleOfWork, site, task, from, to } = req.query;
     const where = {};
-    if (project) where.project = project;
+    if (projectId) where.projectId = projectId;
+    else if (project) where[Op.or] = [{ project }, { projectId: project }];
     if (creditAccount) where.creditAccount = creditAccount;
     if (debitAccount) where.debitAccount = debitAccount;
     if (titleOfWork) where.titleOfWork = titleOfWork;
@@ -75,7 +78,7 @@ router.get('/:id', auth, async (req, res) => {
 router.post('/', auth, upload.single('attachment'), async (req, res) => {
   try {
     const {
-      project, titleOfWork, task, site,
+      project, projectId, titleOfWork, task, site,
       date, voucherNo, creditAccount, debitAccount, ifCheque, chequeReceiptNo,
       amount, comment, invoiceBill, paymentType, installment, bankAccount, chequeDate,
     } = req.body;
@@ -84,8 +87,10 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       return res.status(400).json({ message: 'Select Accounts, Payment Method and Amount are required' });
     }
 
+    const link = await resolveProjectLink({ projectId, project });
     const voucher = await ReceiptVoucher.create({
-      project: project || '',
+      project: link.project || '',
+      projectId: link.projectId,
       titleOfWork: titleOfWork || '',
       task: task || '',
       site: site === undefined ? undefined : (site || ''),
@@ -107,6 +112,7 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       // New vouchers always start pending; only the Approval Center (admin) can approve.
       status: 'pending',
     });
+    await safeSync('receiptVoucher', () => syncReceiptVoucher(voucher, { addedBy: req.user?.name }));
 
     res.status(201).json(voucher);
   } catch (err) {
@@ -126,7 +132,7 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
     }
 
     const fields = [
-      'project', 'titleOfWork', 'task', 'site', 'date', 'voucherNo',
+      'project', 'projectId', 'titleOfWork', 'task', 'site', 'date', 'voucherNo',
       'creditAccount', 'debitAccount', 'chequeReceiptNo', 'amount', 'comment',
       'invoiceBill', 'paymentType', 'installment', 'bankAccount', 'chequeDate',
     ];
@@ -146,7 +152,11 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
       voucher.status = 'pending';
     }
 
+    const link = await resolveProjectLink({ projectId: voucher.projectId, project: voucher.project });
+    voucher.projectId = link.projectId;
+    voucher.project = link.project || voucher.project || '';
     await voucher.save();
+    await safeSync('receiptVoucher', () => syncReceiptVoucher(voucher, { addedBy: req.user?.name }));
     res.json(voucher);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -164,6 +174,7 @@ router.delete('/:id', auth, async (req, res) => {
       return res.status(403).json({ message: 'Approved receipt vouchers cannot be deleted by an Accountant. Contact Admin.' });
     }
 
+    await safeSync('receiptVoucher', () => unpost('receiptVoucher', voucher.id));
     await voucher.destroy();
     res.json({ deleted: true });
   } catch (err) {
@@ -187,6 +198,7 @@ router.post('/:id/duplicate', auth, async (req, res) => {
     copy.reconciliationStatus = 'Pending';
 
     const created = await ReceiptVoucher.create(copy);
+    await safeSync('receiptVoucher', () => syncReceiptVoucher(created, { addedBy: req.user?.name }));
     res.status(201).json(created);
   } catch (err) {
     res.status(500).json({ message: err.message });

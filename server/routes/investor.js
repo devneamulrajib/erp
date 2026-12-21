@@ -389,10 +389,6 @@ router.use(require('./investorPayments'));
 
 // 5. DOCUMENTS / COMMUNICATION / NOTES / ACTIVITY (per investor)
 router.use(require('./investorExtras'));
-
-// 4. PAYOUTS, RECEIPTS, SPLIT PAYMENTS, INVESTOR BANK ACCOUNTS
-router.use(require('./investorPayments'));
-router.use(require('./investorPayments'));
 router.use(require('./investorPhoto'));
 
 module.exports = router;

@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const { passwordProblem } = require('../utils/passwordPolicy');
 const { Op } = require('sequelize');
 const { Investor, Investment, InvestorPayment, Project } = require('../models/associations');
+const InvestmentReceipt = require('../models/InvestmentReceipt');
 const { portalAuth } = require('../middleware/portalAuth');
 const { computeInvestmentMetrics } = require('../utils/investorCalculations');
 const { projectFinancials } = require('../utils/projectFinancials');
@@ -51,10 +52,14 @@ async function loadInvestorInvestments(investorId, extraWhere = {}, { withMetric
   const ids = investments.map((i) => i.id);
   const projectIds = [...new Set(investments.map((i) => i.projectId).filter(Boolean))];
 
-  const [payments, projects] = await Promise.all([
+  const [payments, receipts, projects] = await Promise.all([
     InvestorPayment.findAll({
       where: { investmentId: ids },
       order: [['paymentDate', 'DESC'], ['id', 'DESC']],
+    }),
+    InvestmentReceipt.findAll({
+      where: { investmentId: ids },
+      order: [['receiptDate', 'DESC'], ['id', 'DESC']],
     }),
     projectIds.length ? Project.findAll({ where: { id: projectIds } }) : [],
   ]);
@@ -64,18 +69,25 @@ async function loadInvestorInvestments(investorId, extraWhere = {}, { withMetric
     if (!paymentsByInvestment[p.investmentId]) paymentsByInvestment[p.investmentId] = [];
     paymentsByInvestment[p.investmentId].push(p);
   });
+  const receiptsByInvestment = {};
+  receipts.forEach((r) => {
+    if (!receiptsByInvestment[r.investmentId]) receiptsByInvestment[r.investmentId] = [];
+    receiptsByInvestment[r.investmentId].push(r);
+  });
 
   const projectMap = {};
   projects.forEach((p) => { projectMap[p.id] = p.toJSON(); });
 
   const rows = [];
   for (const inv of investments) {
-    const invPayments = paymentsByInvestment[inv.id] || [];
-    const metrics = withMetrics ? await computeInvestmentMetrics(inv, invPayments) : null;
+    const invPayments = (paymentsByInvestment[inv.id] || []).filter((p) => String(p.status || 'completed').toLowerCase() === 'completed');
+    const invReceipts = receiptsByInvestment[inv.id] || [];
+    const metrics = withMetrics ? await computeInvestmentMetrics(inv, invPayments, invReceipts) : null;
     rows.push({
       inv: inv.toJSON(),
       project: projectMap[inv.projectId] || null,
       payments: invPayments.map((p) => p.toJSON()),
+      receipts: invReceipts.map((r) => r.toJSON()),
       metrics,
     });
   }
@@ -98,7 +110,9 @@ function cleanInvestment({ inv, project, metrics }) {
     id: inv.id,
     projectName: project?.name || 'Unassigned Project',
     projectStatus: project?.status || 'active',
-    amount: num(inv.principalAmount),
+    amount: num(metrics?.received ?? metrics?.principal ?? inv.principalAmount),
+    committed: num(inv.principalAmount),
+    received: num(metrics?.received ?? metrics?.principal ?? inv.principalAmount),
     investmentDate: inv.investmentDate,
     maturityDate: inv.maturityDate,
     investmentType: inv.investmentType,
@@ -140,7 +154,7 @@ router.get('/summary', async (req, res) => {
     let nextDue = null;
 
     rows.forEach(({ inv, project, metrics }) => {
-      totalInvested += metrics.principal;
+      totalInvested += metrics.received ?? metrics.principal;
       profitEarned += metrics.profitGenerated;
       payoutsReceived += metrics.totalPaid;
       stillToReceive += metrics.totalOutstanding;
@@ -237,14 +251,14 @@ router.get('/allocation', async (req, res) => {
   try {
     const investorId = req.portalUser.id;
 
-    const rows = await loadInvestorInvestments(investorId, {}, { withMetrics: false });
+    const rows = await loadInvestorInvestments(investorId, {}, { withMetrics: true });
 
-    const totalInvested = rows.reduce((sum, r) => sum + num(r.inv.principalAmount), 0);
+    const totalInvested = rows.reduce((sum, r) => sum + num(r.metrics?.received ?? r.inv.principalAmount), 0);
     const projectMap = {};
 
-    rows.forEach(({ inv, project }) => {
+    rows.forEach(({ inv, project, metrics }) => {
       const projName = project?.name || 'General Real Estate';
-      const amt = num(inv.principalAmount);
+      const amt = num(metrics?.received ?? inv.principalAmount);
       if (!projectMap[projName]) {
         projectMap[projName] = { project: projName, amount: 0, count: 0 };
       }
@@ -314,7 +328,9 @@ router.get('/investments/:id', async (req, res) => {
       id: inv.id,
       projectName: project?.name || 'Unassigned Project',
       projectDescription: project?.description || '',
-      amount: num(inv.principalAmount),
+      amount: num(metrics?.received ?? inv.principalAmount),
+      committed: num(inv.principalAmount),
+      received: num(metrics?.received ?? inv.principalAmount),
       investmentDate: inv.investmentDate,
       maturityDate: inv.maturityDate,
       investmentType: inv.investmentType,
@@ -382,7 +398,8 @@ router.get('/history', async (req, res) => {
         agreementRef,
         investmentId: inv.id,
         investmentType: inv.investmentType,
-        amount: num(inv.principalAmount),
+        amount: num(metrics?.received ?? inv.principalAmount),
+        committed: num(inv.principalAmount),
         status: inv.status,
       });
 
@@ -512,7 +529,7 @@ router.get('/compare', async (req, res) => {
         project,
         payments: payments.filter((p) => p.status !== 'pending'),
         term: termOf(inv),
-        principal: num(inv.principalAmount),
+        principal: num(metrics?.received ?? inv.principalAmount),
         profit,
         estimated,
         received: payments
@@ -835,7 +852,7 @@ router.get('/project-progress', async (req, res) => {
         };
       }
       const row = byProject[key];
-      row.invested += num(inv.principalAmount);
+      row.invested += num(metrics?.received ?? inv.principalAmount);
       row.paidAmount += num(metrics?.totalPaid);
       row.dueAmount += dueFor(inv, metrics);
       row.agreements += 1;

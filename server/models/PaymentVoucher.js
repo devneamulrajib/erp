@@ -3,6 +3,7 @@ const sequelize = require('../config/db');
 
 const PaymentVoucher = sequelize.define('PaymentVoucher', {
   project: DataTypes.STRING,
+  projectId: { type: DataTypes.INTEGER, allowNull: true },
   titleOfWork: DataTypes.STRING,
   task: DataTypes.STRING,
   site: DataTypes.STRING,

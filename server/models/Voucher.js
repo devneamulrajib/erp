@@ -39,6 +39,12 @@ const Voucher = sequelize.define('Voucher', {
   addedBy: DataTypes.STRING,
   editedBy: DataTypes.STRING,
   status: { type: DataTypes.ENUM('pending', 'approved', 'rejected'), defaultValue: 'pending' },
+
+  // Idempotent link back to the operational record that created this voucher.
+  // sourceKey distinguishes several vouchers from one record (accrual vs payment).
+  sourceType: { type: DataTypes.STRING, allowNull: true },
+  sourceId: { type: DataTypes.INTEGER, allowNull: true },
+  sourceKey: { type: DataTypes.STRING, allowNull: true },
 }, { timestamps: true });
 
 module.exports = Voucher;
