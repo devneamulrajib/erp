@@ -55,7 +55,7 @@ const API_MODULES = {
   '/service-requisitions': ['requisition'],
   '/fund-requisitions': ['requisition'],
 
-  '/party': ['accounts'],
+  '/party': ['accounts', 'requisition'],
   '/party-list': ['accounts', 'project'],
   '/bill': ['accounts', 'inventory'],
   '/period-bill': ['accounts'],

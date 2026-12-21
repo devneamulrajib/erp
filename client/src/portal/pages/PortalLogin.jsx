@@ -91,9 +91,7 @@ export default function PortalLogin() {
               </button>
             </div>
 
-            <div className="flex justify-end">
-              <a href="/portal/forgot-password" className="text-xs text-slate-500 hover:text-slate-700 transition-colors">Forgot password?</a>
-            </div>
+            <p className="text-xs text-slate-500 text-right">Contact admin to reset your portal password.</p>
 
             <button type="submit" disabled={loading} className="w-full rounded-lg bg-petrol-600 hover:bg-petrol-700 text-white text-sm font-semibold py-3 shadow-sm transition-colors disabled:opacity-60 mt-1">
               {loading ? 'Signing in...' : 'Login'}

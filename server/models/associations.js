@@ -654,6 +654,11 @@ ServiceRequisition.belongsTo(Site, { as: 'site', foreignKey: 'siteId' });
 ChartOfAccount.hasMany(ServiceRequisition, { foreignKey: 'supplierId' });
 ServiceRequisition.belongsTo(ChartOfAccount, { as: 'supplier', foreignKey: 'supplierId' });
 
+ContractorWorkorder.hasMany(ServiceRequisition, { foreignKey: 'convertedToWorkorderId', constraints: false });
+ServiceRequisition.belongsTo(ContractorWorkorder, { as: 'convertedToWorkorder', foreignKey: 'convertedToWorkorderId', constraints: false });
+ContractorBill.hasMany(ServiceRequisition, { foreignKey: 'convertedToBillId', constraints: false });
+ServiceRequisition.belongsTo(ContractorBill, { as: 'convertedToBill', foreignKey: 'convertedToBillId', constraints: false });
+
 // ---- MaterialRequisition ----
 MaterialRequisition.hasMany(MaterialRequisitionItem, { as: 'items', foreignKey: 'materialRequisitionId', onDelete: 'CASCADE' });
 MaterialRequisitionItem.belongsTo(MaterialRequisition, { foreignKey: 'materialRequisitionId' });

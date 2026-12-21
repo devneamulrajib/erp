@@ -138,16 +138,6 @@ export const PROJECT_SUBPAGES = [
     ],
   },
   {
-    key: 'units-sales',
-    label: 'Flats & land',
-    route: null,
-    children: [
-      { key: 'flat-land-item', label: 'Flats & plots', route: '/inventory-module/flat' },
-      { key: 'flat-land-sale', label: 'Sales', route: '/inventory-module/flat-sale' },
-      { key: 'installment-report', label: 'Installments', route: '/inventory-module/installment-report' },
-    ],
-  },
-  {
     key: 'parties',
     label: 'Parties & agreements',
     route: null,
@@ -163,8 +153,6 @@ export const PROJECT_SUBPAGES = [
     children: [
       { key: 'assign-share', label: 'Assign share', route: '/project-module/share-project/assign-share' },
       { key: 'share-report', label: 'Share report', route: '/project-module/share-project/share-report' },
-      { key: 'penalty-report', label: 'Penalty report', route: '/project-module/share-project/penalty-report', comingSoon: true },
-      { key: 'project-share-configuration', label: 'Share settings', route: '/project-module/share-project/configuration', comingSoon: true },
     ],
   },
 ];
@@ -341,25 +329,6 @@ const INVESTOR_SUBPAGES = [
 const HRM_SUBPAGES = [
   { key: 'employee-list-direct', label: 'Employees & Salary', icon: Users, route: '/hrm-module/employee' },
   { key: 'advance-loan-direct', label: 'Advance Salary / Loan', icon: HandCoins, route: '/hrm-module/employee?tab=advance' },
-  {
-    key: 'employee-setup',
-    label: 'Employee Setup',
-    route: null,
-    children: [
-      { key: 'employee-list', label: 'Employee Directory', route: '/hrm-module/employee' },
-      // The catch-all /hrm-module/:subpage route only opens the employee list.
-      // These setup pages have no dedicated UI or APIs yet.
-      { key: 'department', label: 'Department', route: '/hrm-module/department', comingSoon: true },
-      { key: 'designation', label: 'Designation', route: '/hrm-module/designation', comingSoon: true },
-      { key: 'shift', label: 'Shift', route: '/hrm-module/shift', comingSoon: true },
-      { key: 'section', label: 'Section', route: '/hrm-module/section', comingSoon: true },
-      { key: 'unit', label: 'Unit', route: '/hrm-module/unit', comingSoon: true },
-      { key: 'increment', label: 'Increment', route: '/hrm-module/increment', comingSoon: true },
-    ],
-  },
-  { key: 'deduction-rules', label: 'Deduction Rules', route: '/hrm-module/deduction-rules', comingSoon: true },
-  { key: 'allowance-deduction', label: 'Allowance & Deduction', route: '/hrm-module/allowance-deduction', comingSoon: true },
-  { key: 'salary-grade', label: 'Salary Grade', route: '/hrm-module/salary-grade', comingSoon: true },
   { key: 'attendance-log', label: 'Attendance Log', route: '/hrm-module/attendance-log' },
   { key: 'lunch-menu', label: 'Lunch Menu', route: '/hrm-module/lunch' },
   { key: 'office-supplies', label: 'Office Supplies', route: '/hrm-module/office-supplies' },
@@ -377,25 +346,7 @@ const HRM_SUBPAGES = [
   { key: 'attendance', label: 'Attendance', route: '/hrm-module/attendance' },
   { key: 'pay-slip-process', label: 'Pay Slip Process', route: '/hrm-module/pay-slip-process' },
   { key: 'pay-slip', label: 'Pay Slip', route: '/hrm-module/pay-slip' },
-  { key: 'bonus', label: 'Bonus', route: '/hrm-module/bonus', comingSoon: true },
-  { key: 'bonus-generate', label: 'Bonus Generate', route: '/hrm-module/bonus-generate', comingSoon: true },
-  { key: 'leave-type', label: 'Leave Type', route: '/hrm-module/leave-type', comingSoon: true },
   { key: 'leave-application', label: 'Leave Application', route: '/hrm-module/leave-application' },
-  {
-    key: 'reports',
-    label: 'Reports',
-    icon: FileBarChart2,
-    route: null,
-    children: [
-      // /hrm-module/reports/:reportName currently renders the employee list, not a report.
-      { key: 'daily-attendance-report', label: 'Daily Attendance Report', route: '/hrm-module/reports/daily-attendance', comingSoon: true },
-      { key: 'attendance-register', label: 'Attendance Register', route: '/hrm-module/reports/attendance-register', comingSoon: true },
-      { key: 'job-card', label: 'Job Card', route: '/hrm-module/reports/job-card', comingSoon: true },
-      { key: 'leave-report', label: 'Leave Report', route: '/hrm-module/reports/leave-report', comingSoon: true },
-      { key: 'salary-sheet', label: 'Salary Sheet', route: '/hrm-module/reports/salary-sheet', comingSoon: true },
-      { key: 'salary-due-report', label: 'Salary Due Report', route: '/hrm-module/reports/salary-due', comingSoon: true },
-    ],
-  },
 ];
 
 const CRM_SUBPAGES = [
@@ -444,7 +395,6 @@ const SELL_SUBPAGES = [
   { key: 'sell-flat-sales', label: 'Flat & unit sales', route: '/inventory-module/flat-sale' },
   { key: 'sell-flats', label: 'Flats & plots', route: '/inventory-module/flat' },
   { key: 'sell-installments', label: 'Installments', route: '/inventory-module/installment-report' },
-  { key: 'sell-customers', label: 'Customers', route: '/accounts-module/customer-accounts' },
 ];
 
 /* ============================================================
