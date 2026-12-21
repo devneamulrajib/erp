@@ -17,6 +17,9 @@ const {
 } = require('../models/associations');
 const { notifyEmployee } = require('../utils/notify');
 const { resolveTargetPeriod, resolveRequestDate } = require('../utils/advanceRequest');
+const cashHandover = require('../utils/cashHandover');
+const EmployeeAdvanceCashEvent = require('../models/EmployeeAdvanceCashEvent');
+const sequelize = require('../config/db');
 
 function generateCode() {
   return 'EMP' + Math.floor(100000 + Math.random() * 900000);
@@ -262,6 +265,7 @@ router.get('/advances/all', auth, async (req, res) => {
       include: [
         { model: Employee, as: 'employee' },
         { model: OfficeExpense, as: 'officeExpense' },
+        { model: EmployeeAdvanceCashEvent, as: 'cashEvents' },
       ],
       order: [['createdAt', 'DESC']],
     });
@@ -329,10 +333,149 @@ router.post('/advances/:id/reject', auth, async (req, res) => {
   }
 });
 
+router.get('/advances/cash-log', auth, async (req, res) => {
+  try {
+    const { custody, from, to } = req.query;
+    const where = {};
+    if (custody === 'pending') where.cashCustodyStatus = cashHandover.CUSTODY_PENDING;
+    if (custody === 'handed') where.cashCustodyStatus = cashHandover.CUSTODY_HANDED;
+    if (from || to) {
+      where.cashReceivedAt = {};
+      if (from) where.cashReceivedAt[Op.gte] = new Date(`${from}T00:00:00+06:00`);
+      if (to) where.cashReceivedAt[Op.lte] = new Date(`${to}T23:59:59+06:00`);
+    }
+    const rows = await EmployeeAdvance.findAll({
+      where: { ...where, paymentMode: { [Op.in]: ['Hard Cash', 'Cash'] } },
+      include: [
+        { model: Employee, as: 'employee' },
+        { model: EmployeeAdvanceCashEvent, as: 'cashEvents' },
+      ],
+      order: [['cashReceivedAt', 'DESC']],
+    });
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.post('/advances/:id/cash-received', auth, async (req, res) => {
+  const t = await sequelize.transaction();
+  try {
+    const advance = await EmployeeAdvance.findByPk(req.params.id, {
+      include: [{ model: Employee, as: 'employee' }],
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (!advance) {
+      await t.rollback();
+      return res.status(404).json({ message: 'Request not found' });
+    }
+    const result = await cashHandover.recordCashReceived({
+      advance,
+      employee: advance.employee,
+      amount: req.body.amount,
+      paymentMode: req.body.paymentMode || 'Hard Cash',
+      sourceNote: req.body.sourceNote || req.body.cashSourceNote,
+      receiptNumber: req.body.receiptNumber || req.body.cashReceiptNumber,
+      actorName: req.user?.name || 'Admin',
+      transaction: t,
+    });
+    await t.commit();
+    res.json({
+      message: 'Hard cash recorded. Status: Cash Received (Pending Handover).',
+      advance: result.advance,
+      event: result.event,
+    });
+  } catch (err) {
+    await t.rollback();
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+router.post('/advances/:id/handover', auth, async (req, res) => {
+  const t = await sequelize.transaction();
+  try {
+    const advance = await EmployeeAdvance.findByPk(req.params.id, {
+      include: [{ model: Employee, as: 'employee' }],
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+    if (!advance) {
+      await t.rollback();
+      return res.status(404).json({ message: 'Request not found' });
+    }
+    const result = await cashHandover.confirmHandover({
+      advance,
+      employee: advance.employee,
+      handedOverToEmployeeId: req.body.handedOverToEmployeeId || advance.employeeId,
+      handoverNote: req.body.handoverNote,
+      ackRef: req.body.ackRef || req.body.handoverAckRef,
+      ackConfirmed: req.body.ackConfirmed !== false,
+      actorName: req.user?.name || 'Admin',
+      transaction: t,
+    });
+    await t.commit();
+    try {
+      const year = result.advance.targetYear || new Date().getFullYear();
+      const month = result.advance.targetMonth || (new Date().getMonth() + 1);
+      await syncDraftPaySlip(result.advance.employeeId, year, month, req.user?.name);
+    } catch { /* payroll sync must not block handover */ }
+    await notifyEmployee(
+      result.advance.employeeId, 'AdvanceDisbursed',
+      `Your ${result.advance.type} of ৳${Number(result.advance.amount).toLocaleString()} was handed over in hard cash`,
+      'EmployeeAdvance', result.advance.id,
+    );
+    res.json({
+      message: 'Hard cash handed over to the employee and posted to accounts.',
+      advance: result.advance,
+      event: result.event,
+    });
+  } catch (err) {
+    await t.rollback();
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+router.get('/advances/:id/handover-slip', auth, async (req, res) => {
+  try {
+    const advance = await EmployeeAdvance.findByPk(req.params.id, {
+      include: [
+        { model: Employee, as: 'employee' },
+        { model: EmployeeAdvanceCashEvent, as: 'cashEvents' },
+      ],
+    });
+    if (!advance) return res.status(404).json({ message: 'Request not found' });
+    res.json({
+      receiptNumber: advance.cashReceiptNumber,
+      employee: advance.employee,
+      type: advance.type,
+      amount: advance.cashReceivedAmount || advance.amount,
+      paymentMode: advance.paymentMode,
+      cashReceivedBy: advance.cashReceivedBy,
+      cashReceivedAt: advance.cashReceivedAt,
+      cashSourceNote: advance.cashSourceNote,
+      handedOverBy: advance.handedOverBy,
+      handedOverAt: advance.handedOverAt,
+      handoverNote: advance.handoverNote,
+      handoverAckRef: advance.handoverAckRef,
+      handoverAckConfirmed: advance.handoverAckConfirmed,
+      cashCustodyStatus: advance.cashCustodyStatus,
+      events: advance.cashEvents || [],
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 // Approve & Disburse Advance / Loan: Directly creates Office Expense & Accounting Voucher
 router.post('/advances/:id/disburse', auth, async (req, res) => {
   try {
-    const { budgetCategoryId, drAccount, crAccount } = req.body;
+    const { budgetCategoryId, drAccount, crAccount, paymentMode } = req.body;
+    if (cashHandover.isHardCashMode(paymentMode)) {
+      return res.status(400).json({
+        message: 'Hard cash uses Record Cash Received, then Confirm Handover to Employee.',
+      });
+    }
     if (!budgetCategoryId || !drAccount || !crAccount) {
       return res.status(400).json({
         message: 'Office Budget Category, Debit Account, and Credit Account (Cash/Bank) are required to disburse',

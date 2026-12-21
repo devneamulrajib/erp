@@ -16,3 +16,18 @@ export const getAccountantMetrics = async () => {
   const res = await axios.get('/approvals/accountant-metrics');
   return res.data;
 };
+
+export const getApprovalSummary = async () => {
+  const res = await axios.get('/approvals/summary');
+  return res.data;
+};
+
+export const getTodaysApprovals = async (date) => {
+  const res = await axios.get('/approvals/today', { params: { date } });
+  return res.data;
+};
+
+export const submitBulkApprovalAction = async (payload) => {
+  const res = await axios.post('/approvals/bulk-action', payload);
+  return res.data;
+};

@@ -23,7 +23,10 @@ const {
   ServiceRequisitionApproval,
   FundRequisition,
   FundRequisitionApproval,
+  EmployeeAdvance,
+  Employee,
 } = require('../models/associations');
+const T = require('../utils/dhakaTime');
 const sequelize = require('../config/db');
 const logActivity = require('../utils/activityLog');
 const { syncLedger } = require('../utils/officeExpensePosting');
@@ -385,6 +388,53 @@ async function listApprovals({ status = 'pending', type } = {}) {
       }
     }
 
+    if (!type || type === 'EmployeeAdvance') {
+      try {
+        const rows = await EmployeeAdvance.findAll({
+          include: [{ model: Employee, as: 'employee', attributes: ['id', 'name', 'code'] }],
+          order: [['createdAt', 'DESC']],
+        });
+        rows.forEach((r) => {
+          let itemStatus = 'pending';
+          if (r.status === 'Rejected') itemStatus = 'rejected';
+          else if (r.status !== 'Pending') itemStatus = 'approved';
+          if (targetStatus === 'all' || itemStatus === targetStatus) {
+            results.push({
+              id: r.id,
+              requestType: 'EmployeeAdvance',
+              typeLabel: r.type || 'Advance / Loan',
+              reference: `ADV-${r.id}`,
+              title: `${r.type || 'Advance'}: ${r.employee?.name || 'Employee'}`,
+              category: r.employee?.name || 'HRM',
+              amount: Number(r.amount || 0),
+              requestedBy: r.employee?.name || 'Employee',
+              date: r.requestDate || r.createdAt,
+              createdAt: r.createdAt,
+              updatedAt: r.updatedAt,
+              decidedAt: itemStatus === 'pending' ? null : r.updatedAt,
+              approvedBy: r.approvedBy,
+              status: itemStatus,
+              details: {
+                reason: r.reason,
+                repaymentMonths: r.repaymentMonths,
+                cashCustodyStatus: r.cashCustodyStatus,
+                paymentMode: r.paymentMode,
+                project: r.employee?.name,
+              },
+            });
+          }
+        });
+      } catch (err) {
+        console.error('Approvals fetch error (EmployeeAdvance):', err.message);
+      }
+    }
+
+    results.forEach((item) => {
+      item.createdAt = item.createdAt || item.date;
+      item.updatedAt = item.updatedAt || item.date;
+      if (item.status !== 'pending' && !item.decidedAt) item.decidedAt = item.updatedAt || item.date;
+    });
+
     // Sort newest requests first
     results.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
@@ -396,6 +446,65 @@ router.get('/', auth, async (req, res) => {
   try {
     const { status = 'pending', type } = req.query;
     res.json(await listApprovals({ status, type }));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+const isDhakaDay = (value, dateStr) => {
+  if (!value) return false;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value).slice(0, 10) === dateStr;
+  return d.toLocaleDateString('en-CA', { timeZone: T.TIMEZONE }) === dateStr;
+};
+
+router.get('/summary', auth, async (req, res) => {
+  try {
+    const today = T.todayStr();
+    const all = await listApprovals({ status: 'all' });
+    const pending = all.filter((i) => i.status === 'pending');
+    const approvedToday = all.filter((i) => i.status === 'approved' && isDhakaDay(i.decidedAt || i.updatedAt, today));
+    const rejectedToday = all.filter((i) => i.status === 'rejected' && isDhakaDay(i.decidedAt || i.updatedAt, today));
+    const overdue = pending.filter((i) => (Date.now() - new Date(i.createdAt || i.date).getTime()) > 24 * 36e5);
+    const sum = (rows) => rows.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+    const byType = {};
+    all.forEach((i) => {
+      const key = i.requestType;
+      byType[key] = byType[key] || { requestType: key, label: i.typeLabel, pending: 0, approvedToday: 0, total: 0 };
+      byType[key].total += 1;
+      if (i.status === 'pending') byType[key].pending += 1;
+    });
+    approvedToday.forEach((i) => {
+      if (byType[i.requestType]) byType[i.requestType].approvedToday += 1;
+    });
+    res.json({
+      pendingCount: pending.length,
+      pendingAmount: sum(pending),
+      approvedTodayCount: approvedToday.length,
+      approvedTodayAmount: sum(approvedToday),
+      rejectedTodayCount: rejectedToday.length,
+      overdueCount: overdue.length,
+      byType: Object.values(byType),
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.get('/today', auth, async (req, res) => {
+  try {
+    const today = T.isDateStr(req.query.date) ? req.query.date : T.todayStr();
+    const all = await listApprovals({ status: 'all' });
+    const approved = all.filter((i) => i.status === 'approved' && isDhakaDay(i.decidedAt || i.updatedAt, today));
+    const rejected = all.filter((i) => i.status === 'rejected' && isDhakaDay(i.decidedAt || i.updatedAt, today));
+    res.json({
+      date: today,
+      approved,
+      rejected,
+      approvedCount: approved.length,
+      approvedAmount: approved.reduce((s, i) => s + (Number(i.amount) || 0), 0),
+      rejectedCount: rejected.length,
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -652,6 +761,23 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
       return res.json({ success: true, message: `Service requisition ${action}` });
     }
 
+    if (requestType === 'EmployeeAdvance') {
+      const advance = await EmployeeAdvance.findByPk(id);
+      if (!advance) return res.status(404).json({ message: 'Record not found' });
+      if (advance.status !== 'Pending' && advance.status !== 'Approved') {
+        return res.status(400).json({ message: 'Only a pending advance or loan can be decided here' });
+      }
+      if (action === 'approved') {
+        advance.status = 'Approved';
+        advance.approvedBy = adminName;
+      } else {
+        advance.status = 'Rejected';
+        advance.approvedBy = adminName;
+      }
+      await advance.save();
+      return res.json({ success: true, message: `Advance / loan ${action}` });
+    }
+
     if (requestType === 'FundRequisition') {
       const row = await FundRequisition.findByPk(id, { include: [{ model: FundRequisitionApproval, as: 'approvals' }] });
       if (!row) return res.status(404).json({ message: 'Record not found' });
@@ -675,6 +801,60 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
     }
 
     res.status(400).json({ message: 'Unsupported request type' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.post('/bulk-action', auth, requireAdmin, async (req, res) => {
+  try {
+    const { items, action, remarks } = req.body || {};
+    if (!['approved', 'rejected'].includes(action)) {
+      return res.status(400).json({ message: 'Action must be approved or rejected' });
+    }
+    if (!Array.isArray(items) || !items.length) {
+      return res.status(400).json({ message: 'items[] is required' });
+    }
+    if (action === 'rejected' && !String(remarks || '').trim()) {
+      return res.status(400).json({ message: 'A rejection reason is required' });
+    }
+    const results = [];
+    for (const item of items) {
+      try {
+        const fakeReq = {
+          user: req.user,
+          body: { requestType: item.requestType, id: item.id, action, remarks },
+        };
+        const fakeRes = {
+          statusCode: 200,
+          status(code) { this.statusCode = code; return this; },
+          json(payload) { this.payload = payload; return this; },
+        };
+        // Reuse the single-item handler by calling the same route logic through an internal POST.
+        await new Promise((resolve, reject) => {
+          const layer = router.stack.find((l) => l.route && l.route.path === '/action' && l.route.methods.post);
+          if (!layer) return reject(new Error('Approval action handler missing'));
+          const handle = layer.route.stack[layer.route.stack.length - 1].handle;
+          Promise.resolve(handle(fakeReq, fakeRes, (err) => (err ? reject(err) : resolve())))
+            .then(() => resolve())
+            .catch(reject);
+        });
+        results.push({
+          requestType: item.requestType,
+          id: item.id,
+          ok: fakeRes.statusCode < 400,
+          message: fakeRes.payload?.message,
+        });
+      } catch (err) {
+        results.push({ requestType: item.requestType, id: item.id, ok: false, message: err.message });
+      }
+    }
+    res.json({
+      action,
+      ok: results.filter((r) => r.ok).length,
+      failed: results.filter((r) => !r.ok).length,
+      results,
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

@@ -48,6 +48,9 @@ npm install --production
 echo "Packages installed"
 
 # ---------- 5. Run new migrations (each file runs only once) ----------
+# New in this release: migrate-cash-handover-and-daily-report.js
+#   employee_advances cash-custody columns, employee_advance_cash_events,
+#   erp_settings, daily_admin_reports. Safe to re-run; deploy records it in .migrated.
 if [ ! -f .migrated ]; then
   ls migrate-*.js > .migrated 2>/dev/null   # first time: mark existing ones as done
   touch .migrated

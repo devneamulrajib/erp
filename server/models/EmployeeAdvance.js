@@ -67,6 +67,23 @@ const EmployeeAdvance = sequelize.define('EmployeeAdvance', {
   paused: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   pauseNote: { type: DataTypes.STRING(250), allowNull: true },
   pausePeriods: { type: DataTypes.TEXT, allowNull: true },
+
+  // Hard-cash custody (bank / standard disbursement leaves these blank).
+  paymentMode: { type: DataTypes.STRING(30), allowNull: true },
+  cashCustodyStatus: { type: DataTypes.STRING(60), allowNull: true },
+  cashReceivedAmount: { type: DataTypes.FLOAT, allowNull: true },
+  cashReceivedBy: { type: DataTypes.STRING(120), allowNull: true },
+  cashReceivedAt: { type: DataTypes.DATE, allowNull: true },
+  cashSourceNote: { type: DataTypes.STRING(250), allowNull: true },
+  cashReceiptNumber: { type: DataTypes.STRING(60), allowNull: true },
+  cashReceiptVoucherId: { type: DataTypes.INTEGER, allowNull: true },
+  handedOverBy: { type: DataTypes.STRING(120), allowNull: true },
+  handedOverAt: { type: DataTypes.DATE, allowNull: true },
+  handedOverToEmployeeId: { type: DataTypes.INTEGER, allowNull: true },
+  handoverNote: { type: DataTypes.STRING(250), allowNull: true },
+  handoverAckRef: { type: DataTypes.STRING(120), allowNull: true },
+  handoverAckConfirmed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  handoverVoucherId: { type: DataTypes.INTEGER, allowNull: true },
 }, {
   tableName: 'employee_advances',
   timestamps: true,

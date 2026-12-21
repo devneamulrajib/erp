@@ -146,7 +146,7 @@ router.get('/daily-report/status', auth, requireAdmin, async (req, res) => {
   try {
     const tokens = await adminTokens().catch(() => []);
     res.json({
-      reportTime: process.env.DAILY_REPORT_TIME || '21:00',
+      reportTime: process.env.DAILY_REPORT_TIME || '19:00',
       backupTime: process.env.BACKUP_TIME || '02:00',
       scheduler: process.env.DAILY_JOBS_ENABLED !== 'false',
       email: isMailConfigured(),

@@ -13,6 +13,7 @@ const {
 } = require('../models/associations');
 const AttendanceCorrection = require('../models/AttendanceCorrection');
 const T = require('./dhakaTime');
+const { buildAttendanceRow, summarizeAttendance } = require('./workingHours');
 
 const WEEKLY_OFF_DAYS = [5]; // Friday (same as utils/attendanceMatrix.js)
 const num = (v) => Number(v) || 0;
@@ -117,50 +118,21 @@ async function attendanceFor(dateStr, isToday) {
   });
 
   const now = new Date();
-  const rows = employees.map((e) => {
-    const recs = byEmp.get(e.id) || [];
-    const checkInAt = recs.map((r) => r.checkInAt).filter(Boolean).sort((a, b) => a - b)[0] || null;
-    const checkOutAt = recs.map((r) => r.checkOutAt).filter(Boolean).sort((a, b) => b - a)[0] || null;
-    const marked = recs[0]?.status || null;
-    let status;
-    if (checkInAt && !checkOutAt && isToday) status = 'Working';
-    else if (checkInAt || marked === 'Present') status = 'Present';
-    else if (marked === 'Leave' || onLeave.has(e.id)) status = 'Leave';
-    else if (marked === 'Holiday') status = 'Holiday';
-    else if (weeklyOff) status = 'Off';
-    else status = 'Absent';
+  const rows = employees.map((e) => buildAttendanceRow({
+    employee: e,
+    records: byEmp.get(e.id) || [],
+    onLeave: onLeave.has(e.id),
+    weeklyOff,
+    isToday,
+    now,
+    officeStart,
+    grace,
+    dayStart: start,
+    dayEnd: end,
+  }));
 
-    let workedMinutes = 0;
-    if (checkInAt) {
-      const stop = checkOutAt || (isToday ? now : null);
-      if (stop) workedMinutes = Math.max(0, Math.round((new Date(stop) - new Date(checkInAt)) / 60000));
-    }
-    const late = !!checkInAt && T.minutesOfDay(checkInAt) > officeStart + grace;
-    const loginAt = e.lastPortalLoginAt && new Date(e.lastPortalLoginAt) >= start && new Date(e.lastPortalLoginAt) < end
-      ? e.lastPortalLoginAt : null;
-    return {
-      employeeId: e.id, code: e.code, name: e.name, designation: e.designation, department: e.department,
-      phone: e.phone, status, late, checkInAt, checkOutAt, workedMinutes,
-      missingCheckout: !!checkInAt && !checkOutAt && !isToday,
-      appLoginAt: loginAt,
-    };
-  });
-
-  const count = (s) => rows.filter((r) => r.status === s).length;
-  const totalMinutes = rows.reduce((s, r) => s + r.workedMinutes, 0);
-  const withHours = rows.filter((r) => r.workedMinutes > 0).length;
   const summary = {
-    totalEmployees: rows.length,
-    present: count('Present') + count('Working'),
-    working: count('Working'),
-    checkedOut: rows.filter((r) => r.checkOutAt).length,
-    absent: count('Absent'),
-    leave: count('Leave'),
-    off: count('Off') + count('Holiday'),
-    late: rows.filter((r) => r.late).length,
-    missingCheckout: rows.filter((r) => r.missingCheckout).length,
-    totalWorkedMinutes: totalMinutes,
-    avgWorkedMinutes: withHours ? Math.round(totalMinutes / withHours) : 0,
+    ...summarizeAttendance(rows),
     officeStart: process.env.OFFICE_START_TIME || '10:00',
     lateGraceMinutes: grace,
     weeklyOff,

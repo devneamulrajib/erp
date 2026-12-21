@@ -122,6 +122,8 @@ const OfficeReportPage = lazyPage(() => import('./pages/OfficeReportPage'))
 // --- Approval & Accountant Dashboards ---
 const AdminApprovalCenter = lazyPage(() => import('./pages/AdminApprovalCenter'))
 const AdminLiveCenter = lazyPage(() => import('./pages/AdminLiveCenter'))
+const DailyReportSettingsPage = lazyPage(() => import('./pages/DailyReportSettingsPage'))
+const DailyAdminReportsPage = lazyPage(() => import('./pages/DailyAdminReportsPage'))
 const AccountantDashboard = lazyPage(() => import('./pages/AccountantDashboard'))
 
 const AttendanceLogPage = lazyPage(() => import('./pages/AttendanceLogPage'))
@@ -500,6 +502,8 @@ function App() {
 
         {/* --- Team / User Settings --- */}
         <Route path="/settings/users" element={<AdminOnlyRoute section="settings"><UserManagementPage /></AdminOnlyRoute>} />
+        <Route path="/settings/daily-report" element={<AdminOnlyRoute section="settings"><DailyReportSettingsPage /></AdminOnlyRoute>} />
+        <Route path="/settings/daily-reports" element={<AdminOnlyRoute section="settings"><DailyAdminReportsPage /></AdminOnlyRoute>} />
         </Route>
 
         {/* ========================================================
