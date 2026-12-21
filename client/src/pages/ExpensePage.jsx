@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
-import { getExpense, getNextExpenseCode, createExpense, updateExpense } from '../api/expense';
+import { getExpense, getNextExpenseCode, createExpense, updateExpense, getExpenseEntryOptions } from '../api/expense';
 import { getChartOfAccounts } from '../api/chartOfAccounts';
 import { getCategories } from '../api/category';
 
@@ -18,6 +18,8 @@ export default function ExpensePage() {
 
   const [projects, setProjects] = useState([]);
   const [accounts, setAccounts] = useState([]);
+  const [debitAccounts, setDebitAccounts] = useState([]);
+  const [officeAccountNames, setOfficeAccountNames] = useState(() => new Set());
   const [categories, setCategories] = useState([]);
 
   const [project, setProject] = useState('');
@@ -36,6 +38,13 @@ export default function ExpensePage() {
   useEffect(() => {
     api.get('/projects').then((res) => setProjects(res.data ?? [])).catch(() => {});
     getChartOfAccounts().then((res) => setAccounts(res?.data ?? res ?? [])).catch(() => {});
+    getExpenseEntryOptions().then((scope) => {
+      setDebitAccounts(Array.isArray(scope?.spentOn) ? scope.spentOn : []);
+      setOfficeAccountNames(new Set((scope?.officeAccounts || []).map((a) => a.name)));
+    }).catch(() => {
+      setDebitAccounts([]);
+      setOfficeAccountNames(new Set());
+    });
     getCategories().then((res) => setCategories(res ?? [])).catch(() => {});
   }, []);
 
@@ -163,13 +172,15 @@ export default function ExpensePage() {
               <Field label="Debit Account" required>
                 <select value={drAccount} onChange={(e) => setDrAccount(e.target.value)} className={inputClass}>
                   <option value="">Select Chart Of Account</option>
-                  {accounts.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
+                  {debitAccounts.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
+                  {drAccount && !debitAccounts.some((a) => a.name === drAccount) && <option value={drAccount}>{drAccount}</option>}
                 </select>
               </Field>
               <Field label="Credit Account" required>
                 <select value={crAccount} onChange={(e) => setCrAccount(e.target.value)} className={inputClass}>
                   <option value="">Select Chart Of Account</option>
-                  {accounts.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
+                  {accounts.filter((a) => !officeAccountNames.has(a.name)).map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
+                  {crAccount && officeAccountNames.has(crAccount) && <option value={crAccount}>{crAccount}</option>}
                 </select>
               </Field>
               <Field label="Amount" required>

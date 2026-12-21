@@ -7,6 +7,12 @@ const { Op } = require('sequelize');
 const {
   Expense, ExpenseApproval, Voucher, VoucherEntry, ChartOfAccount, Project,
 } = require('../models/associations');
+const {
+  loadExpenseAccountScope,
+  assertNonOfficeDebit,
+  assertNonOfficeCredit,
+  createNonOfficeExpenseAccount,
+} = require('../utils/expenseAccountScope');
 
 const uploadDir = path.join(__dirname, '..', 'uploads', 'expenses');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -102,6 +108,28 @@ router.get('/next-code', auth, async (req, res) => {
   }
 });
 
+// GET /entry-options — Spent-on heads for project/site/company expenses only.
+router.get('/entry-options', auth, async (req, res) => {
+  try {
+    res.json(await loadExpenseAccountScope());
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// POST /quick-account — add a non-office expense head from Expense Entry.
+router.post('/quick-account', auth, async (req, res) => {
+  try {
+    const created = await createNonOfficeExpenseAccount({
+      name: req.body?.name,
+      chartOfGroupId: req.body?.chartOfGroupId || req.body?.chartOfGroup,
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
 // GET /
 router.get('/', auth, async (req, res) => {
   try {
@@ -157,6 +185,12 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
     if (String(drAccount).trim() === String(crAccount).trim()) {
       return res.status(400).json({ message: 'The expense account and the account the money leaves must be different.' });
     }
+    try {
+      await assertNonOfficeDebit(drAccount);
+      await assertNonOfficeCredit(crAccount);
+    } catch (scopeErr) {
+      return res.status(scopeErr.status || 400).json({ message: scopeErr.message });
+    }
 
     const expense = await Expense.create({
       project: project || '',
@@ -211,6 +245,12 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
     fields.forEach((key) => {
       if (req.body[key] !== undefined) expense[key] = req.body[key];
     });
+    try {
+      await assertNonOfficeDebit(expense.drAccount);
+      await assertNonOfficeCredit(expense.crAccount);
+    } catch (scopeErr) {
+      return res.status(scopeErr.status || 400).json({ message: scopeErr.message });
+    }
     if (req.file) expense.attachment = `/uploads/expenses/${req.file.filename}`;
 
     // If an Accountant edits a rejected expense, reset it back to 'pending'
@@ -260,6 +300,12 @@ router.post('/:id/duplicate', auth, async (req, res) => {
   try {
     const original = await Expense.findByPk(req.params.id);
     if (!original) return res.status(404).json({ message: 'Not found' });
+    try {
+      await assertNonOfficeDebit(original.drAccount);
+      await assertNonOfficeCredit(original.crAccount);
+    } catch (scopeErr) {
+      return res.status(scopeErr.status || 400).json({ message: scopeErr.message });
+    }
 
     const copy = original.toJSON();
     delete copy.id;

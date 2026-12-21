@@ -12,6 +12,14 @@ export async function getNextExpenseCode() {
   const res = await api.get('/expenses/next-code');
   return res.data.code;
 }
+export async function getExpenseEntryOptions() {
+  const res = await api.get('/expenses/entry-options');
+  return res.data;
+}
+export async function createExpenseAccount(payload) {
+  const res = await api.post('/expenses/quick-account', payload);
+  return res.data;
+}
 
 function buildFormData(payload) {
   const fd = new FormData();

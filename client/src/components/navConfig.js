@@ -223,7 +223,6 @@ const ACCOUNTING_SUBPAGES = [
     adminOnly: true, // page is admin-only (AdminOnlyRoute)
   },
   // Daily entry pages first (also the first items of the left sidebar's Accounting).
-  { key: 'daily-expense-entry', label: 'Daily Expense Entry', icon: Receipt, route: '/accounts-module/office-expense' },
   { key: 'expense-entry', label: 'Expense Entry', icon: Banknote, route: '/accounts-module/expense-entry' },
   { key: 'deposit-withdrawal', label: 'Deposit & Withdrawal', icon: Landmark, route: '/accounts-module/deposit-withdrawal' },
   { key: 'journal-entry', label: 'Journal Entry', icon: BookOpen, route: '/accounts-module/journal_list_add' },
@@ -294,6 +293,7 @@ const ACCOUNTING_SUBPAGES = [
     highlight: true,
     route: null,
     children: [
+      { key: 'daily-expense-entry', label: 'Daily Expense Entry', icon: Receipt, route: '/accounts-module/office-expense' },
       { key: 'office-budget-tracker', label: 'Budget Tracker', route: '/accounts-module/office-budget' },
       { key: 'office-expense-list', label: 'Office Expense', route: '/accounts-module/office-expense-list' },
       { key: 'office-budget-categories', label: 'Budget Categories', route: '/accounts-module/budget-categories' },

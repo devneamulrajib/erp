@@ -45,7 +45,9 @@ export default function MenuNode({
   const hasChildren = Array.isArray(item.children) && item.children.length > 0;
   const isTopLevel = depth === 0;
   const Icon = item.icon;
-  const isActive = item.route && location.pathname === item.route;
+  const pathMatches = (route) => Boolean(route) && (location.pathname === route || location.pathname.startsWith(`${route}/`));
+  const containsPath = (node) => pathMatches(node.route) || Boolean(node.children?.some(containsPath));
+  const isActive = containsPath(item);
   const isHighlight = Boolean(item.highlight || item.key === 'office-budget');
 
   // Top-level uses the module count; submenu items use their own/descendant count.
