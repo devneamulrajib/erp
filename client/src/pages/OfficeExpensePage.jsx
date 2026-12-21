@@ -592,15 +592,15 @@ export default function OfficeExpensePage() {
     if (!title.trim()) errs.title = 'Write a short description.';
     if (!(amt > 0)) errs.amount = 'Enter an amount greater than 0.';
     if (sameAccount) {
-      errs.accounts = 'Debit and credit accounts must be different. Change one in Advanced.';
+      errs.accounts = 'The expense account and paid-from account must be different. Change one in Advanced.';
     } else if (!drAccount) {
-      errs.accounts = 'Choose a debit account in Advanced. This head has none that is in Chart of Accounts.';
+      errs.accounts = 'Choose an expense account in Advanced. This head has none that is in Chart of Accounts.';
     } else if (!crAccount) {
       errs.accounts = 'Choose the account the money is paid from in Advanced.';
     } else if (accounts.length > 0 && !chartName(accounts, drAccount)) {
-      errs.accounts = `Debit account "${drAccount}" is not in Chart of Accounts. Choose one in Advanced.`;
+      errs.accounts = `Expense account "${drAccount}" is not in Chart of Accounts. Choose one in Advanced.`;
     } else if (accounts.length > 0 && !chartName(accounts, crAccount)) {
-      errs.accounts = `Credit account "${crAccount}" is not in Chart of Accounts. Choose one in Advanced.`;
+      errs.accounts = `Paid-from account "${crAccount}" is not in Chart of Accounts. Choose one in Advanced.`;
     }
     setFieldErrors(errs);
     const firstKey = ['head', 'title', 'amount', 'accounts'].find((k) => errs[k]);
@@ -650,7 +650,7 @@ export default function OfficeExpensePage() {
       resetForm();
       setNotice(
         posted
-          ? `${savedRef} saved. The journal entry was posted to the ledger automatically.`
+          ? `${savedRef} saved. The ledger was posted automatically.`
           : `${savedRef} saved. It posts to the ledger automatically once an admin approves it.`
       );
       getNextOfficeExpenseCode().then(setReference).catch(() => {});
@@ -674,7 +674,7 @@ export default function OfficeExpensePage() {
       window.alert('Approved records cannot be deleted by an Accountant.');
       return;
     }
-    if (!window.confirm(`Delete "${item.title || item.reference}"? Its journal entry is removed too.`)) return;
+    if (!window.confirm(`Delete "${item.title || item.reference}"? Its ledger posting is removed too.`)) return;
     setActingId(item.id);
     try {
       await deleteOfficeExpense(item.id);
@@ -757,8 +757,8 @@ export default function OfficeExpensePage() {
   const pageDescription = isViewMode
     ? 'Read-only voucher and accounting record.'
     : isEdit
-    ? 'Update this voucher. Debit, credit, and posting stay on the same rules.'
-    : 'Record a daily office payment. Debit and credit fill in from the head and the payment method.';
+    ? 'Update this voucher. Accounts and posting stay on the same rules.'
+    : 'Record a daily office payment. The expense account follows the head, and paid-from follows the payment method.';
 
   return (
     <div className="min-h-screen w-full bg-cream font-sans text-left text-slate-800">
@@ -898,7 +898,7 @@ export default function OfficeExpensePage() {
                 <div className={`${cardClass} lg:col-span-8`}>
                   <Step n={1} title="Where and who" hint="Expense head, who was paid, and the date.">
                     <div className="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-2">
-                      <Field label="Expense head" required anchor="head" error={fieldErrors.head} hint="The debit account follows this head.">
+                      <Field label="Expense head" required anchor="head" error={fieldErrors.head} hint="The expense account follows this head.">
                         <Picker
                           value={budgetCategory}
                           onChange={(value) => { handleCategoryChange(value); clearErr('head'); }}
@@ -1068,7 +1068,7 @@ export default function OfficeExpensePage() {
                     <div className="mb-3 flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h2 className="text-sm font-semibold text-slate-900">Accounting</h2>
-                        <p className="mt-0.5 text-xs text-slate-500">Debit comes from the expense head, credit from the payment method.</p>
+                        <p className="mt-0.5 text-xs text-slate-500">The expense account comes from the head, paid-from from the payment method.</p>
                       </div>
                       <button
                         type="button"
@@ -1083,11 +1083,11 @@ export default function OfficeExpensePage() {
                     {drAccount && crAccount ? (
                       <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                         <div className="min-w-0 rounded-lg bg-stone-50 px-3.5 py-2.5">
-                          <p className="text-[11px] font-medium text-slate-500">Debit (expense)</p>
+                          <p className="text-[11px] font-medium text-slate-500">Spent on</p>
                           <p className="truncate font-medium text-slate-800">{drAccount}</p>
                         </div>
                         <div className="min-w-0 rounded-lg bg-stone-50 px-3.5 py-2.5">
-                          <p className="text-[11px] font-medium text-slate-500">Credit (paid from)</p>
+                          <p className="text-[11px] font-medium text-slate-500">Paid from</p>
                           <p className="truncate font-medium text-slate-800">{crAccount}</p>
                         </div>
                       </div>
@@ -1102,8 +1102,8 @@ export default function OfficeExpensePage() {
                         <AlertCircle size={16} className="mt-0.5 shrink-0" />
                         <p>
                           {drMissing
-                            ? `This head's debit account "${drMissing}" is not in Chart of Accounts.`
-                            : 'This head has no debit account yet.'}{' '}
+                            ? `This head's expense account "${drMissing}" is not in Chart of Accounts.`
+                            : 'This head has no expense account yet.'}{' '}
                           Choose one below for now.
                           {isAdmin ? (
                             <>
@@ -1131,18 +1131,18 @@ export default function OfficeExpensePage() {
                       </p>
                     )}
                     {drSource === 'default' && drAccount && !showAdvanced && (
-                      <p className="mt-2 text-xs text-slate-400">Debit taken from the head's default account.</p>
+                      <p className="mt-2 text-xs text-slate-400">Expense account taken from the head's default.</p>
                     )}
                     {drSource === 'name' && drAccount && !showAdvanced && (
-                      <p className="mt-2 text-xs text-slate-400">Debit taken from the account named like the head.</p>
+                      <p className="mt-2 text-xs text-slate-400">Expense account taken from the account named like the head.</p>
                     )}
                     {drSource === 'history' && drAccount && !showAdvanced && (
-                      <p className="mt-2 text-xs text-slate-400">Debit taken from your last expense in this head.</p>
+                      <p className="mt-2 text-xs text-slate-400">Expense account taken from your last expense in this head.</p>
                     )}
 
                     {showAdvanced && (
                       <div className="mt-3 grid grid-cols-1 gap-4 rounded-xl border border-stone-200/80 bg-stone-50/70 p-4 sm:grid-cols-2">
-                        <Field label="Debit account (expense, charge to)">
+                        <Field label="Spent on (expense account)">
                           <Picker
                             value={drAccount}
                             onChange={(value) => { handleDebitChange(value); clearErr('accounts'); }}
@@ -1201,21 +1201,21 @@ export default function OfficeExpensePage() {
                     <div className="mt-4 space-y-1.5 border-t border-stone-100 pt-3 text-sm">
                       <div className="flex items-baseline justify-between gap-3">
                         <p className="min-w-0 truncate text-slate-700">
-                          <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Dr</span>
-                          {drAccount || 'Debit account not selected'}
+                          <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">On</span>
+                          {drAccount || 'Expense account not selected'}
                         </p>
                         <p className="shrink-0 tabular-nums text-slate-900">{amt > 0 ? money0(amt) : '—'}</p>
                       </div>
                       <div className="flex items-baseline justify-between gap-3">
                         <p className="min-w-0 truncate text-slate-700">
-                          <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Cr</span>
-                          {crAccount || 'Credit account not selected'}
+                          <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">From</span>
+                          {crAccount || 'Paid-from account not selected'}
                         </p>
                         <p className="shrink-0 tabular-nums text-slate-900">{amt > 0 ? money0(amt) : '—'}</p>
                       </div>
                       {sameAccount && (
                         <p className="flex items-center gap-1.5 pt-1 text-xs font-medium text-rose-600">
-                          <AlertCircle size={12} /> Debit and credit accounts cannot be identical.
+                          <AlertCircle size={12} /> The expense account and paid-from account cannot be the same.
                         </p>
                       )}
                     </div>
@@ -1287,7 +1287,7 @@ export default function OfficeExpensePage() {
               <div className={`lg:col-span-7 ${cardClass} p-5`}>
                 <div className="mb-4 flex items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-sm font-semibold text-slate-900">Journal entry</h2>
+                    <h2 className="text-sm font-semibold text-slate-900">Automatic posting</h2>
                     <p className="text-xs text-slate-500">Based on the expense entry. Nothing to post by hand.</p>
                   </div>
                   <button
@@ -1311,12 +1311,12 @@ export default function OfficeExpensePage() {
                     </p>
                     {sameAccount ? (
                       <p className="flex items-center gap-1.5 font-semibold text-rose-600">
-                        <AlertCircle size={13} /> Debit and credit accounts cannot be identical.
+                        <AlertCircle size={13} /> The expense account and paid-from account cannot be the same.
                       </p>
                     ) : entryReady ? (
                       <>
-                        <p>Debit: {drAccount} (৳{money0(amt)})</p>
-                        <p>Credit: {crAccount} (৳{money0(amt)})</p>
+                        <p>Spent on: {drAccount} (৳{money0(amt)})</p>
+                        <p>Paid from: {crAccount} (৳{money0(amt)})</p>
                         <p className="font-medium text-emerald-700">
                           {isEdit && statusKey !== 'approved'
                             ? 'Posts to the ledger automatically once an admin approves it.'
@@ -1329,20 +1329,20 @@ export default function OfficeExpensePage() {
                       <p className="text-slate-500">Choose an expense head and enter an amount to see the entry.</p>
                     )}
                     {drSource === 'default' && (
-                      <p className="text-emerald-700">Debit filled from the head's default account.</p>
+                      <p className="text-emerald-700">Expense account filled from the head's default.</p>
                     )}
                     {drSource === 'history' && (
-                      <p className="text-slate-500">Debit filled from your last expense in this head.</p>
+                      <p className="text-slate-500">Expense account filled from your last expense in this head.</p>
                     )}
                     {budgetCategory && !drAccount && !isEdit && drMissing && (
                       <p className="text-amber-700">
-                        The saved debit account "{drMissing}" is not in Chart of Accounts, so it was not filled in.
-                        Choose a debit account above. To skip this step next time, set a valid default for this head in Budget Categories.
+                        The saved expense account "{drMissing}" is not in Chart of Accounts, so it was not filled in.
+                        Choose an expense account above. To skip this step next time, set a valid default for this head in Budget Categories.
                       </p>
                     )}
                     {budgetCategory && !drAccount && !isEdit && !drMissing && (
                       <p className="text-amber-700">
-                        No default debit account for this head. Set one in Budget Categories to skip this step.
+                        No default expense account for this head. Set one in Budget Categories to skip this step.
                       </p>
                     )}
                   </div>
@@ -1706,18 +1706,18 @@ function JournalTable({ drAccount, crAccount, amount }) {
         <thead>
           <tr className="bg-stone-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             <th className="px-3 py-2 font-semibold">Account head</th>
-            <th className="px-3 py-2 text-right font-semibold">Debit (৳)</th>
-            <th className="px-3 py-2 text-right font-semibold">Credit (৳)</th>
+            <th className="px-3 py-2 text-right font-semibold">Spent on (৳)</th>
+            <th className="px-3 py-2 text-right font-semibold">Paid from (৳)</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-stone-100 text-slate-800">
           <tr>
-            <td className="max-w-[200px] truncate px-3 py-2.5">{drAccount || 'Debit account not selected'}</td>
+            <td className="max-w-[200px] truncate px-3 py-2.5">{drAccount || 'Expense account not selected'}</td>
             <td className="px-3 py-2.5 text-right font-mono tabular-nums">{amount > 0 ? money0(amount) : '-'}</td>
             <td className="px-3 py-2.5 text-right font-mono text-slate-400">-</td>
           </tr>
           <tr>
-            <td className="max-w-[200px] truncate px-3 py-2.5 pl-6">{crAccount || 'Credit account not selected'}</td>
+            <td className="max-w-[200px] truncate px-3 py-2.5 pl-6">{crAccount || 'Paid-from account not selected'}</td>
             <td className="px-3 py-2.5 text-right font-mono text-slate-400">-</td>
             <td className="px-3 py-2.5 text-right font-mono tabular-nums">{amount > 0 ? money0(amount) : '-'}</td>
           </tr>
@@ -1874,15 +1874,15 @@ function LedgerCard({ drAccount, crAccount, amount, children }) {
       </div>
       <div className="flex items-center justify-between text-slate-800">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="rounded bg-amber-50 px-1 font-bold text-amber-700">Dr</span>
-          <span className="truncate">{drAccount || 'Debit Account not selected'}</span>
+          <span className="rounded bg-amber-50 px-1 font-bold text-amber-700">On</span>
+          <span className="truncate">{drAccount || 'Expense account not selected'}</span>
         </div>
         <span className="ml-2 shrink-0 font-bold text-slate-900">৳ {money(amount)}</span>
       </div>
       <div className="flex items-center justify-between text-slate-800">
         <div className="flex min-w-0 items-center gap-2 pl-2">
-          <span className="rounded bg-emerald-50 px-1 font-bold text-emerald-700">Cr</span>
-          <span className="truncate">{crAccount || 'Credit Account not selected'}</span>
+          <span className="rounded bg-emerald-50 px-1 font-bold text-emerald-700">From</span>
+          <span className="truncate">{crAccount || 'Paid-from account not selected'}</span>
         </div>
         <span className="ml-2 shrink-0 font-bold text-slate-900">৳ {money(amount)}</span>
       </div>

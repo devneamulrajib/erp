@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Clock, CheckCircle2, XCircle, Plus, Wallet,
-  CreditCard, RefreshCw, AlertCircle, Calculator, Receipt, BookOpen, ListChecks, Inbox,
+  CreditCard, RefreshCw, AlertCircle, Calculator, Receipt, ListChecks, Inbox,
 } from 'lucide-react';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
@@ -17,7 +17,6 @@ const QUICK_LINKS = [
   { label: 'Office Expense', to: '/accounts-module/office-expense', icon: Plus, accent: 'emerald' },
   { label: 'Payment Voucher', to: '/accounts-module/payment-list/add', icon: CreditCard, accent: 'violet' },
   { label: 'Receipt Voucher', to: '/accounts-module/receipt-list/add', icon: Receipt, accent: 'rose' },
-  { label: 'Journal Voucher', to: '/accounts-module/journal_list_add', icon: BookOpen, accent: 'blue' },
   { label: 'Expense List', to: '/accounts-module/office-expense-list', icon: ListChecks, accent: 'amber' },
   { label: 'Accounts Dashboard', to: '/dashboard/accounts', icon: Wallet, accent: 'slate' },
 ];

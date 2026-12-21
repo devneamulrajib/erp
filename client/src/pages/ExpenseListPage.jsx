@@ -76,7 +76,7 @@ export default function ExpenseListPage() {
   }
 
   function exportExcel() {
-    const headers = ['SL', 'Date', 'Reference', 'Project', 'Category', 'Debit', 'Credit', 'Amount', 'Added By', 'Status'];
+    const headers = ['SL', 'Date', 'Reference', 'Project', 'Category', 'Spent On', 'Paid From', 'Amount', 'Added By', 'Status'];
     const rows = filtered.map((e, i) => [
       i + 1, new Date(e.date).toLocaleDateString(), e.reference, e.project, e.category,
       e.drAccount, e.crAccount, e.amount, e.addedBy, e.status,
@@ -197,7 +197,7 @@ export default function ExpenseListPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-slate-50 text-slate-500 whitespace-nowrap">
-                  {['SL', 'Date', 'Reference', 'Project', 'Category', 'Debit', 'Credit',
+                  {['SL', 'Date', 'Reference', 'Project', 'Category', 'Spent On', 'Paid From',
                     'Amount', 'Added By', 'Status', 'Attachment', 'Action'].map((h) => (
                     <th key={h} className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wide">{h}</th>
                   ))}

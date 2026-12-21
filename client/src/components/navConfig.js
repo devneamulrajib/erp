@@ -29,7 +29,6 @@ import {
   Landmark,
   Receipt,
   Banknote,
-  BookOpen,
   Activity,
 } from 'lucide-react';
 import { canAccessModule, hasExplicitModules, canOpenPath, isAdminUser, getAllUserRoles } from '../config/permissions';
@@ -225,7 +224,6 @@ const ACCOUNTING_SUBPAGES = [
   // Daily entry pages first (also the first items of the left sidebar's Accounting).
   { key: 'expense-entry', label: 'Expense Entry', icon: Banknote, route: '/accounts-module/expense-entry' },
   { key: 'deposit-withdrawal', label: 'Deposit & Withdrawal', icon: Landmark, route: '/accounts-module/deposit-withdrawal' },
-  { key: 'journal-entry', label: 'Journal Entry', icon: BookOpen, route: '/accounts-module/journal_list_add' },
   {
     key: 'accountant-requests',
     label: 'My Financial Requests',
@@ -308,7 +306,6 @@ const ACCOUNTING_SUBPAGES = [
       { key: 'expense-voucher', label: 'Expense', route: '/accounts-module/expense_list' },
       { key: 'receipt-voucher', label: 'Receipt Voucher', route: '/accounts-module/receipt-list' },
       { key: 'payment-voucher', label: 'Payment Voucher', route: '/accounts-module/payment-list' },
-      { key: 'journal-voucher', label: 'Journal Voucher', route: '/accounts-module/journal_list' },
       { key: 'contra-voucher', label: 'Contra Voucher', route: '/accounts-module/contra_list' },
     ],
   },

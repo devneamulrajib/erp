@@ -1,7 +1,7 @@
 // client/src/components/workspace/AccountingWorkspace.jsx
 // Accounting workspace, laid out like the Trikon "Deposit & Withdrawal" demo.
 // All numbers are live: cash/bank book (period deposits, withdrawals and
-// closing balances), latest receipt/payment vouchers and the latest journal.
+// closing balances) and the latest receipt/payment vouchers.
 // The "New Deposit / Withdrawal" card is the shared DepositWithdrawalForm: it
 // posts a Receipt / Payment voucher straight to the ledger, with the Office
 // Budget categories (and "Receive Cash") as transaction types. Other voucher
@@ -14,9 +14,7 @@ import {
   ArrowUpRight,
   ArrowLeftRight,
   Banknote,
-  BookOpen,
   CalendarDays,
-  CheckCircle2,
   FileBarChart2,
   Landmark,
   Lightbulb,
@@ -38,7 +36,6 @@ import {
   ViewAll,
   TableSkeleton,
   primaryButton,
-  ghostButton,
   selectClass,
   listOf,
   shortDate,
@@ -63,7 +60,6 @@ export default function AccountingWorkspace({ actionsEl = null }) {
 
   const [books, setBooks] = useState({ loading: true, error: null, now: [], prev: [] });
   const [recent, setRecent] = useState({ loading: true, error: null, rows: [] });
-  const [journal, setJournal] = useState({ loading: true, error: null, voucher: null, names: {} });
 
   const range = useMemo(() => rangeFor(rangeKey), [rangeKey]);
 
@@ -92,26 +88,12 @@ export default function AccountingWorkspace({ actionsEl = null }) {
       .catch((e) => setRecent({ loading: false, error: e.response?.data?.message || e.message, rows: [] }));
   }, [range.from, range.to]);
 
-  const loadJournal = useCallback(() => {
-    setJournal((j) => ({ ...j, loading: true, error: null }));
-    Promise.all([api.get('/journal-vouchers', { params: { page: 1, limit: 1 } }), api.get('/chart-of-accounts')])
-      .then(([jv, coa]) => {
-        const names = {};
-        listOf(coa.data).forEach((a) => {
-          names[String(a.id)] = a.name;
-        });
-        setJournal({ loading: false, error: null, voucher: listOf(jv.data)[0] || null, names });
-      })
-      .catch((e) => setJournal({ loading: false, error: e.response?.data?.message || e.message, voucher: null, names: {} }));
-  }, []);
-
   useEffect(() => {
     loadBooks();
   }, [loadBooks]);
   useEffect(() => {
     loadRecent();
-    loadJournal();
-  }, [loadRecent, loadJournal]);
+  }, [loadRecent]);
 
   const keep = useCallback(
     (b) => accountType === 'all' || (accountType === 'cash' ? isCashAccount(b.bankName) : !isCashAccount(b.bankName)),
@@ -157,10 +139,6 @@ export default function AccountingWorkspace({ actionsEl = null }) {
   );
   const balanceTotal = balances.reduce((s, b) => s + b.balance, 0);
 
-  const jv = journal.voucher;
-  const jvLines = jv ? jv.JournalVoucherLines || jv.lines || [] : [];
-  const accountName = (a) => journal.names[String(a)] || a || '—';
-
   const toolbar = (
     <>
       <label className="relative w-full sm:w-auto">
@@ -203,7 +181,6 @@ export default function AccountingWorkspace({ actionsEl = null }) {
               { label: 'Receipt Voucher (deposit)', to: '/accounts-module/receipt-list/add', icon: ArrowDownLeft },
               { label: 'Payment Voucher (withdrawal)', to: '/accounts-module/payment-list/add', icon: ArrowUpRight },
               { label: 'Contra Voucher', to: '/accounts-module/contra_list_add', icon: ArrowLeftRight },
-              { label: 'Journal Entry', to: '/accounts-module/journal_list_add', icon: BookOpen },
               { label: 'Office Expense', to: '/accounts-module/office-expense', icon: Receipt },
             ].map((o) => (
               <button
@@ -291,7 +268,7 @@ export default function AccountingWorkspace({ actionsEl = null }) {
           />
         </WCard>
 
-        {/* Recent transactions, tip, latest journal */}
+        {/* Recent transactions and tip */}
         <div className="space-y-5 xl:col-span-5">
           <WCard eyebrow="Activity" title="Recent transactions" right={<ViewAll to="/accounts-module/reports/day-book" />} bodyClassName="">
             {recent.loading ? (
@@ -353,64 +330,13 @@ export default function AccountingWorkspace({ actionsEl = null }) {
             <div className="text-[13px] leading-relaxed text-slate-600">
               <p className="font-bold text-slate-900">Tip</p>
               <p>
-                Every receipt or payment posts its own journal automatically. Reconcile cheques in{' '}
+                Every receipt or payment posts to the ledger automatically. Reconcile cheques in{' '}
                 <Link className="font-semibold text-forest underline underline-offset-2" to="/accounts-module/bank-reconciliation">Bank Reconciliation</Link> to keep bank
                 balances exact.
               </p>
             </div>
           </div>
 
-          {/* Latest journal entry */}
-          <WCard
-            eyebrow="Ledger"
-            title="Latest Journal Entry"
-            subtitle={jv ? `${jv.voucherNo || 'Journal'} \u00b7 ${shortDate(jv.date)}` : 'Auto-generated and manual journals'}
-            right={jv ? <StatusPill tone={jv.status === 'approved' ? 'green' : jv.status === 'rejected' ? 'red' : 'amber'}>{jv.status === 'approved' ? 'Posted' : jv.status || 'pending'}</StatusPill> : null}
-          >
-            {journal.loading ? (
-              <TableSkeleton rows={3} />
-            ) : journal.error ? (
-              <ErrorState message={journal.error} onRetry={loadJournal} />
-            ) : !jv ? (
-              <EmptyState icon={BookOpen} title="No journal entries yet" />
-            ) : (
-              <>
-                <div className="overflow-hidden rounded-lg border border-stone-100">
-                  <table className="w-full text-[13px]">
-                    <thead>
-                      <tr className="bg-stone-50/70 text-left text-[10.5px] font-semibold uppercase tracking-[0.1em] text-slate-400">
-                        <th className="px-3 py-2">Account</th>
-                        <th className="px-3 py-2 text-right">Debit</th>
-                        <th className="px-3 py-2 text-right">Credit</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      {jvLines.map((l, i) => (
-                        <tr key={l.id || i}>
-                          <td className="max-w-[160px] truncate px-3 py-2.5 text-slate-700">{accountName(l.account)}</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{Number(l.debit) ? formatTaka(l.debit) : '-'}</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-900">{Number(l.credit) ? formatTaka(l.credit) : '-'}</td>
-                        </tr>
-                      ))}
-                      <tr className="bg-stone-50/70 font-bold">
-                        <td className="px-3 py-2.5 text-slate-800">Total</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{formatTaka(jv.totalDebit)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{formatTaka(jv.totalCredit)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                {Math.abs((Number(jv.totalDebit) || 0) - (Number(jv.totalCredit) || 0)) < 0.01 && (
-                  <p className="mt-3 flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
-                    <CheckCircle2 className="size-4" /> Debits equal credits &mdash; this entry is balanced.
-                  </p>
-                )}
-                <Link to="/accounts-module/journal_list" className={`${ghostButton} mt-4 w-full`}>
-                  <BookOpen className="size-4 text-slate-400" /> View Journal
-                </Link>
-              </>
-            )}
-          </WCard>
         </div>
       </div>
 
@@ -477,7 +403,6 @@ export default function AccountingWorkspace({ actionsEl = null }) {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {[
               { label: 'Daily Expense Entry', to: '/accounts-module/office-expense-list', icon: Receipt },
-              { label: 'Journal Entry', to: '/accounts-module/journal_list', icon: BookOpen },
               { label: 'General Ledger', to: '/accounts-module/reports/general-ledger', icon: FileBarChart2 },
               { label: 'Trial Balance', to: '/accounts-module/reports/trial-balance', icon: Scale },
               { label: 'Income Statement', to: '/accounts-module/reports/income-statement', icon: FileBarChart2 },

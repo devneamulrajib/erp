@@ -1502,7 +1502,7 @@ export default function EmployeeListPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1">Debit Account (Expense / Advance) *</label>
+              <label className="block text-xs font-medium text-slate-500 mb-1">Advance / expense account *</label>
               <select
                 required
                 value={disburseForm.drAccount}
@@ -1518,7 +1518,7 @@ export default function EmployeeListPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1">Credit Account (Cash / Bank) *</label>
+              <label className="block text-xs font-medium text-slate-500 mb-1">Paid from (Cash / Bank) *</label>
               <select
                 required
                 value={disburseForm.crAccount}

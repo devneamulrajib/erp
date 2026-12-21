@@ -85,7 +85,7 @@ export default function ExpensePage() {
     setError('');
     setWarning('');
     if (!drAccount || !crAccount || !amount) {
-      setError('Debit Account, Credit Account and Amount are required');
+      setError('Spent On, Paid From and Amount are required');
       return;
     }
     setSubmitting(true);
@@ -122,7 +122,7 @@ export default function ExpensePage() {
             <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">
               {isEdit ? 'Edit Expense' : 'New Expense'}
             </h1>
-            <p className="text-sm text-slate-500 mt-0.5">Record a debit and credit entry against a project</p>
+            <p className="text-sm text-slate-500 mt-0.5">Record spending against a project. The ledger posts automatically.</p>
           </div>
           <button
             type="button"
@@ -169,14 +169,14 @@ export default function ExpensePage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
-              <Field label="Debit Account" required>
+              <Field label="Spent On" required>
                 <select value={drAccount} onChange={(e) => setDrAccount(e.target.value)} className={inputClass}>
                   <option value="">Select Chart Of Account</option>
                   {debitAccounts.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
                   {drAccount && !debitAccounts.some((a) => a.name === drAccount) && <option value={drAccount}>{drAccount}</option>}
                 </select>
               </Field>
-              <Field label="Credit Account" required>
+              <Field label="Paid From" required>
                 <select value={crAccount} onChange={(e) => setCrAccount(e.target.value)} className={inputClass}>
                   <option value="">Select Chart Of Account</option>
                   {accounts.filter((a) => !officeAccountNames.has(a.name)).map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}

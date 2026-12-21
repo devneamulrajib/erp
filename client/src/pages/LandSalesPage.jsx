@@ -216,17 +216,17 @@ export default function LandSalesPage() {
             </Field>
           </div>
           <button type="button" className="text-xs font-medium text-petrol-700" onClick={() => setShowAccounts((v) => !v)}>
-            {showAccounts ? 'Hide accounts' : 'Accounts (debit cash, credit sales)'}
+            {showAccounts ? 'Hide accounts' : 'Accounts (money in, sale income)'}
           </button>
           {showAccounts && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Debit (money in)">
+              <Field label="Money in">
                 <select className={inputClass} value={form.debitAccountId} onChange={(e) => set('debitAccountId', e.target.value)}>
                   <option value="">Choose account</option>
                   {books.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
               </Field>
-              <Field label="Credit (sale income)">
+              <Field label="Sale income">
                 <select className={inputClass} value={form.creditAccountId} onChange={(e) => set('creditAccountId', e.target.value)}>
                   <option value="">Choose account</option>
                   {books.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -274,13 +274,13 @@ export default function LandSalesPage() {
                   <Field label="Date">
                     <input className={inputClass} type="date" value={receive.date} onChange={(e) => setReceive((f) => ({ ...f, date: e.target.value }))} />
                   </Field>
-                  <Field label="Debit (money in)">
+                  <Field label="Money in">
                     <select className={inputClass} value={receive.debitAccountId} onChange={(e) => setReceive((f) => ({ ...f, debitAccountId: e.target.value }))}>
                       <option value="">Choose account</option>
                       {books.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                     </select>
                   </Field>
-                  <Field label="Credit (sale income)">
+                  <Field label="Sale income">
                     <select className={inputClass} value={receive.creditAccountId} onChange={(e) => setReceive((f) => ({ ...f, creditAccountId: e.target.value }))}>
                       <option value="">Choose account</option>
                       {books.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}

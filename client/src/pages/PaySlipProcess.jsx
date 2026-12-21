@@ -358,14 +358,14 @@ function PayModal({ title, slip, onClose, onConfirm }) {
       <div className="space-y-3.5">
         <Alert>{error}</Alert>
         <div>
-          <FieldLabel>Debit Account (Salary Expense)</FieldLabel>
+          <FieldLabel>Salary expense</FieldLabel>
           <select value={drAccount} onChange={(e) => setDrAccount(e.target.value)} className={fieldCls}>
             <option value="">Select account</option>
             {accounts.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
           </select>
         </div>
         <div>
-          <FieldLabel>Credit Account (Cash / Bank)</FieldLabel>
+          <FieldLabel>Paid from (Cash / Bank)</FieldLabel>
           <select value={crAccount} onChange={(e) => setCrAccount(e.target.value)} className={fieldCls}>
             <option value="">Select account</option>
             {accounts.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}

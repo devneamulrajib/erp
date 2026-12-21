@@ -434,7 +434,7 @@ function DepreciationBoardTab({ assetId, asset, reload, fmtDate, journalVoucherO
           <input type="number" value={form.depreciation} onChange={(e) => setForm((f) => ({ ...f, depreciation: e.target.value }))} className={inputClass} />
         </div>
         <div>
-          <label className={labelClass}>Journal Entry</label>
+          <label className={labelClass}>Posted voucher</label>
           <select value={form.journalEntry} onChange={(e) => setForm((f) => ({ ...f, journalEntry: e.target.value }))} className={inputClass}>
             <option value="">Select voucher</option>
             {journalVoucherOptions.map((v) => (
@@ -456,7 +456,7 @@ function DepreciationBoardTab({ assetId, asset, reload, fmtDate, journalVoucherO
               <th className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wide">Depreciation</th>
               <th className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wide">Cumulative Depreciation</th>
               <th className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wide">Depreciable Value</th>
-              <th className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wide">Journal Entry</th>
+              <th className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wide">Posted voucher</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

@@ -24,7 +24,7 @@ const NAV_ITEMS = [
       { label: 'Expense', path: '/accounts-module/expense_list' },
       { label: 'Payment', path: '/accounts-module/payment-list' },
       { label: 'Receipt', path: '/accounts-module/receipt-list' },
-      { label: 'Journal', path: '/accounts-module/journal_list' },
+      { label: 'Contra', path: '/accounts-module/contra_list' },
     ],
   },
   { key: 'bank-reconciliation', label: 'Bank Reconciliation', icon: Landmark, path: '/accounts-module/bank-reconciliation' },
