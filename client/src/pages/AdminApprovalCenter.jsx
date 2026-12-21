@@ -30,6 +30,9 @@ const TYPE_LABELS = {
   JournalVoucher: 'Journal',
   ContraVoucher: 'Transfer',
   Sale: 'Sale',
+  MaterialRequisition: 'Material requisition',
+  ServiceRequisition: 'Service requisition',
+  FundRequisition: 'Fund requisition',
 };
 
 const money = (v) =>

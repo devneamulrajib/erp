@@ -19,6 +19,7 @@ const Expense = sequelize.define('Expense', {
   date: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
   attachment: { type: DataTypes.STRING, defaultValue: '' },
   voucherId: DataTypes.INTEGER,
+  requestedByEmployeeId: { type: DataTypes.INTEGER, allowNull: true },
 }, { timestamps: true });
 
 module.exports = Expense;

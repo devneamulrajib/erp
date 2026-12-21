@@ -18,6 +18,7 @@ router.use('/account', require('./portalEmployeeAccount'));
 router.use('/tasks', require('./portalTasks'));
 router.use('/supplies', require('./portalEmployeeSupplies'));
 router.use('/lunch', require('./portalEmployeeLunch'));
+router.use('/site-work', require('./portalEmployeeRequisitions'));
 
 /* ---------- Attendance settings (edit here) ---------- */
 const TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Dhaka';
@@ -304,14 +305,16 @@ router.get('/advances', async (req, res) => {
 router.post('/advances', async (req, res) => {
   try {
     const { type, amount, repaymentMonths, reason, targetMonth, targetYear, requestDate } = req.body;
-    if (!amount) return res.status(400).json({ message: 'Amount is required' });
+    const { validateAdvancePayload } = require('../utils/portalSecurity');
+    const advanceProblem = validateAdvancePayload(amount, repaymentMonths == null || repaymentMonths === '' ? 1 : repaymentMonths);
+    if (advanceProblem) return res.status(400).json({ message: advanceProblem });
 
     const period = resolveTargetPeriod(targetMonth, targetYear);
     if (period.error) return res.status(400).json({ message: period.error });
     const askedOn = resolveRequestDate(requestDate);
     if (askedOn.error) return res.status(400).json({ message: askedOn.error });
 
-    const months = Number(repaymentMonths) || 1;
+    const months = Number(repaymentMonths == null || repaymentMonths === '' ? 1 : repaymentMonths);
     const advance = await EmployeeAdvance.create({
       employeeId: req.portalUser.customerId,
       type: type || 'Advance Salary',

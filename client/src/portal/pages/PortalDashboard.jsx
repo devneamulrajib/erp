@@ -177,7 +177,7 @@ export default function PortalDashboard() {
                 <QuickAction icon={<MessageSquarePlus size={17} />} label="New Req" to="/portal/requests" />
                 <QuickAction icon={<CreditCard size={17} />} label="Invoices" to="/portal/invoices" />
                 <QuickAction icon={<FileBarChart size={17} />} label="Quotes" to="/portal/quotes" />
-                <QuickAction icon={<LifeBuoy size={17} />} label="Support" to="/portal/requests" />
+                <QuickAction icon={<LifeBuoy size={17} />} label={isSupplierOrVendor ? 'Support' : 'My Flat'} to={isSupplierOrVendor ? '/portal/material-requisitions' : '/portal/my-property'} />
               </div>
             </div>
 
@@ -216,7 +216,7 @@ export default function PortalDashboard() {
                 <QuickAction icon={<MessageSquarePlus size={17} />} label="New Req" to="/portal/requests" />
                 <QuickAction icon={<CreditCard size={17} />} label="Invoices" to="/portal/invoices" />
                 <QuickAction icon={<FileBarChart size={17} />} label="Quotes" to="/portal/quotes" />
-                <QuickAction icon={<LifeBuoy size={17} />} label="Support" to="/portal/requests" />
+                <QuickAction icon={<LifeBuoy size={17} />} label={isSupplierOrVendor ? 'Support' : 'My Flat'} to={isSupplierOrVendor ? '/portal/material-requisitions' : '/portal/my-property'} />
               </div>
             </div>
           </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Banknote, CalendarCheck, CalendarDays, Camera, IdCard, ListChecks, LogOut, NotebookPen, PackageOpen, UtensilsCrossed,
+  Banknote, CalendarCheck, CalendarDays, Camera, ClipboardList, IdCard, ListChecks, LogOut, NotebookPen, PackageOpen, UtensilsCrossed,
 } from 'lucide-react';
 import PortalLayout from '../components/PortalLayout';
 import IdCardModal from '../components/IdCardModal';
@@ -19,6 +19,7 @@ const FEATURES = [
   { to: '/portal/employee/work-log', label: 'Work Log', icon: NotebookPen, tint: 'bg-sky-50 text-sky-700' },
   { to: '/portal/employee/supplies', label: 'Supplies', icon: PackageOpen, tint: 'bg-lime-200 text-forest' },
   { to: '/portal/employee/lunch', label: 'Lunch', icon: UtensilsCrossed, tint: 'bg-lime-200 text-forest' },
+  { to: '/portal/employee/site-work', label: 'Site Work', icon: ClipboardList, tint: 'bg-amber-50 text-amber-700' },
   { action: 'idcard', label: 'ID Card', icon: IdCard, tint: 'bg-amber-50 text-amber-700' },
   { to: '/portal/employee/profile', label: 'Profile & Photo', icon: Camera, tint: 'bg-forest-50 text-forest' },
 ];

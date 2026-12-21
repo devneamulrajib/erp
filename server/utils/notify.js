@@ -13,6 +13,7 @@ async function notifyAdmin(type, message, relatedType, relatedId, opts = {}) {
       relatedType,
       relatedId,
       audience: 'admin',
+      accountType: 'admin',
     });
     const io = getIO();
     if (io) {
@@ -41,6 +42,7 @@ async function notifyAccountant(accountantUserId, type, message, relatedType, re
       relatedId,
       audience: 'accountant',
       audienceId: accountantUserId || null,
+      accountType: 'accountant',
     });
     const io = getIO();
     if (io) {
@@ -63,6 +65,7 @@ async function notifySupplier(supplierId, type, message, relatedType, relatedId)
       type, message, relatedType, relatedId,
       audience: 'supplier',
       audienceId: supplierId,
+      accountType: 'supplier',
     });
     const io = getIO();
     if (io) io.to(`supplier:${supplierId}`).emit('notification', n.toJSON());
@@ -78,6 +81,7 @@ async function notifyCustomer(customerId, type, message, relatedType, relatedId)
       type, message, relatedType, relatedId,
       audience: 'customer',
       audienceId: customerId,
+      accountType: 'customer',
     });
     const io = getIO();
     if (io) io.to(`customer:${customerId}`).emit('notification', n.toJSON());
@@ -93,6 +97,7 @@ async function notifyEmployee(employeeId, type, message, relatedType, relatedId)
       type, message, relatedType, relatedId,
       audience: 'employee',
       audienceId: employeeId,
+      accountType: 'employee',
     });
     const io = getIO();
     if (io) io.to(`employee:${employeeId}`).emit('notification', n.toJSON());

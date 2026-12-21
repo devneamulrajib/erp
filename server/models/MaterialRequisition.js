@@ -29,6 +29,7 @@ const MaterialRequisition = sequelize.define('MaterialRequisition', {
   convertedToPurchaseOrderId: DataTypes.INTEGER,
 
   addedBy: DataTypes.STRING,
+  requestedByEmployeeId: { type: DataTypes.INTEGER, allowNull: true },
 }, { timestamps: true });
 
 module.exports = MaterialRequisition;

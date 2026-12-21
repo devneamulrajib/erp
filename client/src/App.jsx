@@ -155,6 +155,9 @@ const PortalPurchaseOrderView = lazyPage(() => import('./portal/pages/PortalPurc
 const PortalEarnings = lazyPage(() => import('./portal/pages/PortalEarnings'))
 const PortalMaterialRequisitionsPage = lazyPage(() => import('./portal/pages/PortalMaterialRequisitionsPage'))
 const PortalMaterialRequisitionView = lazyPage(() => import('./portal/pages/PortalMaterialRequisitionView'))
+const PortalMyPropertyPage = lazyPage(() => import('./portal/pages/PortalMyPropertyPage'))
+const PortalEmployeeSiteWorkPage = lazyPage(() => import('./portal/pages/PortalEmployeeSiteWorkPage'))
+const PortalRequestsInboxPage = lazyPage(() => import('./pages/PortalRequestsInboxPage'))
 import PortalProtectedRoute from './portal/components/PortalProtectedRoute'
 
 // --- Investor Portal Experience ---
@@ -480,6 +483,7 @@ function App() {
 
         {/* --- Approval & Accountant Hubs --- */}
         <Route path="/accounts-module/approval-center" element={<AdminOnlyRoute><AdminApprovalCenter /></AdminOnlyRoute>} />
+        <Route path="/portal-requests" element={<ProtectedRoute><PortalRequestsInboxPage /></ProtectedRoute>} />
         <Route path="/accounts-module/approvals" element={<KeepSearch to="/accounts-module/approval-center" />} />
         <Route path="/accounts-module/office-approval" element={<KeepSearch to="/accounts-module/approval-center" />} />
         <Route path="/accounts-module/financial-approval" element={<KeepSearch to="/accounts-module/approval-center" />} />
@@ -505,7 +509,7 @@ function App() {
         <Route
           path="/portal/dashboard"
           element={
-            <PortalProtectedRoute allowedRoles={['customer', 'supplier', 'employee', 'investor']}>
+            <PortalProtectedRoute allowedRoles={['customer', 'supplier', 'vendor', 'employee', 'investor']}>
               <PortalDashboardRouter />
             </PortalProtectedRoute>
           }
@@ -521,14 +525,16 @@ function App() {
         <Route path="/portal/employee/more" element={<PortalProtectedRoute allowedRoles={['employee']}><PortalMorePage /></PortalProtectedRoute>} />
         <Route path="/portal/employee/supplies" element={<PortalProtectedRoute allowedRoles={['employee']}><PortalSuppliesPage /></PortalProtectedRoute>} />
         <Route path="/portal/employee/lunch" element={<PortalProtectedRoute allowedRoles={['employee']}><PortalLunchPage /></PortalProtectedRoute>} />
+        <Route path="/portal/employee/site-work" element={<PortalProtectedRoute allowedRoles={['employee']}><PortalEmployeeSiteWorkPage /></PortalProtectedRoute>} />
+        <Route path="/portal/my-property" element={<PortalProtectedRoute allowedRoles={['customer']}><PortalMyPropertyPage /></PortalProtectedRoute>} />
         <Route path="/portal/invoices" element={<PortalProtectedRoute allowedRoles={['customer', 'supplier']}><PortalInvoices /></PortalProtectedRoute>} />
         <Route path="/portal/quotes" element={<PortalProtectedRoute allowedRoles={['customer', 'supplier']}><PortalQuotesPage /></PortalProtectedRoute>} />
         <Route path="/portal/orders" element={<PortalProtectedRoute allowedRoles={['customer', 'supplier']}><PortalOrdersPage /></PortalProtectedRoute>} />
         <Route path="/portal/orders/:id" element={<PortalProtectedRoute allowedRoles={['customer', 'supplier']}><PortalPurchaseOrderView /></PortalProtectedRoute>} />
         <Route path="/portal/earnings" element={<PortalProtectedRoute allowedRoles={['supplier', 'vendor']}><PortalEarnings /></PortalProtectedRoute>} />
-        <Route path="/portal/requests" element={<PortalProtectedRoute allowedRoles={['customer', 'supplier']}><PortalRequestsPage /></PortalProtectedRoute>} />
-        <Route path="/portal/material-requisitions" element={<PortalProtectedRoute allowedRoles={['customer', 'supplier', 'employee']}><PortalMaterialRequisitionsPage /></PortalProtectedRoute>} />
-        <Route path="/portal/material-requisitions/:id" element={<PortalProtectedRoute allowedRoles={['customer', 'supplier', 'employee']}><PortalMaterialRequisitionView /></PortalProtectedRoute>} />
+        <Route path="/portal/requests" element={<PortalProtectedRoute allowedRoles={['customer']}><PortalRequestsPage /></PortalProtectedRoute>} />
+        <Route path="/portal/material-requisitions" element={<PortalProtectedRoute allowedRoles={['supplier', 'vendor']}><PortalMaterialRequisitionsPage /></PortalProtectedRoute>} />
+        <Route path="/portal/material-requisitions/:id" element={<PortalProtectedRoute allowedRoles={['supplier', 'vendor']}><PortalMaterialRequisitionView /></PortalProtectedRoute>} />
 
         {/* ========================================================
             --- DEDICATED INVESTOR PORTAL (QUIET WEALTH) ---
