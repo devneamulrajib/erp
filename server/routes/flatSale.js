@@ -8,6 +8,20 @@ const {
 } = require('../models/associations');
 const CrmClient = require('../models/CrmClient');
 const { syncFlatSale, unpost, safeSync } = require('../utils/operationalPosting');
+const {
+  isFlatAvailable,
+  recomputeFlatSalePaid,
+  shouldMarkSold,
+} = require('../utils/saleSafety');
+
+async function markSoldIfPaid(sale) {
+  if (!shouldMarkSold(sale.due)) return;
+  sale.status = 'Sold';
+  await sale.save();
+  if (sale.flatId) {
+    await Flat.update({ status: 'Sold' }, { where: { id: sale.flatId } });
+  }
+}
 
 function generateCode() {
   return 'Sale' + Math.floor(1000000 + Math.random() * 9000000);
@@ -131,8 +145,9 @@ router.put('/:saleId/installments/:installmentId/pay', auth, async (req, res) =>
     await installment.save();
 
     sale.paid = (Number(sale.paid) || 0) + numAmount;
-    sale.due = sale.grandTotal - sale.paid;
+    sale.due = Math.max(0, (Number(sale.grandTotal) || 0) - (Number(sale.paid) || 0));
     await sale.save();
+    await markSoldIfPaid(sale);
     await safeSync('flatSale', () => syncFlatSale(sale, { addedBy: req.user?.name }));
 
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
@@ -218,7 +233,13 @@ router.post('/', auth, async (req, res) => {
     }
 
     const flatDoc = await Flat.findByPk(flat);
-    const size = flatDoc ? flatDoc.size : 0;
+    if (!flatDoc) {
+      return res.status(400).json({ message: 'That flat/unit was not found' });
+    }
+    if (!isFlatAvailable(flatDoc)) {
+      return res.status(409).json({ message: 'This flat/unit is not available and cannot be sold again' });
+    }
+    const size = flatDoc.size;
 
     const numRate = Number(rate) || 0;
     const numParking = Number(parking) || 0;
@@ -250,8 +271,8 @@ router.post('/', auth, async (req, res) => {
       paymentMethod: paymentMethod || 'Cash',
       chequeReceiptNo,
       paid: numBooking,
-      due,
-      status: 'Booked',
+      due: Math.max(0, due),
+      status: shouldMarkSold(due) ? 'Sold' : 'Booked',
     });
 
     if (Array.isArray(installments)) {
@@ -261,10 +282,8 @@ router.post('/', auth, async (req, res) => {
     }
     await safeSync('flatSale', () => syncFlatSale(sale, { addedBy: req.user?.name }));
 
-    if (flatDoc) {
-      flatDoc.status = 'Booked';
-      await flatDoc.save();
-    }
+    flatDoc.status = shouldMarkSold(due) ? 'Sold' : 'Booked';
+    await flatDoc.save();
 
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
     res.status(201).json(populated);
@@ -277,6 +296,15 @@ router.put('/:id', auth, async (req, res) => {
   try {
     const sale = await FlatSale.findByPk(req.params.id);
     if (!sale) return res.status(404).json({ message: 'Not found' });
+    const previousFlatId = sale.flatId;
+
+    if (req.body.flat !== undefined && String(req.body.flat) !== String(sale.flatId)) {
+      const nextFlat = await Flat.findByPk(req.body.flat);
+      if (!nextFlat) return res.status(400).json({ message: 'That flat/unit was not found' });
+      if (!isFlatAvailable(nextFlat)) {
+        return res.status(409).json({ message: 'This flat/unit is not available and cannot be sold again' });
+      }
+    }
 
     if (req.body.crmClientId !== undefined) {
       if (!req.body.crmClientId) sale.crmClientId = null;
@@ -311,10 +339,27 @@ router.put('/:id', auth, async (req, res) => {
     sale.subtotal = (Number(sale.rate) || 0) * (Number(sale.size) || 0);
     sale.grandTotal = sale.subtotal + (Number(sale.parking) || 0) + (Number(sale.utilityCharge) || 0)
       + (Number(sale.otherCost) || 0) - (Number(sale.discount) || 0);
-    if (req.body.bookingMoney !== undefined) sale.paid = Number(sale.bookingMoney) || 0;
-    sale.due = sale.grandTotal - (Number(sale.paid) || 0);
+
+    const installments = await FlatSaleInstallment.findAll({ where: { flatSaleId: sale.id } });
+    const totals = recomputeFlatSalePaid({
+      bookingMoney: sale.bookingMoney,
+      installments,
+      grandTotal: sale.grandTotal,
+    });
+    sale.paid = totals.paid;
+    sale.due = totals.due;
 
     await sale.save();
+    if (previousFlatId && String(previousFlatId) !== String(sale.flatId)) {
+      await Flat.update({ status: 'Available' }, { where: { id: previousFlatId } });
+      if (sale.flatId) {
+        await Flat.update(
+          { status: shouldMarkSold(sale.due) ? 'Sold' : 'Booked' },
+          { where: { id: sale.flatId } },
+        );
+      }
+    }
+    await markSoldIfPaid(sale);
     await safeSync('flatSale', () => syncFlatSale(sale, { addedBy: req.user?.name }));
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
     res.json(populated);

@@ -7,6 +7,7 @@ const {
   PurchaseOrder, PurchaseOrderItem, PurchaseOrderBoqItem, Project, Site,
   Bill, BillLineItem, BillPayment,
 } = require('../models/associations');
+const { deliveryStatusBlockReason, acknowledgeBlockReason } = require('../utils/saleSafety');
 
 const includes = [
   { model: PurchaseOrderItem, as: 'items' },
@@ -178,6 +179,8 @@ router.patch('/:id/acknowledge', portalAuth, requireRole('supplier', 'vendor'), 
       where: { id: req.params.id, supplierId: req.portalUser.customerId },
     });
     if (!order) return res.status(404).json({ message: 'Not found' });
+    const blocked = acknowledgeBlockReason(order);
+    if (blocked) return res.status(409).json({ message: blocked });
     order.status = 'Acknowledged';
     order.supplierConfirmedAt = new Date();
     await order.save();
@@ -205,6 +208,8 @@ router.patch('/:id/delivery-status', portalAuth, requireRole('supplier', 'vendor
       where: { id: req.params.id, supplierId: req.portalUser.customerId },
     });
     if (!order) return res.status(404).json({ message: 'Not found' });
+    const blocked = deliveryStatusBlockReason(order, status);
+    if (blocked) return res.status(409).json({ message: blocked });
     order.deliveryStatus = status;
     order.deliveryUpdatedAt = new Date();
     await order.save();

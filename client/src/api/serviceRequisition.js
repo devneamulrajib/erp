@@ -29,3 +29,13 @@ export async function getNextServiceRequisitionCode() {
   const res = await api.get('/service-requisitions/next-code');
   return res.data;
 }
+
+export async function approveServiceRequisition(id) {
+  const res = await api.post(`/service-requisitions/${id}/approve`);
+  return res.data;
+}
+
+export async function convertServiceRequisition(id, payload = {}) {
+  const res = await api.post(`/service-requisitions/${id}/convert`, payload);
+  return res.data;
+}

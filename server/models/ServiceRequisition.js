@@ -55,6 +55,10 @@ const ServiceRequisition = sequelize.define('ServiceRequisition', {
   },
 
   addedBy: DataTypes.STRING,
+
+  // Set when an approved requisition is turned into a contractor work order / bill.
+  convertedToWorkorderId: { type: DataTypes.INTEGER, allowNull: true },
+  convertedToBillId: { type: DataTypes.INTEGER, allowNull: true },
 }, { timestamps: true });
 
 module.exports = ServiceRequisition;

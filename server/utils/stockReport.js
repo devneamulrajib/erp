@@ -28,15 +28,7 @@ function beforeFrom(d, from) {
   return Boolean(from && v && v < from);
 }
 
-function poReceived(po) {
-  if (!po) return false;
-  return Boolean(
-    po.deliveryConfirmedAt ||
-    po.convertedToBillId ||
-    po.deliveryStatus === 'Delivered' ||
-    po.status === 'Fulfilled'
-  );
-}
+const { poReceived } = require('./saleSafety');
 
 function orderedQty(it) {
   const a = Number(it.purchaseQty);

@@ -3,8 +3,15 @@ const { Op } = require('sequelize');
 const auth = require('../middleware/auth');
 const {
   ServiceRequisition, ServiceRequisitionItem, ServiceRequisitionApproval,
-  Project, Site, ChartOfAccount,
+  Project, Site, ChartOfAccount, Party,
+  ContractorWorkorder, ContractorWorkorderItem,
+  ContractorBill, ContractorBillItem, ContractorBillApproval,
 } = require('../models/associations');
+const {
+  convertServiceRequisitionBlockReason,
+  mapRequisitionItemsToWork,
+} = require('../utils/saleSafety');
+const { syncContractorBill, safeSync } = require('../utils/operationalPosting');
 
 function generateCode() {
   return 'SR' + Math.floor(1000000 + Math.random() * 9000000);
@@ -109,6 +116,160 @@ router.get('/:id', auth, async (req, res) => {
     res.json(requisition);
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+});
+
+function generateWorkorderCode() {
+  return 'W/O' + Math.floor(1000000 + Math.random() * 9000000);
+}
+
+function generateBillCode() {
+  return 'P.Bill' + Math.floor(1000000 + Math.random() * 9000000);
+}
+
+async function resolveContractorParty(requisition, requestedPartyId) {
+  if (requestedPartyId) {
+    const party = await Party.findByPk(requestedPartyId);
+    if (!party) {
+      const err = new Error('That contractor was not found');
+      err.status = 400;
+      throw err;
+    }
+    return party;
+  }
+  if (requisition.supplierId) {
+    const account = requisition.supplier || await ChartOfAccount.findByPk(requisition.supplierId, { attributes: ['id', 'name'] });
+    if (account?.name) {
+      const party = await Party.findOne({ where: { name: account.name } });
+      if (party) return party;
+    }
+  }
+  const err = new Error('Choose a contractor before converting this requisition');
+  err.status = 400;
+  throw err;
+}
+
+async function loadRequisitionForConvert(id) {
+  return ServiceRequisition.findByPk(id, { include: detailInclude });
+}
+
+// Mark every pending approval layer as approved so the requisition can be converted.
+router.post('/:id/approve', auth, async (req, res) => {
+  try {
+    const requisition = await loadRequisitionForConvert(req.params.id);
+    if (!requisition) return res.status(404).json({ message: 'Not found' });
+    if (requisition.status === 'draft') {
+      return res.status(400).json({ message: 'Submit the requisition before approving it' });
+    }
+    const approvals = requisition.approvals || [];
+    if (!approvals.length) {
+      await ServiceRequisitionApproval.create({
+        name: req.user?.name || 'Admin',
+        approved: true,
+        serviceRequisitionId: requisition.id,
+      });
+    } else {
+      await ServiceRequisitionApproval.update(
+        { approved: true },
+        { where: { serviceRequisitionId: requisition.id } },
+      );
+    }
+    const populated = await loadRequisitionForConvert(requisition.id);
+    res.json(populated);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// 1-click convert: approved requisition -> contractor work order and/or bill.
+router.post('/:id/convert', auth, async (req, res) => {
+  try {
+    const requisition = await loadRequisitionForConvert(req.params.id);
+    if (!requisition) return res.status(404).json({ message: 'Not found' });
+
+    const target = ['bill', 'both'].includes(req.body?.target) ? req.body.target : 'workorder';
+    const blocked = convertServiceRequisitionBlockReason(requisition, target);
+    if (blocked) return res.status(409).json({ message: blocked });
+
+    const party = await resolveContractorParty(requisition, req.body?.supplier || req.body?.party);
+    const items = mapRequisitionItemsToWork(requisition.items);
+    if (!items.length) return res.status(400).json({ message: 'This requisition has no items to convert' });
+
+    const subtotal = items.reduce((sum, it) => sum + (Number(it.amount) || 0), 0);
+    const vatPercent = Number(requisition.vatPercent) || 0;
+    const discount = Number(requisition.discount) || 0;
+    const vatIncluded = vatPercent > 0;
+    const vatAmount = vatIncluded ? Math.round(subtotal * (vatPercent / 100) * 100) / 100 : 0;
+    const date = requisition.date || new Date().toISOString().slice(0, 10);
+
+    let workorder = null;
+    if (target === 'workorder' || target === 'both' || (target === 'bill' && !requisition.convertedToWorkorderId)) {
+      if (!requisition.convertedToWorkorderId) {
+        workorder = await ContractorWorkorder.create({
+          code: generateWorkorderCode(),
+          date,
+          supplierId: party.id,
+          projectId: requisition.projectId,
+          siteId: requisition.siteId,
+          categoryId: requisition.budgetCategoryId || null,
+          refInvoiceNo: requisition.code,
+          contentBody: [requisition.titleOfWork, requisition.task, requisition.remarks].filter(Boolean).join('\n'),
+          subtotal,
+          vatIncluded,
+          vatPercent,
+          vatAmount,
+          discount,
+          grandTotal: Number(requisition.grandTotal) || (subtotal + vatAmount - discount),
+          addedBy: req.user?.name || 'Admin',
+        });
+        await ContractorWorkorderItem.bulkCreate(
+          items.map((it) => ({ ...it, contractorWorkorderId: workorder.id })),
+        );
+        requisition.convertedToWorkorderId = workorder.id;
+      } else {
+        workorder = await ContractorWorkorder.findByPk(requisition.convertedToWorkorderId);
+      }
+    }
+
+    let bill = null;
+    if (target === 'bill' || target === 'both') {
+      bill = await ContractorBill.create({
+        code: generateBillCode(),
+        date,
+        partyId: party.id,
+        projectId: requisition.projectId,
+        titleOfWork: requisition.titleOfWork,
+        task: requisition.task,
+        siteId: requisition.siteId,
+        categoryId: requisition.budgetCategoryId || null,
+        refWoNo: workorder?.code || requisition.code,
+        subtotal,
+        vatIncluded,
+        vatPercent,
+        vatAmount,
+        totalQuantity: items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
+        grandTotal: Number(requisition.grandTotal) || (subtotal + vatAmount),
+        paid: 0,
+        due: Number(requisition.grandTotal) || (subtotal + vatAmount),
+        addedBy: req.user?.name || 'Admin',
+      });
+      await ContractorBillItem.bulkCreate(
+        items.map((it) => ({ ...it, contractorBillId: bill.id })),
+      );
+      await ContractorBillApproval.create({ name: 'Admin', approved: false, contractorBillId: bill.id });
+      await safeSync('contractorBill', () => syncContractorBill(bill, { addedBy: req.user?.name }));
+      requisition.convertedToBillId = bill.id;
+    }
+
+    await requisition.save();
+    const populated = await loadRequisitionForConvert(requisition.id);
+    res.status(201).json({
+      requisition: populated,
+      workorder,
+      bill,
+    });
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 

@@ -1,10 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
-import { getServiceRequisitions, getServiceRequisition, deleteServiceRequisition } from '../api/serviceRequisition';
+import { getServiceRequisitions, getServiceRequisition, deleteServiceRequisition, approveServiceRequisition, convertServiceRequisition } from '../api/serviceRequisition';
+import { getParties } from '../api/party';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
-import { Eye, Pencil, Trash2, PlusCircle, Search, ClipboardList, X } from 'lucide-react';
+import { Eye, Pencil, Trash2, PlusCircle, Search, ClipboardList, X, CheckCircle2, FileOutput } from 'lucide-react';
 
 const BUDGET_CATEGORY_ENDPOINT = '/budget-categories';
 
@@ -34,6 +35,12 @@ function StatusBadge({ status }) {
   );
 }
 
+function isApproved(row) {
+  if (!row || row.status === 'draft') return false;
+  const approvals = row.approvals || [];
+  return approvals.length > 0 && approvals.every((a) => a.approved);
+}
+
 export default function ServiceRequisitionList() {
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
@@ -50,6 +57,13 @@ export default function ServiceRequisitionList() {
   const [viewData, setViewData] = useState(null);
   const [viewLoading, setViewLoading] = useState(false);
   const [viewError, setViewError] = useState('');
+  const [approvingId, setApprovingId] = useState(null);
+  const [convertRow, setConvertRow] = useState(null);
+  const [contractors, setContractors] = useState([]);
+  const [convertParty, setConvertParty] = useState('');
+  const [convertTarget, setConvertTarget] = useState('workorder');
+  const [converting, setConverting] = useState(false);
+  const [convertError, setConvertError] = useState('');
 
   const loadRows = useCallback(async () => {
     setLoading(true);
@@ -69,6 +83,7 @@ export default function ServiceRequisitionList() {
 
   useEffect(() => {
     api.get(BUDGET_CATEGORY_ENDPOINT).then((res) => setBudgetCategories(asArray(res))).catch(() => {});
+    getParties({ type: 'contractor' }).then((data) => setContractors(asArray(data))).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -92,6 +107,46 @@ export default function ServiceRequisitionList() {
       alert(e.response?.data?.message || e.message || 'Failed to delete');
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleApprove(row) {
+    setApprovingId(row.id);
+    try {
+      const updated = await approveServiceRequisition(row.id);
+      setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, ...updated } : r)));
+      if (viewId === row.id) setViewData(updated);
+    } catch (e) {
+      alert(e.response?.data?.message || e.message || 'Failed to approve');
+    } finally {
+      setApprovingId(null);
+    }
+  }
+
+  function openConvert(row) {
+    setConvertRow(row);
+    setConvertTarget(row.convertedToWorkorderId ? 'bill' : 'workorder');
+    setConvertParty('');
+    setConvertError('');
+  }
+
+  async function handleConvert() {
+    if (!convertRow) return;
+    setConverting(true);
+    setConvertError('');
+    try {
+      const result = await convertServiceRequisition(convertRow.id, {
+        target: convertTarget,
+        supplier: convertParty || undefined,
+      });
+      const updated = result.requisition || result;
+      setRows((prev) => prev.map((r) => (r.id === convertRow.id ? { ...r, ...updated } : r)));
+      setConvertRow(null);
+      if (viewId === convertRow.id) setViewData(updated);
+    } catch (e) {
+      setConvertError(e.response?.data?.message || e.message || 'Failed to convert');
+    } finally {
+      setConverting(false);
     }
   }
 
@@ -203,15 +258,15 @@ export default function ServiceRequisitionList() {
                   </tr>
                 ) : (
                   paged.map((row, i) => (
-                    <tr key={row.id} className="hover:bg-slate-50/70 transition-colors whitespace-nowrap align-top">
-                      <td className="px-4 py-3.5 text-slate-400 font-mono text-xs">{(page - 1) * pageSize + i + 1}</td>
+                    <tr key={row.id} className="hover:bg-slate-50/70 transition-colors align-top">
+                      <td className="px-4 py-3.5 text-slate-400 font-mono text-xs whitespace-nowrap">{(page - 1) * pageSize + i + 1}</td>
                       <td className="px-4 py-3.5 text-slate-600">
                         <div>{row.project?.name || '-'}</div>
                       </td>
-                      <td className="px-4 py-3.5 text-slate-600 font-mono text-xs">{row.code}</td>
+                      <td className="px-4 py-3.5 text-slate-600 font-mono text-xs whitespace-nowrap">{row.code}</td>
                       <td className="px-4 py-3.5 text-slate-600">{row.titleOfWork || '-'}</td>
-                      <td className="px-4 py-3.5 text-slate-600">{fmtDate(row.date)}</td>
-                      <td className="px-4 py-3.5 text-slate-600">{fmtDate(row.requiredByDate)}</td>
+                      <td className="px-4 py-3.5 text-slate-600 whitespace-nowrap">{fmtDate(row.date)}</td>
+                      <td className="px-4 py-3.5 text-slate-600 whitespace-nowrap">{fmtDate(row.requiredByDate)}</td>
                       <td className="px-4 py-3.5"><PriorityBadge priority={row.priority} /></td>
                       <td className="px-4 py-3.5 font-medium text-slate-800">{num(row.grandTotal).toLocaleString()}</td>
                       <td className="px-4 py-3.5 text-slate-600">{row.addedBy || '-'}</td>
@@ -232,8 +287,45 @@ export default function ServiceRequisitionList() {
                           </>
                         )}
                       </td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-1.5">
+                      <td className="px-4 py-3.5 min-w-[240px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {row.status !== 'draft' && !isApproved(row) && (
+                            <button
+                              onClick={() => handleApprove(row)}
+                              disabled={approvingId === row.id}
+                              className="h-8 px-2 flex items-center gap-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium transition-colors disabled:opacity-50"
+                              title="Approve"
+                            >
+                              <CheckCircle2 size={14} /> Approve
+                            </button>
+                          )}
+                          {isApproved(row) && !row.convertedToWorkorderId && (
+                            <button
+                              onClick={() => openConvert(row)}
+                              className="h-8 px-2 flex items-center gap-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-medium transition-colors"
+                              title="Create work order"
+                            >
+                              <FileOutput size={14} /> Work order
+                            </button>
+                          )}
+                          {isApproved(row) && row.convertedToWorkorderId && !row.convertedToBillId && (
+                            <button
+                              onClick={() => openConvert(row)}
+                              className="h-8 px-2 flex items-center gap-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-medium transition-colors"
+                              title="Create contractor bill"
+                            >
+                              <FileOutput size={14} /> Bill
+                            </button>
+                          )}
+                          {row.convertedToWorkorderId && (
+                            <button
+                              onClick={() => navigate(`/billing/contractor-workorder/${row.convertedToWorkorderId}`)}
+                              className="h-8 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium"
+                              title="Open work order"
+                            >
+                              Open WO
+                            </button>
+                          )}
                           <button
                             onClick={() => setViewId(row.id)}
                             className="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-500 hover:text-indigo-600 transition-colors"
@@ -311,13 +403,74 @@ export default function ServiceRequisitionList() {
           data={viewData}
           fmtDate={fmtDate}
           budgetCategories={budgetCategories}
+          onApprove={viewData ? () => handleApprove(viewData) : undefined}
+          onConvert={viewData ? () => openConvert(viewData) : undefined}
+          approving={approvingId === viewId}
         />
+      )}
+
+      {convertRow && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+            <h2 className="text-lg font-semibold text-slate-900 mb-1">Convert requisition</h2>
+            <p className="text-sm text-slate-500 mb-4">
+              {convertRow.code} · {convertRow.titleOfWork || 'Service work'} will be copied into a contractor document.
+            </p>
+            {convertError && (
+              <div className="bg-red-50 border border-red-100 text-red-700 text-sm rounded-xl px-3 py-2 mb-3">{convertError}</div>
+            )}
+            <label className="block text-sm mb-3">
+              <span className="mb-1 block font-medium text-slate-700">Contractor</span>
+              <select
+                value={convertParty}
+                onChange={(e) => setConvertParty(e.target.value)}
+                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white"
+              >
+                <option value="">Use preferred contractor if a matching party exists</option>
+                {contractors.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm mb-5">
+              <span className="mb-1 block font-medium text-slate-700">Create</span>
+              <select
+                value={convertTarget}
+                onChange={(e) => setConvertTarget(e.target.value)}
+                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white"
+              >
+                {!convertRow.convertedToWorkorderId && <option value="workorder">Contractor work order</option>}
+                {!convertRow.convertedToBillId && <option value="bill">Contractor bill</option>}
+                {!convertRow.convertedToWorkorderId && !convertRow.convertedToBillId && (
+                  <option value="both">Work order and bill</option>
+                )}
+              </select>
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConvertRow(null)}
+                className="px-3 py-2 rounded-lg text-sm border border-slate-200 text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConvert}
+                disabled={converting}
+                className="px-3 py-2 rounded-lg text-sm bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {converting ? 'Converting…' : 'Convert'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
-function ViewModal({ onClose, loading, error, data, fmtDate, budgetCategories }) {
+function ViewModal({ onClose, loading, error, data, fmtDate, budgetCategories, onApprove, onConvert, approving }) {
   const items = data?.items || [];
   const subtotal = num(data?.subtotal) || items.reduce((sum, it) => sum + num(it.rate) * num(it.qtyDays), 0);
   const discount = num(data?.discount);
@@ -357,6 +510,29 @@ function ViewModal({ onClose, loading, error, data, fmtDate, budgetCategories })
                 <InfoField label="Preferred Contractor" value={data.supplier?.name} />
                 <InfoField label="Status" value={data.status === 'draft' ? 'Draft' : 'Submitted'} />
                 <InfoField label="Added By" value={data.addedBy} />
+                <InfoField label="Work order" value={data.convertedToWorkorderId ? `#${data.convertedToWorkorderId}` : 'Not converted'} />
+                <InfoField label="Contractor bill" value={data.convertedToBillId ? `#${data.convertedToBillId}` : 'Not converted'} />
+              </div>
+              <div className="flex flex-wrap gap-2 mb-5">
+                {data.status !== 'draft' && !isApproved(data) && onApprove && (
+                  <button
+                    type="button"
+                    onClick={onApprove}
+                    disabled={approving}
+                    className="px-3 py-2 rounded-lg text-sm bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {approving ? 'Approving…' : 'Approve requisition'}
+                  </button>
+                )}
+                {isApproved(data) && (!data.convertedToWorkorderId || !data.convertedToBillId) && onConvert && (
+                  <button
+                    type="button"
+                    onClick={onConvert}
+                    className="px-3 py-2 rounded-lg text-sm bg-indigo-600 text-white hover:bg-indigo-700"
+                  >
+                    {data.convertedToWorkorderId ? 'Create contractor bill' : 'Create work order'}
+                  </button>
+                )}
               </div>
 
               <div className="rounded-xl border border-slate-200 overflow-hidden mb-6">

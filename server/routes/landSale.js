@@ -9,6 +9,7 @@ const LandSaleReceipt = require('../models/LandSaleReceipt');
 const ChartOfAccount = require('../models/ChartOfAccount');
 const CrmClient = require('../models/CrmClient');
 const { postProjectCash, httpError, round2, num } = require('../utils/landPosting');
+const { landSaleBlockReason } = require('../utils/saleSafety');
 const T = require('../utils/dhakaTime');
 
 function canSell(req, res, next) {
@@ -139,6 +140,18 @@ router.post('/', auth, canSell, async (req, res) => {
     const whole = body.whole === true || body.whole === 'true';
     const saleArea = whole ? (project.areaValue == null ? null : num(project.areaValue)) : (body.saleArea === '' || body.saleArea == null ? null : num(body.saleArea));
     if (!whole && !(saleArea > 0)) return res.status(400).json({ message: 'Add how much land is being sold, or mark it as the whole land' });
+    const existingSales = await LandSale.findAll({
+      where: { projectId: project.id },
+      attributes: ['id', 'whole', 'saleArea'],
+      raw: true,
+    });
+    const oversell = landSaleBlockReason({
+      existingSales,
+      whole,
+      saleArea,
+      projectArea: project.areaValue,
+    });
+    if (oversell) return res.status(409).json({ message: oversell });
     let buyerName = String(body.buyerName || '').trim();
     if (body.buyerId) {
       const buyer = await ChartOfAccount.findByPk(body.buyerId, { attributes: ['name'] });

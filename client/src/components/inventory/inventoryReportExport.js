@@ -699,12 +699,7 @@ export function listOf(d) {
 
 export function isPoReceived(po) {
   if (!po) return false;
-  return Boolean(
-    po.deliveryConfirmedAt ||
-    po.convertedToBillId ||
-    po.deliveryStatus === 'Delivered' ||
-    po.status === 'Fulfilled'
-  );
+  return Boolean(po.deliveryConfirmedAt);
 }
 
 export function orderedQty(it) {
