@@ -2,6 +2,12 @@ const router = require('express').Router();
 const auth = require('../middleware/auth');
 const { Flat, Project, Site } = require('../models/associations');
 
+// Flat.belongsTo(Project/Site) uses aliases, so every include must pass `as`.
+const includeProjectSite = [
+  { model: Project, as: 'project', attributes: ['name'] },
+  { model: Site, as: 'site', attributes: ['name'] },
+];
+
 function generateCode() {
   return 'F' + Math.floor(1000000 + Math.random() * 9000000);
 }
@@ -20,10 +26,7 @@ router.get('/', auth, async (req, res) => {
 
     const flats = await Flat.findAll({
       where,
-      include: [
-        { model: Project, as: 'project', attributes: ['name'] },
-        { model: Site, as: 'site', attributes: ['name'] },
-      ],
+      include: includeProjectSite,
       order: [['createdAt', 'DESC']],
     });
 
@@ -73,10 +76,7 @@ router.post('/', auth, async (req, res) => {
     });
 
     const populated = await Flat.findByPk(flat.id, {
-      include: [
-        { model: Project, attributes: ['name'] },
-        { model: Site, attributes: ['name'] },
-      ],
+      include: includeProjectSite,
     });
 
     res.status(201).json(populated);
@@ -109,10 +109,7 @@ router.put('/:id', auth, async (req, res) => {
 
     await flat.save();
     const populated = await Flat.findByPk(flat.id, {
-      include: [
-        { model: Project, attributes: ['name'] },
-        { model: Site, attributes: ['name'] },
-      ],
+      include: includeProjectSite,
     });
 
     res.json(populated);
