@@ -116,6 +116,8 @@ app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/approvals', require('./routes/approvals'));
 // Admin Live Control Center: live day view, daily report, DB backups, push tokens.
 app.use('/api/admin-live', require('./routes/adminLive'));
+app.use('/api/settings', require('./routes/erpSettings'));
+app.use('/api/daily-admin-reports', require('./routes/dailyAdminReports'));
 
 // Project, real estate & CRM
 app.use('/api/projects', require('./routes/landDeal'));

@@ -187,6 +187,9 @@ const Investment = require('./Investment');
 const InvestorPayment = require('./InvestorPayment');
 const PushToken = require('./PushToken');
 const JobRun = require('./JobRun');
+const EmployeeAdvanceCashEvent = require('./EmployeeAdvanceCashEvent');
+const ErpSetting = require('./ErpSetting');
+const DailyAdminReport = require('./DailyAdminReport');
 
 // ---- Employee / HR Relationships ----
 Employee.hasMany(EmployeeAdvance, { as: 'advances', foreignKey: 'employeeId', onDelete: 'CASCADE' });
@@ -194,6 +197,11 @@ EmployeeAdvance.belongsTo(Employee, { as: 'employee', foreignKey: 'employeeId' }
 
 OfficeExpense.hasOne(EmployeeAdvance, { foreignKey: 'officeExpenseId' });
 EmployeeAdvance.belongsTo(OfficeExpense, { as: 'officeExpense', foreignKey: 'officeExpenseId' });
+
+EmployeeAdvance.hasMany(EmployeeAdvanceCashEvent, { as: 'cashEvents', foreignKey: 'employeeAdvanceId', onDelete: 'CASCADE' });
+EmployeeAdvanceCashEvent.belongsTo(EmployeeAdvance, { as: 'advance', foreignKey: 'employeeAdvanceId' });
+Employee.hasMany(EmployeeAdvanceCashEvent, { as: 'cashEvents', foreignKey: 'employeeId', onDelete: 'CASCADE' });
+EmployeeAdvanceCashEvent.belongsTo(Employee, { as: 'employee', foreignKey: 'employeeId' });
 
 // ---- LeaveRequest / Attendance (Employee Portal) ----
 Employee.hasMany(LeaveRequest, { as: 'leaveRequests', foreignKey: 'employeeId', onDelete: 'CASCADE' });
@@ -971,4 +979,7 @@ module.exports = {
   InvestorPayment,
   PushToken,
   JobRun,
+  EmployeeAdvanceCashEvent,
+  ErpSetting,
+  DailyAdminReport,
 };

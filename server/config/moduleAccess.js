@@ -79,6 +79,8 @@ const API_MODULES = {
   '/deposit-withdrawals': ['accounts'],
 
   '/employee': ['hrm', 'inventory', 'tasks'],
+  '/settings': ['settings'],
+  '/daily-admin-reports': ['settings', 'accounts', 'dashboards'],
   '/payslip': ['accounts', 'hrm'],
   '/attendance-corrections': ['hrm'],
   '/office-supplies': ['hrm'],

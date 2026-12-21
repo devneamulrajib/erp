@@ -14,6 +14,7 @@ import {
   bulkDeleteEmployees, wipeAllEmployees,
   getEmployeeAdvances, requestEmployeeAdvance, disburseEmployeeAdvance,
   rejectEmployeeAdvance, pauseEmployeeAdvance, resumeEmployeeAdvance, getEmployeeAdvanceSummary,
+  recordAdvanceCashReceived, confirmAdvanceHandover, getAdvanceHandoverSlip,
   bulkDeleteAdvances, wipeAllAdvances,
   setEmployeePortalAccess, getAttendanceForDate, markAttendance,
   bulkDeleteAttendance, wipeAttendanceByDate,
@@ -137,6 +138,11 @@ export default function EmployeeListPage() {
     drAccount: '',
     crAccount: '',
   });
+  const [custodyFilter, setCustodyFilter] = useState('all');
+  const [cashModal, setCashModal] = useState(null);
+  const [cashForm, setCashForm] = useState({ amount: '', paymentMode: 'Hard Cash', sourceNote: '', receiptNumber: '' });
+  const [handoverModal, setHandoverModal] = useState(null);
+  const [handoverForm, setHandoverForm] = useState({ handoverNote: '', ackRef: '', ackConfirmed: true });
 
   // Portal access modal
   const [accessEmp, setAccessEmp] = useState(null);
@@ -341,6 +347,71 @@ export default function EmployeeListPage() {
     setDisburseModalOpen(true);
   }
 
+  async function handleCashReceived(e) {
+    e.preventDefault();
+    if (!cashModal) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      await recordAdvanceCashReceived(cashModal.id, cashForm);
+      setCashModal(null);
+      await loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not record cash received');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleHandover(e) {
+    e.preventDefault();
+    if (!handoverModal) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      await confirmAdvanceHandover(handoverModal.id, {
+        ...handoverForm,
+        handedOverToEmployeeId: handoverModal.employeeId,
+      });
+      setHandoverModal(null);
+      await loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not confirm handover');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function printHandoverSlip(adv) {
+    try {
+      const slip = await getAdvanceHandoverSlip(adv.id);
+      const w = window.open('', '_blank', 'width=720,height=900');
+      if (!w) return;
+      const dt = (v) => (v ? new Date(v).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) : '—');
+      w.document.write(`<!doctype html><html><head><title>Cash Handover Slip</title>
+        <style>body{font-family:Georgia,serif;padding:32px;color:#0f172a} h1{font-size:20px} table{width:100%;border-collapse:collapse;margin-top:16px} td{padding:8px;border-bottom:1px solid #e2e8f0} .sig{margin-top:48px;display:flex;justify-content:space-between} .line{width:40%;border-top:1px solid #334155;padding-top:8px;text-align:center;font-size:12px}</style>
+        </head><body>
+        <h1>Cash Handover Slip</h1>
+        <p>Trikon ERP · ${slip.receiptNumber || ''}</p>
+        <table>
+          <tr><td>Employee</td><td>${slip.employee?.name || ''} (${slip.employee?.code || ''})</td></tr>
+          <tr><td>Type</td><td>${slip.type || ''}</td></tr>
+          <tr><td>Amount</td><td>৳${Number(slip.amount || 0).toLocaleString()}</td></tr>
+          <tr><td>Payment mode</td><td>${slip.paymentMode || ''}</td></tr>
+          <tr><td>Cash received by</td><td>${slip.cashReceivedBy || '—'} · ${dt(slip.cashReceivedAt)}</td></tr>
+          <tr><td>Handed over by</td><td>${slip.handedOverBy || '—'} · ${dt(slip.handedOverAt)}</td></tr>
+          <tr><td>Status</td><td>${slip.cashCustodyStatus || ''}</td></tr>
+          <tr><td>Acknowledgement</td><td>${slip.handoverAckRef || (slip.handoverAckConfirmed ? 'Confirmed' : '—')}</td></tr>
+        </table>
+        <div class="sig"><div class="line">Received by (custodian)</div><div class="line">Employee signature</div></div>
+        <script>window.print()</script>
+        </body></html>`);
+      w.document.close();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Could not print slip');
+    }
+  }
+
   async function handleDisburse(e) {
     e.preventDefault();
     if (!selectedAdvance) return;
@@ -518,10 +589,14 @@ export default function EmployeeListPage() {
     e.department?.toLowerCase().includes(q)
   );
 
-  const filteredAdvances = advances.filter((a) =>
-    a.employee?.name?.toLowerCase().includes(q) ||
-    a.type?.toLowerCase().includes(q)
-  );
+  const filteredAdvances = advances.filter((a) => {
+    const matches = a.employee?.name?.toLowerCase().includes(q) || a.type?.toLowerCase().includes(q);
+    if (!matches) return false;
+    if (custodyFilter === 'pending') return a.cashCustodyStatus === 'Cash Received (Pending Handover)';
+    if (custodyFilter === 'handed') return a.cashCustodyStatus === 'Handed Over';
+    if (custodyFilter === 'cash') return ['Hard Cash', 'Cash'].includes(a.paymentMode);
+    return true;
+  });
 
   const filteredSummary = summary.filter((s) =>
     s.employee?.name?.toLowerCase().includes(q)
@@ -662,6 +737,14 @@ export default function EmployeeListPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {activeTab === 'advances' && (
+                <select value={custodyFilter} onChange={(e) => setCustodyFilter(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
+                  <option value="all">All advances / loans</option>
+                  <option value="cash">Cash Handover Log</option>
+                  <option value="pending">Pending Handover</option>
+                  <option value="handed">Handed Over</option>
+                </select>
+              )}
               {activeTab === 'attendance' && (
                 <>
                   <input
@@ -848,27 +931,47 @@ export default function EmployeeListPage() {
                           {adv.targetMonth && adv.targetYear ? `${MONTHS[adv.targetMonth - 1]} ${adv.targetYear}` : '—'}
                         </td>
                         <td className="px-5 py-3.5">
-                          <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                            adv.status === 'Disbursed'
-                              ? 'bg-emerald-50 text-emerald-600'
-                              : adv.status === 'Pending'
-                              ? 'bg-amber-50 text-amber-600'
-                              : adv.status === 'Rejected'
-                              ? 'bg-red-50 text-red-600'
-                              : 'bg-slate-100 text-slate-600'
-                          }`}>
-                            {adv.status}
-                          </span>
+                          <div className="flex flex-col gap-1">
+                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium w-fit ${
+                              adv.status === 'Disbursed'
+                                ? 'bg-emerald-50 text-emerald-600'
+                                : adv.status === 'Pending'
+                                ? 'bg-amber-50 text-amber-600'
+                                : adv.status === 'Rejected'
+                                ? 'bg-red-50 text-red-600'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}>
+                              {adv.status}
+                            </span>
+                            {adv.cashCustodyStatus === 'Cash Received (Pending Handover)' && (
+                              <span className="w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Pending Handover</span>
+                            )}
+                            {adv.cashCustodyStatus === 'Handed Over' && (
+                              <span className="w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Handed Over</span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-5 py-3.5 text-right">
-                          {adv.status === 'Pending' && (
-                            <div className="flex items-center justify-end gap-1.5">
+                          {(adv.status === 'Pending' || adv.status === 'Approved') && !adv.cashCustodyStatus && (
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              {adv.status === 'Pending' && (
+                                <button
+                                  onClick={() => handleReject(adv)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-xs font-medium transition"
+                                >
+                                  <XCircle size={13} />
+                                  Reject
+                                </button>
+                              )}
                               <button
-                                onClick={() => handleReject(adv)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-xs font-medium transition"
+                                onClick={() => {
+                                  setCashModal(adv);
+                                  setCashForm({ amount: String(adv.amount || ''), paymentMode: 'Hard Cash', sourceNote: '', receiptNumber: '' });
+                                  setError('');
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-medium transition"
                               >
-                                <XCircle size={13} />
-                                Reject
+                                Record Cash Received
                               </button>
                               <button
                                 onClick={() => handleOpenDisburse(adv)}
@@ -878,6 +981,24 @@ export default function EmployeeListPage() {
                                 Approve & Disburse
                               </button>
                             </div>
+                          )}
+                          {adv.cashCustodyStatus === 'Cash Received (Pending Handover)' && (
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => {
+                                  setHandoverModal(adv);
+                                  setHandoverForm({ handoverNote: '', ackRef: '', ackConfirmed: true });
+                                  setError('');
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-petrol-700 hover:bg-petrol-800 text-white rounded-lg text-xs font-medium"
+                              >
+                                Confirm Handover to Employee
+                              </button>
+                              <button type="button" onClick={() => printHandoverSlip(adv)} className="text-xs font-semibold text-[#0d5965] hover:underline">Print slip</button>
+                            </div>
+                          )}
+                          {adv.cashCustodyStatus === 'Handed Over' && (
+                            <button type="button" onClick={() => printHandoverSlip(adv)} className="text-xs font-semibold text-[#0d5965] hover:underline">Print Cash Handover Slip</button>
                           )}
                           {adv.status === 'Disbursed' && (
                             <div className="flex items-center justify-end gap-2">
@@ -1465,6 +1586,61 @@ export default function EmployeeListPage() {
             >
               {submitting ? 'Submitting...' : 'Submit Request'}
             </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={!!cashModal} title="Record Cash Received" onClose={() => setCashModal(null)}>
+        <form onSubmit={handleCashReceived} className="space-y-4">
+          <p className="text-sm text-slate-600">Record hard cash received for {cashModal?.employee?.name}. Accounting posts automatically. No debit or credit picker is needed.</p>
+          {error && <div className="p-3 bg-red-50 text-red-600 text-sm rounded-lg">{error}</div>}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-500 mb-1">Amount (৳)</label>
+              <input required type="number" value={cashForm.amount} onChange={(e) => setCashForm({ ...cashForm, amount: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-500 mb-1">Payment mode</label>
+              <select value={cashForm.paymentMode} onChange={(e) => setCashForm({ ...cashForm, paymentMode: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="Hard Cash">Hard Cash</option>
+                <option value="Cash">Cash</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-500 mb-1">Cash source / custodian note</label>
+            <input value={cashForm.sourceNote} onChange={(e) => setCashForm({ ...cashForm, sourceNote: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. withdrawn from office cash by Karim" />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-500 mb-1">Receipt number (optional)</label>
+            <input value={cashForm.receiptNumber} onChange={(e) => setCashForm({ ...cashForm, receiptNumber: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t">
+            <button type="button" onClick={() => setCashModal(null)} className="px-4 py-2 text-sm bg-slate-100 rounded-lg">Cancel</button>
+            <button type="submit" disabled={submitting} className="px-4 py-2 text-sm bg-amber-600 text-white rounded-lg">{submitting ? 'Saving...' : 'Record Cash Received'}</button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={!!handoverModal} title="Confirm Handover to Employee" onClose={() => setHandoverModal(null)}>
+        <form onSubmit={handleHandover} className="space-y-4">
+          <p className="text-sm text-slate-600">Confirm that ৳{Number(handoverModal?.amount || 0).toLocaleString()} was physically handed to {handoverModal?.employee?.name}.</p>
+          {error && <div className="p-3 bg-red-50 text-red-600 text-sm rounded-lg">{error}</div>}
+          <div>
+            <label className="block text-xs font-medium text-slate-500 mb-1">Handover note</label>
+            <textarea rows={2} value={handoverForm.handoverNote} onChange={(e) => setHandoverForm({ ...handoverForm, handoverNote: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-500 mb-1">Employee acknowledgement / signature reference</label>
+            <input value={handoverForm.ackRef} onChange={(e) => setHandoverForm({ ...handoverForm, ackRef: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={handoverForm.ackConfirmed} onChange={(e) => setHandoverForm({ ...handoverForm, ackConfirmed: e.target.checked })} />
+            Employee confirmed receipt
+          </label>
+          <div className="flex justify-end gap-2 pt-3 border-t">
+            <button type="button" onClick={() => setHandoverModal(null)} className="px-4 py-2 text-sm bg-slate-100 rounded-lg">Cancel</button>
+            <button type="submit" disabled={submitting} className="px-4 py-2 text-sm bg-petrol-700 text-white rounded-lg">{submitting ? 'Saving...' : 'Confirm Handover to Employee'}</button>
           </div>
         </form>
       </Modal>

@@ -1,7 +1,7 @@
 // server/utils/dailyJobs.js
 //
 // In-process daily scheduler (Asia/Dhaka), checked once a minute:
-//   - daily report at DAILY_REPORT_TIME (default 21:00)
+//   - daily report at Settings time (default 19:00 Asia/Dhaka)
 //   - database backup at BACKUP_TIME (default 02:00)
 //   - land-seller payment reminders at LAND_REMINDER_TIME (default 08:00)
 // If the app was asleep at that minute (Passenger stops idle apps), the job
@@ -34,14 +34,23 @@ async function tick() {
   const now = T.hhmmToMinutes(T.nowHHMM(), 0);
 
   if (process.env.DAILY_REPORT_ENABLED !== 'false') {
-    const at = T.hhmmToMinutes(process.env.DAILY_REPORT_TIME, 21 * 60);
-    const { runDailyReport } = require('./dailyReport');
-    if (now >= at && doneToday.report !== today) {
-      const r = await runDailyReport({ date: today, trigger: 'schedule' });
+    let enabled = true;
+    let reportTime = process.env.DAILY_REPORT_TIME || '19:00';
+    try {
+      const settings = await require('./appSettings').loadSettings();
+      enabled = settings.dailyReportEnabled !== false;
+      if (settings.dailyReportTime) reportTime = settings.dailyReportTime;
+    } catch (err) {
+      console.error('Daily report settings:', err.message);
+    }
+    const at = T.hhmmToMinutes(reportTime, 19 * 60);
+    const { generateAndDispatchDailyAdminReport } = require('./dailyAdminReport');
+    if (enabled && now >= at && doneToday.report !== today) {
+      const r = await generateAndDispatchDailyAdminReport({ date: today, trigger: 'schedule' });
       if (r && !r.error) doneToday.report = today;
       if (!r?.skipped) console.log('Daily report sent:', JSON.stringify(r).slice(0, 300));
-    } else if (now < at && process.env.DAILY_REPORT_CATCHUP !== 'false' && doneToday.report !== `y:${today}`) {
-      const r = await runDailyReport({ date: T.addDays(today, -1), trigger: 'catchup' });
+    } else if (enabled && now < at && process.env.DAILY_REPORT_CATCHUP !== 'false' && doneToday.report !== `y:${today}`) {
+      const r = await generateAndDispatchDailyAdminReport({ date: T.addDays(today, -1), trigger: 'catchup' });
       doneToday.report = `y:${today}`;
       if (!r?.skipped) console.log('Missed daily report (yesterday) sent:', JSON.stringify(r).slice(0, 300));
     }

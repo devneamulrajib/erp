@@ -393,6 +393,8 @@ const CRM_SUBPAGES = [
 
 const SETTINGS_SUBPAGES = [
   { key: 'team-members', label: 'Team Members', icon: Users, route: '/settings/users' },
+  { key: 'daily-report', label: 'Daily Report & WhatsApp', icon: Settings, route: '/settings/daily-report' },
+  { key: 'daily-reports', label: 'Daily Reports', icon: FileBarChart2, route: '/settings/daily-reports' },
 ];
 
 const SELL_SUBPAGES = [

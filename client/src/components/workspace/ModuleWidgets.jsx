@@ -284,7 +284,7 @@ function SettingsWidget() {
           { label: 'Admins', value: formatCount(list.filter((u) => ['admin', 'superadmin'].includes(u.role)).length) },
         ];
       }}
-      links={[{ label: 'Team Members', to: '/settings/users' }]}
+      links={[{ label: 'Team Members', to: '/settings/users' }, { label: 'Daily Report & WhatsApp', to: '/settings/daily-report' }]}
     />
   );
 }
