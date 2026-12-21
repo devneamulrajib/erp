@@ -4,18 +4,19 @@ const DEFAULTS = {
   dailyReportEnabled: true,
   dailyReportTime: '19:00',
   dailyReportTimezone: 'Asia/Dhaka',
-  whatsappDeliveryMode: 'none', // none | meta | twilio | webhook
+  whatsappDeliveryMode: 'none', // none | meta | twilio | webhook | callmebot
   whatsappApiUrl: '',
   whatsappApiToken: '',
   whatsappPhoneNumberId: '',
   twilioAccountSid: '',
   twilioAuthToken: '',
   twilioFrom: '',
+  callmebotApiKey: '',
 };
 
-const SECRET_KEYS = new Set(['whatsappApiToken', 'twilioAuthToken']);
+const SECRET_KEYS = new Set(['whatsappApiToken', 'twilioAuthToken', 'callmebotApiKey']);
 const BOOL_KEYS = new Set(['dailyReportEnabled']);
-const MODES = new Set(['none', 'meta', 'twilio', 'webhook']);
+const MODES = new Set(['none', 'meta', 'twilio', 'webhook', 'callmebot']);
 
 function digitsOnly(n) {
   let d = String(n || '').replace(/\D/g, '');
@@ -67,13 +68,13 @@ function validateSettings(input = {}) {
   }
   if (input.whatsappDeliveryMode !== undefined) {
     const mode = String(input.whatsappDeliveryMode || 'none').trim().toLowerCase();
-    if (!MODES.has(mode)) return { error: 'WhatsApp delivery mode must be none, meta, twilio, or webhook' };
+    if (!MODES.has(mode)) return { error: 'WhatsApp delivery mode must be none, meta, twilio, webhook, or callmebot' };
     next.whatsappDeliveryMode = mode;
   }
   ['whatsappApiUrl', 'whatsappPhoneNumberId', 'twilioAccountSid', 'twilioFrom'].forEach((k) => {
     if (input[k] !== undefined) next[k] = String(input[k] || '').trim();
   });
-  ['whatsappApiToken', 'twilioAuthToken'].forEach((k) => {
+  ['whatsappApiToken', 'twilioAuthToken', 'callmebotApiKey'].forEach((k) => {
     if (input[k] !== undefined) next[k] = String(input[k] || '');
   });
   return { settings: next };
@@ -86,6 +87,7 @@ function maskSecrets(settings) {
     out[`${k}Set`] = v.length > 0;
     out[k] = v ? `${v.slice(0, 3)}••••${v.slice(-2)}` : '';
   });
+  out.hasCallmebotApiKey = !!out.callmebotApiKeySet;
   return out;
 }
 
@@ -118,7 +120,11 @@ async function saveSettings(input = {}) {
   const merged = { ...current };
   Object.keys(DEFAULTS).forEach((k) => {
     if (input[k] === undefined) return;
-    if (SECRET_KEYS.has(k) && String(input[k] || '').includes('••••')) return;
+    if (SECRET_KEYS.has(k)) {
+      const incoming = String(input[k] || '');
+      // Blank or already-masked values keep the stored secret.
+      if (!incoming.trim() || incoming.includes('••••')) return;
+    }
     merged[k] = input[k];
   });
   const checked = validateSettings(merged);

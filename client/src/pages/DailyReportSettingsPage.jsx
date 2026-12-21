@@ -4,25 +4,29 @@ import { MessageCircle, Save, Eye, Send, Loader2 } from 'lucide-react';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
 import {
-  getDailyReportSettings, saveDailyReportSettings, previewDailyReport, sendDailyReportNow,
+  getDailyReportSettings, saveDailyReportSettings, previewDailyReport, sendDailyReportNow, testWhatsAppDelivery,
 } from '../api/erpSettings';
 
 const todayDhaka = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
 
+const EMPTY_FORM = {
+  adminWhatsappNumber: '',
+  dailyReportEnabled: true,
+  dailyReportTime: '19:00',
+  dailyReportTimezone: 'Asia/Dhaka',
+  whatsappDeliveryMode: 'none',
+  whatsappApiUrl: '',
+  whatsappApiToken: '',
+  whatsappPhoneNumberId: '',
+  twilioAccountSid: '',
+  twilioAuthToken: '',
+  twilioFrom: '',
+  callmebotApiKey: '',
+  hasCallmebotApiKey: false,
+};
+
 export default function DailyReportSettingsPage() {
-  const [form, setForm] = useState({
-    adminWhatsappNumber: '',
-    dailyReportEnabled: true,
-    dailyReportTime: '19:00',
-    dailyReportTimezone: 'Asia/Dhaka',
-    whatsappDeliveryMode: 'none',
-    whatsappApiUrl: '',
-    whatsappApiToken: '',
-    whatsappPhoneNumberId: '',
-    twilioAccountSid: '',
-    twilioAuthToken: '',
-    twilioFrom: '',
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState('');
@@ -30,11 +34,19 @@ export default function DailyReportSettingsPage() {
   const [error, setError] = useState('');
   const [preview, setPreview] = useState(null);
 
+  const applySettings = (data) => {
+    setForm((cur) => ({
+      ...cur,
+      ...data,
+      callmebotApiKey: '',
+      hasCallmebotApiKey: !!(data.hasCallmebotApiKey || data.callmebotApiKeySet),
+    }));
+  };
+
   const load = async () => {
     setLoading(true);
     try {
-      const data = await getDailyReportSettings();
-      setForm((cur) => ({ ...cur, ...data }));
+      applySettings(await getDailyReportSettings());
     } catch (err) {
       setError(err.response?.data?.message || 'Could not load settings');
     } finally {
@@ -53,7 +65,7 @@ export default function DailyReportSettingsPage() {
     setMsg('');
     try {
       const saved = await saveDailyReportSettings(form);
-      setForm((cur) => ({ ...cur, ...saved }));
+      applySettings(saved);
       setMsg('Daily report and WhatsApp settings saved.');
     } catch (err) {
       setError(err.response?.data?.message || 'Could not save settings');
@@ -83,6 +95,31 @@ export default function DailyReportSettingsPage() {
       setMsg(r.whatsapp?.ok ? 'Report generated and sent.' : (r.whatsapp?.skipped || 'Report archived. Use Send via WhatsApp if no API is configured.'));
     } catch (err) {
       setError(err.response?.data?.message || 'Could not generate the report');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const sendTestWhatsApp = async () => {
+    setBusy('test');
+    setError('');
+    setMsg('');
+    try {
+      const result = await testWhatsAppDelivery({
+        whatsappDeliveryMode: form.whatsappDeliveryMode,
+        adminWhatsappNumber: form.adminWhatsappNumber,
+        callmebotApiKey: form.callmebotApiKey,
+        whatsappApiToken: form.whatsappApiToken,
+        whatsappPhoneNumberId: form.whatsappPhoneNumberId,
+        whatsappApiUrl: form.whatsappApiUrl,
+        twilioAccountSid: form.twilioAccountSid,
+        twilioAuthToken: form.twilioAuthToken,
+        twilioFrom: form.twilioFrom,
+      });
+      if (result.ok) setMsg(result.message || 'Test WhatsApp delivered.');
+      else setError(result.message || 'Test WhatsApp failed.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not send the test WhatsApp');
     } finally {
       setBusy('');
     }
@@ -139,6 +176,7 @@ export default function DailyReportSettingsPage() {
                   <option value="meta">Meta WhatsApp Cloud API</option>
                   <option value="twilio">Twilio</option>
                   <option value="webhook">Custom webhook URL</option>
+                  <option value="callmebot">CallMeBot (Free — direct to WhatsApp inbox)</option>
                 </select>
               </div>
               {form.whatsappDeliveryMode === 'meta' && (
@@ -160,12 +198,38 @@ export default function DailyReportSettingsPage() {
                   <input value={form.whatsappApiToken || ''} onChange={(e) => set('whatsappApiToken', e.target.value)} placeholder="Webhook token (optional)" className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
                 </div>
               )}
+              {form.whatsappDeliveryMode === 'callmebot' && (
+                <div className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-500">CallMeBot API Key</label>
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={form.callmebotApiKey || ''}
+                      onChange={(e) => set('callmebotApiKey', e.target.value)}
+                      placeholder={form.hasCallmebotApiKey ? 'Saved key on file — leave blank to keep it' : 'Paste the API key from CallMeBot'}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                    />
+                    {form.hasCallmebotApiKey && (
+                      <p className="mt-1 text-xs font-medium text-emerald-700">A CallMeBot API key is already saved.</p>
+                    )}
+                  </div>
+                  <ol className="list-decimal space-y-1 pl-4 text-xs text-slate-600">
+                    <li>Add the CallMeBot contact in WhatsApp.</li>
+                    <li>Send <span className="font-medium text-slate-800">I allow callmebot to send me messages</span>.</li>
+                    <li>Paste the returned API key here, then save.</li>
+                  </ol>
+                </div>
+              )}
               <div className="flex flex-wrap gap-2 pt-2">
                 <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-petrol-700 px-4 py-2 text-sm font-medium text-white">
                   {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save settings
                 </button>
                 <button type="button" onClick={runPreview} disabled={!!busy} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm">
                   {busy === 'preview' ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />} Preview Today&apos;s Report
+                </button>
+                <button type="button" onClick={sendTestWhatsApp} disabled={!!busy} className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800">
+                  {busy === 'test' ? <Loader2 size={14} className="animate-spin" /> : <MessageCircle size={14} />} Send Test WhatsApp
                 </button>
                 <button type="button" onClick={sendNow} disabled={!!busy} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm">
                   {busy === 'send' ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Generate & Send Now

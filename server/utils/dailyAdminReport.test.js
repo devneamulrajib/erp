@@ -107,6 +107,7 @@ describe('admin WhatsApp and daily report settings', () => {
     });
     assert.equal(ok.settings.dailyReportTime, '19:00');
     assert.equal(ok.settings.adminWhatsappNumber, '+8801711000000');
+    assert.equal(validateSettings({ whatsappDeliveryMode: 'callmebot' }).settings.whatsappDeliveryMode, 'callmebot');
   });
 
   it('builds a 1-click wa.me share link', () => {
