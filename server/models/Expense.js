@@ -3,6 +3,7 @@ const sequelize = require('../config/db');
 
 const Expense = sequelize.define('Expense', {
   project: DataTypes.STRING,
+  projectId: { type: DataTypes.INTEGER, allowNull: true },
   category: DataTypes.STRING,
   // Links this expense to an office BudgetCategory (Utilities, Stationery,
   // etc.) so it can be tracked against a MonthlyBudget allocation. Nullable

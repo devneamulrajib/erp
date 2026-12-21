@@ -178,6 +178,8 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       amount: totalDebit,
       attachment: req.file ? `/uploads/vouchers/${req.file.filename}` : '',
       addedBy: req.user?.name || 'Admin',
+      // Manual payment/receipt vouchers post immediately; reports only include approved rows.
+      status: 'approved',
     });
 
     for (const e of entries) {

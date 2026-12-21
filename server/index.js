@@ -168,6 +168,8 @@ app.use('/api/budget-categories', require('./routes/budgetCategory'));
 app.use('/api/monthly-budgets', require('./routes/monthlyBudget'));
 app.use('/api/bank-accounts', require('./routes/bankAccount'));
 app.use('/api/vouchers', require('./routes/voucher'));
+app.use('/api/payment-vouchers', require('./routes/paymentVoucher'));
+app.use('/api/receipt-vouchers', require('./routes/receiptVoucher'));
 app.use('/api/journal-vouchers', require('./routes/journalVoucher'));
 app.use('/api/contra-vouchers', require('./routes/contraVoucher'));
 app.use('/api/accounting-reports', require('./routes/accountingReports'));

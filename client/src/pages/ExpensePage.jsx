@@ -23,6 +23,7 @@ export default function ExpensePage() {
   const [categories, setCategories] = useState([]);
 
   const [project, setProject] = useState('');
+  const [projectId, setProjectId] = useState('');
   const [category, setCategory] = useState('');
   const [drAccount, setDrAccount] = useState('');
   const [crAccount, setCrAccount] = useState('');
@@ -54,7 +55,10 @@ export default function ExpensePage() {
     const q = searchParams.get('project');
     if (!q || !projects.length) return;
     const match = projects.find((p) => String(p.id) === String(q) || p.name === q || p.code === q);
-    if (match) setProject(match.name || '');
+    if (match) {
+      setProject(match.name || '');
+      setProjectId(String(match.id));
+    }
   }, [id, searchParams, projects]);
 
 
@@ -68,6 +72,7 @@ export default function ExpensePage() {
     if (!isEdit) return;
     getExpense(id).then((e) => {
       setProject(e.project || '');
+      setProjectId(e.projectId ? String(e.projectId) : '');
       setCategory(e.category || '');
       setDrAccount(e.drAccount || '');
       setCrAccount(e.crAccount || '');
@@ -90,7 +95,7 @@ export default function ExpensePage() {
     }
     setSubmitting(true);
     try {
-      const payload = { project, category, drAccount, crAccount, amount, reference, date, attachmentFile };
+      const payload = { project, projectId: projectId || undefined, category, drAccount, crAccount, amount, reference, date, attachmentFile };
       if (isEdit) {
         await updateExpense(id, payload);
       } else {
@@ -150,9 +155,17 @@ export default function ExpensePage() {
                 <input value={reference} readOnly className={`${inputClass} bg-slate-50 text-slate-500`} />
               </Field>
               <Field label="Project">
-                <select value={project} onChange={(e) => setProject(e.target.value)} className={inputClass}>
+                <select
+                  value={projectId || projects.find((p) => p.name === project)?.id || ''}
+                  onChange={(e) => {
+                    const match = projects.find((p) => String(p.id) === e.target.value);
+                    setProjectId(e.target.value);
+                    setProject(match?.name || '');
+                  }}
+                  className={inputClass}
+                >
                   <option value="">Select Project</option>
-                  {projects.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </Field>
             </div>

@@ -241,9 +241,9 @@ async function projectOverview(id, query = {}) {
     rows(FundRequisition, { projectId: pid }),
     rows(MaterialRequisition, { projectId: pid }),
     rows(ServiceRequisition, { projectId: pid }),
-    rows(Expense, { project: project.name }),
-    rows(PaymentVoucher, { project: project.name }),
-    rows(Agreement, { project: project.name }),
+    rows(Expense, { [Op.or]: [{ projectId: pid }, { project: project.name }] }),
+    rows(PaymentVoucher, { [Op.or]: [{ projectId: pid }, { project: project.name }] }),
+    rows(Agreement, { [Op.or]: [{ projectId: pid }, { project: project.name }] }),
     rows(ContractorBill, { projectId: pid }),
     rows(LabourBill, { projectId: pid }),
   ]);

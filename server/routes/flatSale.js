@@ -7,6 +7,7 @@ const {
   Flat, Project, Site, ChartOfAccount,
 } = require('../models/associations');
 const CrmClient = require('../models/CrmClient');
+const { syncFlatSale, unpost, safeSync } = require('../utils/operationalPosting');
 
 function generateCode() {
   return 'Sale' + Math.floor(1000000 + Math.random() * 9000000);
@@ -132,6 +133,7 @@ router.put('/:saleId/installments/:installmentId/pay', auth, async (req, res) =>
     sale.paid = (Number(sale.paid) || 0) + numAmount;
     sale.due = sale.grandTotal - sale.paid;
     await sale.save();
+    await safeSync('flatSale', () => syncFlatSale(sale, { addedBy: req.user?.name }));
 
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
     res.json(populated);
@@ -257,6 +259,7 @@ router.post('/', auth, async (req, res) => {
         await FlatSaleInstallment.create({ ...inst, flatSaleId: sale.id });
       }
     }
+    await safeSync('flatSale', () => syncFlatSale(sale, { addedBy: req.user?.name }));
 
     if (flatDoc) {
       flatDoc.status = 'Booked';
@@ -312,6 +315,7 @@ router.put('/:id', auth, async (req, res) => {
     sale.due = sale.grandTotal - (Number(sale.paid) || 0);
 
     await sale.save();
+    await safeSync('flatSale', () => syncFlatSale(sale, { addedBy: req.user?.name }));
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
     res.json(populated);
   } catch (err) {
@@ -325,6 +329,7 @@ router.delete('/:id', auth, async (req, res) => {
     if (!sale) return res.status(404).json({ message: 'Not found' });
 
     const flatId = sale.flatId;
+    await safeSync('flatSale', () => unpost('flatSale', sale.id));
     await sale.destroy();
 
     if (flatId) {

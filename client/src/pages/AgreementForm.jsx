@@ -20,6 +20,7 @@ export default function AgreementForm() {
   const [projects, setProjects] = useState([]);
   const [date, setDate] = useState('');
   const [project, setProject] = useState('');
+  const [projectId, setProjectId] = useState('');
   const [reference, setReference] = useState('');
   const [title, setTitle] = useState('');
   const [termsConditions, setTermsConditions] = useState('');
@@ -39,7 +40,10 @@ export default function AgreementForm() {
     const q = searchParams.get('project');
     if (!q || !projects.length) return;
     const match = projects.find((p) => String(p.id) === String(q) || p.name === q || p.code === q);
-    if (match) setProject(match.name || '');
+    if (match) {
+      setProject(match.name || '');
+      setProjectId(String(match.id));
+    }
   }, [id, searchParams, projects]);
 
 
@@ -50,6 +54,7 @@ export default function AgreementForm() {
       const a = res.data;
       setDate(a.date ? a.date.slice(0, 10) : '');
       setProject(a.project || '');
+      setProjectId(a.projectId ? String(a.projectId) : '');
       setReference(a.reference || '');
       setTitle(a.title || '');
       setTermsConditions(a.termsConditions || '');
@@ -102,7 +107,7 @@ export default function AgreementForm() {
     setSubmitting(true);
     setError(null);
     const payload = {
-      date, project, reference, title, termsConditions, footer,
+      date, project, projectId: projectId || undefined, reference, title, termsConditions, footer,
       parties: parties.filter((p) => Object.values(p).some((v) => v)),
       payments: payments.filter((p) => p.details || p.amount),
     };
@@ -121,7 +126,7 @@ export default function AgreementForm() {
     }
   }
 
-  const projectOptions = projects.map((p) => ({ value: p.name, label: p.name }));
+  const projectOptions = projects.map((p) => ({ value: String(p.id), label: p.name }));
 
   return (
     <div className="min-h-screen w-full bg-gray-50 text-left">
@@ -175,7 +180,16 @@ export default function AgreementForm() {
               </div>
               <div>
                 <label className="block text-sm text-gray-600 mb-1.5">Project</label>
-                <SearchableSelect options={projectOptions} value={project} onChange={setProject} placeholder="Select Project" />
+                <SearchableSelect
+                  options={projectOptions}
+                  value={projectId || (projects.find((p) => p.name === project)?.id ? String(projects.find((p) => p.name === project).id) : '')}
+                  onChange={(value) => {
+                    const match = projects.find((p) => String(p.id) === String(value));
+                    setProjectId(value || '');
+                    setProject(match?.name || '');
+                  }}
+                  placeholder="Select Project"
+                />
               </div>
               <div>
                 <label className="block text-sm text-gray-600 mb-1.5">Reference</label>

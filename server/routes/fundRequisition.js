@@ -10,6 +10,7 @@ const sequelize = require('../config/db');
 const {
   FundRequisition, FundRequisitionPayment, FundRequisitionApproval, Project, Site, User,
 } = require('../models/associations');
+const { syncFundRequisition, unpost, safeSync } = require('../utils/operationalPosting');
 
 // Tells admins (bell + phone push) about a new request from a non-admin user. Never throws.
 const notifyAdminOfRequest = (req, ...args) => {
@@ -308,6 +309,7 @@ router.post('/:id/reject', auth, requireFundSettler, async (req, res) => {
     if (!reason) return res.status(400).json({ message: 'A rejection reason is required' });
 
     await FundRequisition.update({ rejected: true, rejectReason: reason }, { where: { id: existing.id } });
+    await safeSync('fundRequisition', () => unpost('fundRequisition', existing.id));
     res.json(await loadOne(existing.id));
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -364,6 +366,7 @@ router.post('/:id/payments', auth, requireFundSettler, async (req, res) => {
     await requisition.save({ transaction: t });
 
     await t.commit();
+    await safeSync('fundRequisition', () => syncFundRequisition(requisition, { addedBy: req.user?.name }));
     res.json(await loadOne(requisition.id));
   } catch (err) {
     await t.rollback().catch(() => {});
@@ -383,6 +386,7 @@ router.post('/:id/cancel', auth, requireFundSettler, async (req, res) => {
     if (!reason) return res.status(400).json({ message: 'A cancellation reason is required' });
 
     await FundRequisition.update({ cancelled: true, cancelReason: reason }, { where: { id: req.params.id } });
+    await safeSync('fundRequisition', () => unpost('fundRequisition', req.params.id));
     res.json(await loadOne(req.params.id));
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -478,6 +482,7 @@ router.delete('/:id', auth, async (req, res) => {
       return res.status(409).json({ message: 'Approved or paid requisitions cannot be deleted. Cancel it instead.' });
     }
     await FundRequisitionApproval.destroy({ where: { fundRequisitionId: existing.id } });
+    await safeSync('fundRequisition', () => unpost('fundRequisition', existing.id));
     await FundRequisition.destroy({ where: { id: existing.id } });
     res.json({ deleted: true });
   } catch (err) {

@@ -5,7 +5,7 @@ const fs = require('fs');
 const auth = require('../middleware/auth');
 const { Op } = require('sequelize');
 const {
-  Expense, ExpenseApproval, Voucher, VoucherEntry, ChartOfAccount, Project,
+  Expense, ExpenseApproval, Voucher, VoucherEntry,
 } = require('../models/associations');
 const {
   loadExpenseAccountScope,
@@ -13,6 +13,8 @@ const {
   assertNonOfficeCredit,
   createNonOfficeExpenseAccount,
 } = require('../utils/expenseAccountScope');
+const { resolveProjectLink } = require('../utils/projectLink');
+const { syncExpense, unpost } = require('../utils/operationalPosting');
 
 const uploadDir = path.join(__dirname, '..', 'uploads', 'expenses');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -31,68 +33,13 @@ async function generateReference() {
   return `EXP${String(count + 1).padStart(5, '0')}`;
 }
 
-async function generateVoucherNo() {
-  const d = new Date();
-  const yy = String(d.getFullYear()).slice(-2);
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  const fullPrefix = `EV${yy}${mm}${dd}`;
-  const count = await Voucher.count({ where: { voucherNo: { [Op.like]: `${fullPrefix}%` } } });
-  return `${fullPrefix}-${String(count + 1).padStart(4, '0')}`;
-}
-
-// drAccount/crAccount and project are stored on Expense as plain names
-// (matching the dropdowns in ExpensePage.jsx), so resolve them to real
-// ChartOfAccount/Project ids before writing ledger entries.
-async function resolveAccountId(name) {
-  if (!name) return null;
-  const acc = await ChartOfAccount.findOne({ where: { name } });
-  return acc ? acc.id : null;
-}
-async function resolveProjectId(name) {
-  if (!name) return null;
-  const proj = await Project.findOne({ where: { name } });
-  return proj ? proj.id : null;
-}
-
 // Creates or refreshes the Voucher + 2 VoucherEntry rows backing one
 // Expense record, so it posts into the general ledger (Trial Balance,
-// Balance Sheet, Income Statement, Day Book). No bankId is set here —
-// the Expense form has no Bank field, so these never appear in Bank
-// Reconciliation or Cash/Bank Books.
+// Balance Sheet, Income Statement, Day Book). Pending / rejected expenses
+// stay off the approved books. bankId is filled from the Paid From account
+// when that account is a Bank/Cash book.
 async function syncExpenseVoucher(expense, req) {
-  const drAccountId = await resolveAccountId(expense.drAccount);
-  const crAccountId = await resolveAccountId(expense.crAccount);
-  if (!drAccountId || !crAccountId) {
-    throw new Error('Debit/Credit account not found in Chart of Accounts — please re-select from the dropdown');
-  }
-  const projectId = await resolveProjectId(expense.project);
-
-  let voucher = expense.voucherId ? await Voucher.findByPk(expense.voucherId) : null;
-  if (!voucher) {
-    voucher = await Voucher.create({
-      voucherNo: await generateVoucherNo(),
-      type: 'Expense',
-      addedBy: req.user?.name || 'Admin',
-    });
-    expense.voucherId = voucher.id;
-  }
-
-  voucher.date = expense.date;
-  voucher.projectId = projectId;
-  voucher.narration = expense.category || '';
-  voucher.reference = expense.reference;
-  voucher.amount = Number(expense.amount);
-  voucher.attachment = expense.attachment || '';
-  if (req.body?.paymentMethod) voucher.paymentMethod = String(req.body.paymentMethod).slice(0, 40);
-  if (req.body?.paymentRef) voucher.chequeReceiptNo = String(req.body.paymentRef).slice(0, 80);
-  await voucher.save();
-
-  await VoucherEntry.destroy({ where: { voucherId: voucher.id } });
-  await VoucherEntry.create({ accountId: drAccountId, debit: Number(expense.amount), credit: 0, voucherId: voucher.id });
-  await VoucherEntry.create({ accountId: crAccountId, debit: 0, credit: Number(expense.amount), voucherId: voucher.id });
-
-  return voucher;
+  return syncExpense(expense, { addedBy: req.user?.name || 'Admin' });
 }
 
 const listInclude = [
@@ -133,9 +80,12 @@ router.post('/quick-account', auth, async (req, res) => {
 // GET /
 router.get('/', auth, async (req, res) => {
   try {
-    const { project, drAccount, crAccount, from, to } = req.query;
+    const { project, projectId, drAccount, crAccount, from, to } = req.query;
     const where = {};
-    if (project) where.project = project;
+    if (projectId) where.projectId = projectId;
+    else if (project) {
+      where[Op.or] = [{ project }, { projectId: project }];
+    }
     if (drAccount) where.drAccount = drAccount;
     if (crAccount) where.crAccount = crAccount;
     if (from || to) {
@@ -177,7 +127,7 @@ const notifyAdminOfRequest = (req, ...args) => {
 
 router.post('/', auth, upload.single('attachment'), async (req, res) => {
   try {
-    const { project, category, drAccount, crAccount, amount, reference, date } = req.body;
+    const { project, projectId, category, drAccount, crAccount, amount, reference, date } = req.body;
 
     if (!drAccount || !crAccount || !amount) {
       return res.status(400).json({ message: 'Debit account, Credit account and Amount are required' });
@@ -192,8 +142,10 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       return res.status(scopeErr.status || 400).json({ message: scopeErr.message });
     }
 
+    const link = await resolveProjectLink({ projectId, project });
     const expense = await Expense.create({
-      project: project || '',
+      project: link.project || '',
+      projectId: link.projectId,
       category: category || '',
       drAccount,
       crAccount,
@@ -239,12 +191,15 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
       return res.status(403).json({ message: 'Approved expenses cannot be edited by an Accountant. Contact Admin.' });
     }
 
-    const fields = ['project', 'category', 'drAccount', 'crAccount', 'amount', 'reference', 'date'];
+    const fields = ['project', 'projectId', 'category', 'drAccount', 'crAccount', 'amount', 'reference', 'date'];
     if (!isNonAdmin) fields.push('status'); // Only Admin can change status directly
 
     fields.forEach((key) => {
       if (req.body[key] !== undefined) expense[key] = req.body[key];
     });
+    const link = await resolveProjectLink({ projectId: expense.projectId, project: expense.project });
+    expense.projectId = link.projectId;
+    expense.project = link.project || expense.project || '';
     try {
       await assertNonOfficeDebit(expense.drAccount);
       await assertNonOfficeCredit(expense.crAccount);
@@ -285,8 +240,10 @@ router.delete('/:id', auth, async (req, res) => {
       return res.status(403).json({ message: 'Approved expenses cannot be deleted by an Accountant. Contact Admin.' });
     }
 
+    await unpost('expense', expense.id);
     if (expense.voucherId) {
-      await Voucher.destroy({ where: { id: expense.voucherId } }); // cascades to its VoucherEntry rows
+      await VoucherEntry.destroy({ where: { voucherId: expense.voucherId } });
+      await Voucher.destroy({ where: { id: expense.voucherId } });
     }
     await expense.destroy();
     res.json({ deleted: true });

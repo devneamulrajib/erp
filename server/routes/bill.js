@@ -8,6 +8,7 @@ const fs = require('fs');
 const { PassThrough } = require('stream');
 const nodemailer = require('nodemailer');
 const { Bill, BillLineItem, BillPayment, BillApproval, ChartOfAccount, Project } = require('../models/associations');
+const { syncBill, unpost, safeSync } = require('../utils/operationalPosting');
 const { buildBillPdf } = require('../utils/billPdf');
 
 function generateCode() {
@@ -196,6 +197,7 @@ router.patch('/:id/status', auth, async (req, res) => {
 
     bill.status = status;
     await bill.save();
+    await safeSync('bill', () => syncBill(bill, { addedBy: req.user?.name }));
     res.json(bill);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -282,6 +284,7 @@ router.post('/', auth, async (req, res) => {
     }
     await BillApproval.create({ name: 'Admin', approved: false, billId: bill.id });
     await syncPurchaseOrderPaymentStatus(bill);
+    await safeSync('bill', () => syncBill(bill, { addedBy: req.user?.name }));
 
     const populated = await Bill.findByPk(bill.id, {
       include: [{ model: ChartOfAccount, attributes: ['name'] }, { model: Project, attributes: ['name'] }, ...includeAll],
@@ -358,6 +361,7 @@ router.put('/:id', auth, async (req, res) => {
 
     await bill.save();
     await syncPurchaseOrderPaymentStatus(bill);
+    await safeSync('bill', () => syncBill(bill, { addedBy: req.user?.name }));
     const populated = await Bill.findByPk(bill.id, {
       include: [{ model: ChartOfAccount, attributes: ['name'] }, { model: Project, attributes: ['name'] }, ...includeAll],
     });
@@ -372,6 +376,7 @@ router.delete('/:id', auth, async (req, res) => {
   try {
     const deleted = await Bill.destroy({ where: { id: req.params.id } });
     if (!deleted) return res.status(404).json({ message: 'Not found' });
+    await safeSync('bill', () => unpost('bill', req.params.id));
     res.json({ deleted: true });
   } catch (err) {
     res.status(500).json({ message: err.message });

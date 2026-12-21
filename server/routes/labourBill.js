@@ -7,6 +7,7 @@ const fs = require('fs');
 const {
   LabourBill, LabourBillItem, LabourBillApproval, Party, ChartOfAccount, Project,
 } = require('../models/associations');
+const { syncLabourBill, unpost, safeSync } = require('../utils/operationalPosting');
 
 const uploadDir = path.join(__dirname, '..', 'uploads', 'labour-bills');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -135,6 +136,7 @@ router.post('/', auth, async (req, res) => {
       await LabourBillItem.create({ ...it, itemId: it.item, labourBillId: bill.id });
     }
     await LabourBillApproval.create({ name: 'Admin', approved: false, labourBillId: bill.id });
+    await safeSync('labourBill', () => syncLabourBill(bill, { addedBy: req.user?.name }));
 
     const populated = await LabourBill.findByPk(bill.id, { include: includeList });
     res.status(201).json(populated);
@@ -169,6 +171,7 @@ router.put('/:id', auth, async (req, res) => {
     Object.assign(bill, totals);
 
     await bill.save();
+    await safeSync('labourBill', () => syncLabourBill(bill, { addedBy: req.user?.name }));
     const populated = await LabourBill.findByPk(bill.id, { include: includeList });
     res.json(populated);
   } catch (err) {
@@ -198,6 +201,7 @@ router.patch('/:id/status', auth, async (req, res) => {
     }
 
     await bill.save();
+    await safeSync('labourBill', () => syncLabourBill(bill, { addedBy: req.user?.name }));
     const populated = await LabourBill.findByPk(bill.id, { include: includeList });
     res.json(populated);
   } catch (err) {
@@ -235,6 +239,7 @@ router.delete('/:id', auth, async (req, res) => {
   try {
     const deleted = await LabourBill.destroy({ where: { id: req.params.id } });
     if (!deleted) return res.status(404).json({ message: 'Not found' });
+    await safeSync('labourBill', () => unpost('labourBill', req.params.id));
     res.json({ deleted: true });
   } catch (err) {
     res.status(500).json({ message: err.message });

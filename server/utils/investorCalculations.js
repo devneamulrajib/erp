@@ -8,6 +8,26 @@ const {
   LabourBill,
   Project,
 } = require('../models/associations');
+const InvestmentReceipt = require('../models/InvestmentReceipt');
+
+const num = (v) => Number(v) || 0;
+
+function completedPayments(payments) {
+  return (payments || []).filter((p) => {
+    const status = String(p.status || 'completed').toLowerCase();
+    return status === 'completed' || status === '';
+  });
+}
+
+// Actual cash collected from the investor. If no receipt rows exist yet
+// (legacy investments), fall back to the promised principal so old records
+// do not drop to zero overnight.
+function receivedCash(receipts, principalAmount) {
+  if (Array.isArray(receipts) && receipts.length) {
+    return receipts.reduce((sum, row) => sum + num(row.amount), 0);
+  }
+  return num(principalAmount);
+}
 
 /**
  * Sums one column for a project. If the model or column doesn't exist
@@ -50,7 +70,12 @@ async function computeProjectFinancials(projectId) {
     // Revenue
     safeSum('Sale', Sale, 'grandTotal', byProjectId),
     // Costs
-    safeSum('Expense', Expense, 'amount', { project: { [Op.in]: expenseKeys } }),
+    safeSum('Expense', Expense, 'amount', {
+      [Op.or]: [
+        { projectId },
+        { project: { [Op.in]: expenseKeys } },
+      ],
+    }),
     safeSum('Purchase', Purchase, 'grandTotal', byProjectId),
     safeSum('ContractorBill', ContractorBill, 'grandTotal', byProjectId),
     safeSum('LabourBill', LabourBill, 'grandTotal', byProjectId),
@@ -89,16 +114,29 @@ async function getProjectFinancials(projectId) {
 /**
  * Calculates complete ROI and balance breakdown for an individual investment
  */
-async function computeInvestmentMetrics(investment, paymentsList = null) {
-  const principal = Number(investment.principalAmount) || 0;
+async function computeInvestmentMetrics(investment, paymentsList = null, receiptsList = null) {
+  const committed = Number(investment.principalAmount) || 0;
 
   let payments = paymentsList;
   if (!payments) {
     payments =
       typeof investment.getPayments === 'function' ? await investment.getPayments() : [];
   }
+  payments = completedPayments(payments);
 
-  // 1. Payments already made to the investor
+  let receipts = receiptsList;
+  if (!receipts) {
+    try {
+      receipts = await InvestmentReceipt.findAll({ where: { investmentId: investment.id } });
+    } catch (err) {
+      console.warn(`[investorCalculations] InvestmentReceipt skipped: ${err.message}`);
+      receipts = [];
+    }
+  }
+
+  const principal = receivedCash(receipts, committed);
+
+  // 1. Completed payments already made to the investor
   const principalPaid = payments.reduce((acc, p) => acc + (Number(p.principalPaid) || 0), 0);
   const profitPaid = payments.reduce((acc, p) => acc + (Number(p.profitPaid) || 0), 0);
   const totalPaid = principalPaid + profitPaid;
@@ -132,6 +170,8 @@ async function computeInvestmentMetrics(investment, paymentsList = null) {
   const actualRoi = principal > 0 ? ((profitGenerated / principal) * 100).toFixed(2) : '0.00';
 
   return {
+    committed,
+    received: principal,
     principal,
     projectRevenue: financials.revenue,
     projectExpenses: financials.expenses,
@@ -154,4 +194,6 @@ async function computeInvestmentMetrics(investment, paymentsList = null) {
 module.exports = {
   getProjectFinancials,
   computeInvestmentMetrics,
+  completedPayments,
+  receivedCash,
 };

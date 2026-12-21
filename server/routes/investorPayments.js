@@ -483,6 +483,7 @@ router.post(
       code: payment.paymentCode,
       investmentCode: investment.investmentCode,
       createdBy: who(req),
+      projectId: investment.projectId || null,
     });
 
     const kind = type === 'principal_return' ? 'capital return' : type === 'combined' ? 'capital + profit' : 'profit payout';
@@ -566,6 +567,7 @@ router.post(
       code: receipt.receiptCode,
       investmentCode: investment.investmentCode,
       createdBy: who(req),
+      projectId: investment.projectId || null,
     });
 
     await safeLog(

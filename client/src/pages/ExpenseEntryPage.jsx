@@ -104,6 +104,7 @@ export default function ExpenseEntryPage() {
   const [addingAccount, setAddingAccount] = useState(false);
 
   const [project, setProject] = useState('');
+  const [projectId, setProjectId] = useState('');
   const [spentOn, setSpentOn] = useState('');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
@@ -331,6 +332,7 @@ export default function ExpenseEntryPage() {
     try {
       const result = await createExpense({
         project,
+        projectId: projectId || undefined,
         category: note.trim() || spentOn,
         drAccount: spentOn,
         crAccount,
@@ -404,9 +406,17 @@ export default function ExpenseEntryPage() {
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <label>
                     <span className={labelClass}>Project or site</span>
-                    <select value={project} onChange={(e) => setProject(e.target.value)} className={inputClass}>
+                    <select
+                      value={projectId}
+                      onChange={(e) => {
+                        const match = projects.find((p) => String(p.id) === e.target.value);
+                        setProjectId(e.target.value);
+                        setProject(match?.name || '');
+                      }}
+                      className={inputClass}
+                    >
                       <option value="">Company, not a project</option>
-                      {projects.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
+                      {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                   </label>
                   <label>
