@@ -112,13 +112,13 @@ export default function ContraVoucherListPage() {
                 <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="input" />
               </div>
             </Field>
-            <Field label="Debit Accounts">
+            <Field label="Transfer To">
               <select value={debitAccount} onChange={(e) => setDebitAccount(e.target.value)} className="input">
                 <option value="">Select Chart Of Account</option>
                 {accounts.map((a) => <option key={a._id} value={a.name}>{a.name}</option>)}
               </select>
             </Field>
-            <Field label="Credit Accounts">
+            <Field label="Transfer From">
               <select value={creditAccount} onChange={(e) => setCreditAccount(e.target.value)} className="input">
                 <option value="">Select Chart Of Account</option>
                 {accounts.map((a) => <option key={a._id} value={a.name}>{a.name}</option>)}
@@ -158,7 +158,7 @@ export default function ContraVoucherListPage() {
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 whitespace-nowrap">
-                {['SL', 'Date', 'Type', 'Code', 'Debit', 'Credit', 'Total', 'Comment',
+                {['SL', 'Date', 'Type', 'Code', 'Transfer To', 'Transfer From', 'Total', 'Comment',
                   'Added By', 'Edited By', 'Approve', 'Attachment', 'Status', 'Action'].map((h) => (
                   <th key={h} className="px-3 py-2 text-left font-medium">{h}</th>
                 ))}

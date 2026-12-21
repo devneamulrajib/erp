@@ -43,7 +43,6 @@ const SECTIONS = [
     ['Expenses', '/accounts-module/expense_list', Receipt],
     ['Receipts', '/accounts-module/receipt-list', Receipt],
     ['Payments', '/accounts-module/payment-list', Receipt],
-    ['Journal', '/accounts-module/journal_list', Calculator],
     ['Office Expense', '/accounts-module/office-expense-list', Receipt],
     ['Day Book', '/accounts-module/reports/day-book', BarChart3],
     ['Balance Sheet', '/accounts-module/reports/balance-sheet', BarChart3],

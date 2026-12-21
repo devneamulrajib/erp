@@ -388,8 +388,8 @@ function UsageDetail({ row, employees }) {
         <Detail label="Project" value={named(projectOf(row)) || '\u2014'} />
         <Detail label="Title of work" value={row.titleOfWork || '\u2014'} />
         <Detail label="Task" value={row.task || '\u2014'} />
-        <Detail label="Credit ledger" value={row.creditLedger || '\u2014'} />
-        <Detail label="Debit ledger" value={row.debitLedger || '\u2014'} />
+        <Detail label="Stock account" value={row.creditLedger || '\u2014'} />
+        <Detail label="Cost account" value={row.debitLedger || '\u2014'} />
         <Detail label="Purchase / GRN" value={row.purchaseRef || '\u2014'} />
         <Detail label="Added by" value={row.addedBy || '\u2014'} />
       </dl>

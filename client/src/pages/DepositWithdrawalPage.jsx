@@ -293,7 +293,7 @@ export default function DepositWithdrawalPage() {
 
             <div className={`${cardClass} overflow-hidden`}>
               <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5">
-                <h2 className="m-0 text-base font-bold text-slate-900">Journal Entry <span className="font-medium text-slate-500">(Auto Generated)</span></h2>
+                <h2 className="m-0 text-base font-bold text-slate-900">Posted automatically</h2>
                 {journal && <StatusPill status={journal.status} />}
               </div>
               {journal ? (
@@ -313,8 +313,8 @@ export default function DepositWithdrawalPage() {
                       <thead>
                         <tr className="bg-slate-100 text-left text-xs font-semibold text-slate-700">
                           <th className="px-3 py-2">Account Head</th>
-                          <th className="px-3 py-2 text-right">Debit (৳)</th>
-                          <th className="px-3 py-2 text-right">Credit (৳)</th>
+                          <th className="px-3 py-2 text-right">Money in (৳)</th>
+                          <th className="px-3 py-2 text-right">Money out (৳)</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200">
@@ -347,13 +347,13 @@ export default function DepositWithdrawalPage() {
                         onClick={() => navigate(journal.kind === 'deposit' ? '/accounts-module/receipt-list' : '/accounts-module/payment-list')}
                         className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                       >
-                        <BookOpen size={14} /> View Journal
+                        <BookOpen size={14} /> View voucher
                       </button>
                     </div>
                   </div>
                 </div>
               ) : (
-                <p className="px-5 py-8 text-center text-sm text-slate-500">Post a transaction (or click one in Recent Transactions) to see its journal entry.</p>
+                <p className="px-5 py-8 text-center text-sm text-slate-500">Post a transaction (or click one in Recent Transactions) to see the automatic ledger posting.</p>
               )}
             </div>
           </div>

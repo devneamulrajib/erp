@@ -237,8 +237,8 @@ export default function MaterialUsagePage() {
   function validate() {
     const next = {};
     if (!employee) next.employee = 'Choose who is recording this usage.';
-    if (!creditLedger) next.creditLedger = 'Choose a credit account.';
-    if (!debitLedger) next.debitLedger = 'Choose a debit account.';
+    if (!creditLedger) next.creditLedger = 'Choose the stock account.';
+    if (!debitLedger) next.debitLedger = 'Choose the cost account.';
     if (!rows.length) next.items = 'Add at least one material.';
     const lineErrors = {};
     rows.forEach((r, i) => {
@@ -486,14 +486,14 @@ export default function MaterialUsagePage() {
           name={fieldErrors.creditLedger ? 'creditLedger' : fieldErrors.debitLedger ? 'debitLedger' : undefined}
         >
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            <Field label="Credit account" required error={fieldErrors.creditLedger} name="creditLedger">
+            <Field label="Stock account" required error={fieldErrors.creditLedger} name="creditLedger">
               <select value={creditLedger} onChange={(e) => { setCreditLedger(e.target.value); clearError('creditLedger'); }} className={inputClass}>
                 <option value="">Select account</option>
                 {creditLedger && !creditOptions.some((a) => a.name === creditLedger) && <option value={creditLedger}>{creditLedger}</option>}
                 {creditOptions.map((a) => <option key={eid(a) || a.name} value={a.name}>{a.name}</option>)}
               </select>
             </Field>
-            <Field label="Debit account" required error={fieldErrors.debitLedger} name="debitLedger">
+            <Field label="Cost account" required error={fieldErrors.debitLedger} name="debitLedger">
               <select value={debitLedger} onChange={(e) => { setDebitLedger(e.target.value); clearError('debitLedger'); }} className={inputClass}>
                 <option value="">Select account</option>
                 {debitLedger && !debitOptions.some((a) => a.name === debitLedger) && <option value={debitLedger}>{debitLedger}</option>}

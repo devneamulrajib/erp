@@ -94,8 +94,6 @@ const QuotePage = lazyPage(() => import('./pages/QuotePage'))
 const QuoteList = lazyPage(() => import('./pages/QuoteList'))
 const PaymentVoucherPage = lazyPage(() => import('./pages/PaymentVoucherPage'))
 const ContractorBillReportPage = lazyPage(() => import('./pages/ContractorBillReportPage'))
-const JournalVoucherListPage = lazyPage(() => import('./pages/JournalVoucherListPage'))
-const JournalVoucherPage = lazyPage(() => import('./pages/JournalVoucherPage'))
 const ContraVoucherListPage = lazyPage(() => import('./pages/ContraVoucherListPage'))
 const ContraVoucherPage = lazyPage(() => import('./pages/ContraVoucherPage'))
 const WorkorderList = lazyPage(() => import('./pages/WorkorderList'))
@@ -436,9 +434,9 @@ function App() {
         <Route path="/accounts-module/payment-list" element={<ProtectedRoute><PaymentVoucherPage /></ProtectedRoute>} />
         <Route path="/accounts-module/payment-list/add" element={<ProtectedRoute><PaymentVoucherPage /></ProtectedRoute>} />
         <Route path="/billing/contractor_bill_report" element={<ProtectedRoute><ContractorBillReportPage /></ProtectedRoute>} />
-        <Route path="/accounts-module/journal_list" element={<ProtectedRoute><JournalVoucherListPage /></ProtectedRoute>} />
-        <Route path="/accounts-module/journal_list_add" element={<ProtectedRoute><JournalVoucherPage /></ProtectedRoute>} />
-        <Route path="/accounts-module/journal_list_add/:id" element={<ProtectedRoute><JournalVoucherPage /></ProtectedRoute>} />
+        <Route path="/accounts-module/journal_list" element={<ProtectedRoute><Navigate to="/dashboard/accounts" replace /></ProtectedRoute>} />
+        <Route path="/accounts-module/journal_list_add" element={<ProtectedRoute><Navigate to="/dashboard/accounts" replace /></ProtectedRoute>} />
+        <Route path="/accounts-module/journal_list_add/:id" element={<ProtectedRoute><Navigate to="/dashboard/accounts" replace /></ProtectedRoute>} />
         <Route path="/accounts-module/contra_list" element={<ProtectedRoute><ContraVoucherListPage /></ProtectedRoute>} />
         <Route path="/accounts-module/contra_list_add" element={<ProtectedRoute><ContraVoucherPage /></ProtectedRoute>} />
         <Route path="/accounts-module/contra_list_add/:id" element={<ProtectedRoute><ContraVoucherPage /></ProtectedRoute>} />

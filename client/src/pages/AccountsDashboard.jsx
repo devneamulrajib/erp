@@ -106,7 +106,7 @@ export default function AccountsDashboard() {
               <PendingChequeTable cheques={cheques} onUpdated={loadSide} />
             </Panel>
 
-            <Panel title="Pending vouchers" subtitle={`${formatCount(data.pendingVouchers)} in ${period.toLowerCase()} · ${formatCount(data.journals)} journals`} right={<TextLink to="/accounts-module/approval-center">Approvals</TextLink>} bodyClassName="">
+            <Panel title="Pending vouchers" subtitle={`${formatCount(data.pendingVouchers)} in ${period.toLowerCase()}`} right={<TextLink to="/accounts-module/approval-center">Approvals</TextLink>} bodyClassName="">
               {data.vouchers?.length ? (
                 <DataTable
                   columns={[

@@ -365,7 +365,7 @@ export default function DepositWithdrawalForm({ newSignal = 0, onPosted }) {
         <Field label="Ledger Head (Cash / Bank)" required>
           <SearchableSelect options={chartOptions} value={form.ledgerAccount} onChange={(v) => set('ledgerAccount', v ?? '')} placeholder="Chart of account for this account" />
         </Field>
-        <Field label={isDeposit ? 'Received From (Credit Head)' : 'Paid To (Debit Head)'} required>
+        <Field label={isDeposit ? 'Received From' : 'Paid To'} required>
           <SearchableSelect options={chartOptions} value={form.counterAccount} onChange={(v) => set('counterAccount', v ?? '')} placeholder="Select chart of account" />
         </Field>
       </div>

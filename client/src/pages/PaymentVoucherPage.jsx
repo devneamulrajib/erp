@@ -172,7 +172,7 @@ export default function PaymentVoucherPage() {
     e.preventDefault();
     setFormError('');
     if (!debitAccount || !creditAccount || !amount) {
-      setFormError('Select Accounts, Payment Method and Amount are required');
+      setFormError('Paid For, Paid From and Amount are required');
       return;
     }
     setSubmitting(true);
@@ -235,7 +235,7 @@ export default function PaymentVoucherPage() {
   }
 
   async function exportExcel() {
-    const headers = ['SL', 'Date', 'Project', 'Title/Name of Work', 'Code', 'Debit', 'Credit', 'Total', 'Comment', 'Cheque/Receipt', 'Added By', 'Status'];
+    const headers = ['SL', 'Date', 'Project', 'Title/Name of Work', 'Code', 'Paid For', 'Paid From', 'Total', 'Comment', 'Cheque/Receipt', 'Added By', 'Status'];
     // A server page holds only one page of rows - export the whole filtered list.
     let source = filtered;
     if (serverTotal !== null) {
@@ -327,7 +327,7 @@ export default function PaymentVoucherPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-            <Field label="Debit Account" required>
+            <Field label="Paid For" required>
               <div className="flex gap-2">
                 <select value={debitAccount} onChange={(e) => setDebitAccount(e.target.value)} className="input flex-1">
                   <option value="">Select Chart Of Account</option>
@@ -336,7 +336,7 @@ export default function PaymentVoucherPage() {
                 <button type="button" onClick={() => setQuickAddOpen(true)} className="px-3 rounded-md bg-emerald-500 hover:bg-emerald-600 text-white font-bold">+</button>
               </div>
             </Field>
-            <Field label={<span>Credit Account (Payment Method) <span className="text-red-500">*</span> <label className="ml-2 text-xs font-normal"><input type="checkbox" checked={ifCheque} onChange={(e) => setIfCheque(e.target.checked)} className="mr-1" />if Cheque</label></span>} required>
+            <Field label={<span>Paid From <span className="text-red-500">*</span> <label className="ml-2 text-xs font-normal"><input type="checkbox" checked={ifCheque} onChange={(e) => setIfCheque(e.target.checked)} className="mr-1" />if Cheque</label></span>} required>
               <select value={creditAccount} onChange={(e) => setCreditAccount(e.target.value)} className="input">
                 <option value="">Select Chart Of Account</option>
                 {(accounts || []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -389,7 +389,7 @@ export default function PaymentVoucherPage() {
                 <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="input" />
               </div>
             </Field>
-            <Field label="Debit Accounts">
+            <Field label="Paid For">
               <select value={filterDebit} onChange={(e) => setFilterDebit(e.target.value)} className="input">
                 <option value="">Select Chart Of Account</option>
                 {(accounts || []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -436,7 +436,7 @@ export default function PaymentVoucherPage() {
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 whitespace-nowrap">
-                {['SL', 'Date', 'Project', 'Title/Name of Work', 'Code', 'Debit', 'Credit', 'Total',
+                {['SL', 'Date', 'Project', 'Title/Name of Work', 'Code', 'Paid For', 'Paid From', 'Total',
                   'Comment', 'Cheque/Receipt', 'Added By', 'Edited By', 'Attachment', 'Status', 'Action'].map((h) => (
                   <th key={h} className="px-3 py-2 text-left font-medium">{h}</th>
                 ))}

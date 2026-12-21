@@ -334,17 +334,17 @@ export default function ProjectDealForm() {
                   <div className="sm:col-span-2 space-y-3 rounded-xl border border-stone-200 p-4">
                     <label className="flex items-start gap-2 text-sm text-slate-700">
                       <input type="checkbox" className="mt-1" checked={recordOpening} onChange={(e) => setRecordOpening(e.target.checked)} />
-                      <span>Record the {money(form.openingPaid)} already paid in Accounting now. Debit land, credit cash or bank.</span>
+                      <span>Record the {money(form.openingPaid)} already paid in Accounting now. Charge land, pay from cash or bank.</span>
                     </label>
                     {recordOpening && (
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Field label="Debit (what we bought)">
+                        <Field label="What we bought">
                           <select className={inputClass} value={debitAccountId} onChange={(e) => setDebitAccountId(e.target.value)}>
                             <option value="">Choose account</option>
                             {books.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                           </select>
                         </Field>
-                        <Field label="Credit (paid from)">
+                        <Field label="Paid from">
                           <select className={inputClass} value={creditAccountId} onChange={(e) => setCreditAccountId(e.target.value)}>
                             <option value="">Choose account</option>
                             {books.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -381,13 +381,13 @@ export default function ProjectDealForm() {
                   ))}
                   {installments.some((r) => r.id && r.status !== 'paid') && (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <Field label="When you mark a date paid — debit">
+                      <Field label="When you mark a date paid — charge to">
                         <select className={inputClass} value={debitAccountId} onChange={(e) => setDebitAccountId(e.target.value)}>
                           <option value="">Choose account</option>
                           {books.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                         </select>
                       </Field>
-                      <Field label="Credit (paid from)">
+                      <Field label="Paid from">
                         <select className={inputClass} value={creditAccountId} onChange={(e) => setCreditAccountId(e.target.value)}>
                           <option value="">Choose account</option>
                           {books.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -528,7 +528,7 @@ export default function ProjectDealForm() {
           </div>
           <p className="text-xs text-slate-500">
             {form.category === 'Land'
-              ? 'Each payment you mark as paid becomes a payment voucher (debit the land account, credit cash or bank) and shows in Project P&L and in Accounting.'
+              ? 'Each payment you mark as paid becomes a payment voucher (charge the land account, pay from cash or bank) and shows in Project P&L and in Accounting.'
               : 'Bills, purchases and payments tagged to this building are its total invested. Flat sales are its sales received. Linked land cost is shown with the building and counted once.'}
           </p>
         </form>

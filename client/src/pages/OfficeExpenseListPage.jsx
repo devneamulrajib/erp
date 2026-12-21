@@ -373,7 +373,7 @@ export default function OfficeExpenseListPage() {
   const hasActiveFilters = !!(search || fromDate || toDate || categoryFilter || statusFilter !== 'all');
 
   async function exportCsv() {
-    const headers = ['Date', 'Reference', 'Title', 'Category', 'Debit', 'Credit', 'Amount', 'Status', 'Added By'];
+    const headers = ['Date', 'Reference', 'Title', 'Category', 'Spent On', 'Paid From', 'Amount', 'Status', 'Added By'];
     // A server page holds only one page of rows - export the whole period.
     let source = filteredRows;
     if (serverPage) {
@@ -628,7 +628,7 @@ export default function OfficeExpenseListPage() {
                   <th className="py-3.5 px-4">Date</th>
                   <th className="py-3.5 px-4">Expense Details</th>
                   <th className="py-3.5 px-4">Budget Category</th>
-                  <th className="py-3.5 px-4">Accounting (DR / CR)</th>
+                  <th className="py-3.5 px-4">Spent on / Paid from</th>
                   <th className="py-3.5 px-4 text-right">Disbursement</th>
                   <th className="py-3.5 px-4 text-center">Status</th>
                   <th className="py-3.5 px-4 text-center">Receipt</th>
@@ -762,14 +762,14 @@ export default function OfficeExpenseListPage() {
                 <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden text-xs">
                   <div className="px-4 py-3 bg-emerald-50/40 flex items-center justify-between">
                     <div>
-                      <span className="font-bold text-emerald-800 mr-2">DR</span>
+                      <span className="font-bold text-emerald-800 mr-2">On</span>
                       <span className="text-slate-700">{textValue(viewing.drAccount)}</span>
                     </div>
                     <span className="font-mono font-semibold text-slate-900">৳ {money(viewing.amount)}</span>
                   </div>
                   <div className="px-4 py-3 bg-slate-50/60 flex items-center justify-between">
                     <div>
-                      <span className="font-bold text-slate-600 mr-2">CR</span>
+                      <span className="font-bold text-slate-600 mr-2">From</span>
                       <span className="text-slate-700">{textValue(viewing.crAccount)}</span>
                     </div>
                     <span className="font-mono font-semibold text-slate-900">৳ {money(viewing.amount)}</span>
@@ -990,11 +990,11 @@ function ExpenseRow({ item, isAdmin, isAccountant, updating, onView, onEdit, onD
       <td className="py-3.5 px-4 whitespace-nowrap">
         <div className="text-[11px] leading-relaxed">
           <div className="flex items-center gap-1.5 text-slate-700">
-            <span className="font-semibold text-emerald-700">DR</span>
+            <span className="font-semibold text-emerald-700">On</span>
             <span className="truncate max-w-[120px]">{textValue(item.drAccount)}</span>
           </div>
           <div className="flex items-center gap-1.5 text-slate-500">
-            <span className="font-semibold text-slate-500">CR</span>
+            <span className="font-semibold text-slate-500">From</span>
             <span className="truncate max-w-[120px]">{textValue(item.crAccount)}</span>
           </div>
         </div>

@@ -194,7 +194,7 @@ export default function ReceiptVoucherPage() {
     e.preventDefault();
     setFormError('');
     if (!creditAccount || !debitAccount || !paymentMethod || !amount) {
-      setFormError('Credit Account, Debit Account, Payment Method and Amount are required');
+      setFormError('Received From, Received Into, Payment Method and Amount are required');
       return;
     }
     setSubmitting(true);
@@ -251,7 +251,7 @@ export default function ReceiptVoucherPage() {
   }
 
   async function exportExcel() {
-    const headers = ['SL', 'Date', 'Project', 'Code', 'Credit', 'Debit', 'Total', 'Ref', 'Cheque/Receipt', 'Comment', 'Added By', 'Status'];
+    const headers = ['SL', 'Date', 'Project', 'Code', 'Received From', 'Received Into', 'Total', 'Ref', 'Cheque/Receipt', 'Comment', 'Added By', 'Status'];
     // A server page holds only one page of rows - export the whole filtered list.
     let source = filtered;
     if (serverPage) {
@@ -317,7 +317,7 @@ export default function ReceiptVoucherPage() {
               </span>
               <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">Receipt Voucher</h1>
             </div>
-            <p className="text-sm text-slate-500 mt-1 ml-[46px]">Record incoming payments against a credit and debit account</p>
+            <p className="text-sm text-slate-500 mt-1 ml-[46px]">Record money received. The ledger posts automatically.</p>
           </div>
 
           <div className="flex gap-3">
@@ -386,7 +386,7 @@ export default function ReceiptVoucherPage() {
             <div className="h-px bg-slate-100 mb-5" />
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-5">
-              <Field label="Credit Account" required>
+              <Field label="Received From" required>
                 <div className="flex gap-2">
                   <select value={creditAccount} onChange={(e) => setCreditAccount(e.target.value)} className={`${inputClass} flex-1`}>
                     <option value="">Select Chart Of Account</option>
@@ -402,7 +402,7 @@ export default function ReceiptVoucherPage() {
                   </button>
                 </div>
               </Field>
-              <Field label="Debit Account" required>
+              <Field label="Received Into" required>
                 <select value={debitAccount} onChange={(e) => setDebitAccount(e.target.value)} className={inputClass}>
                   <option value="">Select Chart Of Account</option>
                   {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -505,7 +505,7 @@ export default function ReceiptVoucherPage() {
                 <Field label="To">
                   <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={inputClass} />
                 </Field>
-                <Field label="Credit Accounts">
+                <Field label="Received From">
                   <select value={filterCredit} onChange={(e) => setFilterCredit(e.target.value)} className={inputClass}>
                     <option value="">Select Chart Of Account</option>
                     {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -565,7 +565,7 @@ export default function ReceiptVoucherPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-slate-50 text-slate-500 whitespace-nowrap">
-                  {['SL', 'Date', 'Project', 'Code', 'Credit', 'Debit', 'Total', 'Ref', 'Cheque/Receipt',
+                  {['SL', 'Date', 'Project', 'Code', 'Received From', 'Received Into', 'Total', 'Ref', 'Cheque/Receipt',
                     'Comment', 'Added By', 'Edited By', 'Attachment', 'Status', 'Action'].map((h) => (
                     <th key={h} className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wide">{h}</th>
                   ))}
