@@ -24,7 +24,7 @@ const PREFIX_BY_TYPE = { Customer: 'CUS', Supplier: 'SUP', Investor: 'INV' };
 // Always pull the linked Chart of Group alongside each account, so the
 // frontend's `item.chartOfGroup.name` (used in tables and view modals)
 // is populated instead of coming back undefined.
-const GROUP_INCLUDE = { model: ChartOfGroup, as: 'chartOfGroup', attributes: ['id', 'name', 'section'] };
+const GROUP_INCLUDE = { model: ChartOfGroup, as: 'chartOfGroup', attributes: ['id', 'name', 'section', 'underId'] };
 
 // Ledger names must be unique: office-expense posting (and other lookups)
 // find an account by its name, so two heads with the same name break posting.

@@ -4,14 +4,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertCircle, ChevronDown, HandCoins, Landmark, Paperclip, SlidersHorizontal, Smartphone, Wallet,
+  AlertCircle, ChevronDown, HandCoins, Landmark, Paperclip, Plus, SlidersHorizontal, Smartphone, Wallet,
 } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import Topbar from '../components/Topbar';
 import api from '../api/axios';
-import { createExpense, getExpenses, getNextExpenseCode } from '../api/expense';
+import {
+  createExpense, createExpenseAccount, getExpenseEntryOptions, getExpenses, getNextExpenseCode,
+} from '../api/expense';
 import { getChartOfAccounts } from '../api/chartOfAccounts';
-import { getAccountDefaults, getBudgetCategories } from '../api/budgetCategory';
+import { getAccountDefaults } from '../api/budgetCategory';
 
 const METHODS = [
   { id: 'Cash', label: 'Cash', icon: Wallet },
@@ -78,27 +80,28 @@ function chartName(list, name) {
   return hits.length === 1 ? hits[0].name : '';
 }
 
-function isOfficeHead(account, officeNames) {
-  if (officeNames.has(norm(account?.name))) return true;
-  return /office/i.test(account?.chartOfGroup?.name || '');
-}
+const CONTACT_TYPES = new Set(['Customer', 'Supplier', 'Investor']);
 
-// Expense accounts in the chart of accounts, never an office budget head.
-function isSpentOn(account, officeNames) {
-  if (!account?.name || account.contactType === 'Supplier') return false;
-  if (isOfficeHead(account, officeNames)) return false;
-  if (accountKind(account)) return false;
-  const section = norm(account.chartOfGroup?.section || '');
-  const group = norm(account.chartOfGroup?.name || '');
-  return section === 'expense' || group === 'expense' || section.includes('expense');
+function isOfficeHead(account, officeNames) {
+  if (CONTACT_TYPES.has(account?.contactType)) return false;
+  if (officeNames.has(norm(account?.name))) return true;
+  const group = account?.chartOfGroup || {};
+  return /office/i.test(group.name || '') || /office/i.test(group.section || '');
 }
 
 export default function ExpenseEntryPage() {
   const [accounts, setAccounts] = useState([]);
   const [projects, setProjects] = useState([]);
   const [officeNames, setOfficeNames] = useState(() => new Set());
+  const [spentOnAccounts, setSpentOnAccounts] = useState([]);
+  const [expenseGroups, setExpenseGroups] = useState([]);
+  const [groupFilter, setGroupFilter] = useState('');
   const [defaults, setDefaults] = useState(null);
   const [history, setHistory] = useState([]);
+  const [showAddAccount, setShowAddAccount] = useState(false);
+  const [newAccountName, setNewAccountName] = useState('');
+  const [newAccountGroup, setNewAccountGroup] = useState('');
+  const [addingAccount, setAddingAccount] = useState(false);
 
   const [project, setProject] = useState('');
   const [spentOn, setSpentOn] = useState('');
@@ -125,26 +128,49 @@ export default function ExpenseEntryPage() {
     getExpenses().then((rows) => setHistory(Array.isArray(rows) ? rows : [])).catch(() => setHistory([]));
   }, []);
 
+  const loadEntryOptions = useCallback(() => {
+    getExpenseEntryOptions().then((scope) => {
+      const spent = Array.isArray(scope?.spentOn) ? scope.spentOn : [];
+      const groups = Array.isArray(scope?.expenseGroups) ? scope.expenseGroups : [];
+      const names = new Set((scope?.officeNames || []).map(norm));
+      (scope?.officeAccounts || []).forEach((a) => { if (a?.name) names.add(norm(a.name)); });
+      setSpentOnAccounts(spent);
+      setExpenseGroups(groups);
+      setOfficeNames(names);
+      setNewAccountGroup((current) => current || (groups[0] ? String(groups[0].id) : ''));
+    }).catch(() => {
+      setSpentOnAccounts([]);
+      setExpenseGroups([]);
+    });
+  }, []);
+
   useEffect(() => {
     getChartOfAccounts().then((res) => setAccounts(res?.data ?? res ?? [])).catch(() => {});
-    getBudgetCategories().then((rows) => {
-      const names = new Set();
-      (Array.isArray(rows) ? rows : []).forEach((c) => { if (c?.name) names.add(norm(c.name)); });
-      setOfficeNames(names);
-    }).catch(() => {});
+    loadEntryOptions();
     getAccountDefaults().then(setDefaults).catch(() => setDefaults({}));
     api.get('/projects').then((res) => setProjects(res.data ?? [])).catch(() => {});
     getNextExpenseCode().then(setReference).catch(() => {});
     loadHistory();
-  }, [loadHistory]);
+  }, [loadHistory, loadEntryOptions]);
 
   const spentOnChoices = useMemo(() => {
-    const matched = accounts.filter((a) => isSpentOn(a, officeNames));
-    const list = matched.length ? matched : accounts.filter((a) => (
-      a?.name && !isOfficeHead(a, officeNames) && !accountKind(a) && a.contactType !== 'Supplier'
+    const source = spentOnAccounts.filter((a) => (
+      a?.name && !isOfficeHead(a, officeNames) && !CONTACT_TYPES.has(a.contactType)
     ));
-    return [...list].sort((a, b) => a.name.localeCompare(b.name));
-  }, [accounts, officeNames]);
+    const grouped = groupFilter
+      ? source.filter((a) => String(a.chartOfGroupId || a.chartOfGroup?.id || '') === String(groupFilter))
+      : source;
+    return [...grouped].sort((a, b) => a.name.localeCompare(b.name));
+  }, [spentOnAccounts, officeNames, groupFilter]);
+
+  const creditChoices = useMemo(() => {
+    const spentNames = new Set(spentOnAccounts.map((a) => a.name));
+    return accounts.filter((a) => {
+      if (!a?.name || isOfficeHead(a, officeNames)) return false;
+      if (CONTACT_TYPES.has(a.contactType) || accountKind(a)) return true;
+      return !spentNames.has(a.name);
+    });
+  }, [accounts, officeNames, spentOnAccounts]);
 
   const payKind = paymentMethod === 'Cheque' ? 'Bank' : paymentMethod;
   const payChoices = useMemo(() => {
@@ -202,16 +228,23 @@ export default function ExpenseEntryPage() {
     const counts = new Map();
     history.forEach((r) => {
       const name = r.drAccount;
-      if (!name || !spentOnChoices.some((a) => a.name === name)) return;
+      if (!name || isOfficeHead({ name }, officeNames)) return;
+      if (!spentOnAccounts.some((a) => a.name === name)) return;
       counts.set(name, (counts.get(name) || 0) + 1);
     });
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name]) => name);
-  }, [history, spentOnChoices]);
+  }, [history, spentOnAccounts, officeNames]);
+
+  const visibleHistory = useMemo(() => history.filter((r) => {
+    if (!r?.drAccount) return false;
+    if (isOfficeHead({ name: r.drAccount }, officeNames)) return false;
+    return spentOnAccounts.some((a) => a.name === r.drAccount);
+  }), [history, officeNames, spentOnAccounts]);
 
   const todayRows = useMemo(() => {
     const today = todayStr();
-    return history.filter((r) => dayKey(r.date) === today);
-  }, [history]);
+    return visibleHistory.filter((r) => dayKey(r.date) === today);
+  }, [visibleHistory]);
 
   const todayTotal = todayRows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
 
@@ -222,20 +255,47 @@ export default function ExpenseEntryPage() {
       : new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
     const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const map = new Map();
-    history.forEach((r) => {
+    visibleHistory.forEach((r) => {
       const d = new Date(r.date);
       if (Number.isNaN(d.getTime()) || d < start || d >= end) return;
       const name = r.drAccount || r.category || 'Other';
       map.set(name, (map.get(name) || 0) + (Number(r.amount) || 0));
     });
     return [...map.entries()].map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total).slice(0, 5);
-  }, [history, chartRange]);
+  }, [visibleHistory, chartRange]);
 
   const leavesLabel = payKind === 'Due'
     ? (crAccount ? `Owed to ${crAccount}` : 'Not paid yet')
     : (crAccount || (payKind === 'Bkash' ? 'bKash' : payKind === 'Bank' ? 'A bank' : payKind === 'Cash' ? 'Cash' : ''));
 
   const projectLabel = project || 'Company';
+
+  async function handleAddAccount(e) {
+    e.preventDefault();
+    const name = newAccountName.trim();
+    if (!name) { setError('Enter a name for the new expense account.'); return; }
+    setAddingAccount(true);
+    setError('');
+    try {
+      const created = await createExpenseAccount({
+        name,
+        chartOfGroupId: newAccountGroup || undefined,
+      });
+      setNewAccountName('');
+      setShowAddAccount(false);
+      setGroupFilter('');
+      if (created?.name) {
+        setSpentOnAccounts((rows) => (rows.some((a) => a.name === created.name) ? rows : [...rows, created]));
+        setSpentOn(created.name);
+      }
+      loadEntryOptions();
+      setNotice(`${created.name} is ready to use for project, site, or company spending.`);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Could not add that expense account.');
+    } finally {
+      setAddingAccount(false);
+    }
+  }
 
   function resetForNext() {
     setSpentOn('');
@@ -254,6 +314,10 @@ export default function ExpenseEntryPage() {
     setError('');
     setNotice('');
     if (!spentOn) { setError('Choose what this was spent on.'); return; }
+    if (isOfficeHead({ name: spentOn }, officeNames) || !spentOnAccounts.some((a) => a.name === spentOn)) {
+      setError('Office costs stay in Daily Expense Entry. Choose a project, site, or company expense account.');
+      return;
+    }
     if (!(amt > 0)) { setError('Enter how much was spent.'); return; }
     if (!paymentMethod) { setError('Choose how it was paid.'); return; }
     if (!crAccount) {
@@ -346,6 +410,13 @@ export default function ExpenseEntryPage() {
                     </select>
                   </label>
                   <label>
+                    <span className={labelClass}>Expense group</span>
+                    <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} className={inputClass}>
+                      <option value="">All non-office groups</option>
+                      {expenseGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="sm:col-span-2">
                     <span className={labelClass}>Spent on</span>
                     <select value={spentOn} onChange={(e) => setSpentOn(e.target.value)} className={inputClass}>
                       <option value="">Choose an expense account</option>
@@ -353,6 +424,26 @@ export default function ExpenseEntryPage() {
                     </select>
                   </label>
                 </div>
+                {spentOnAccounts.length === 0 && (
+                  <p className="mt-2 text-[11px] text-slate-500">
+                    No project, site, or company expense accounts yet. Office heads stay in Daily Expense Entry. Add an account below to start recording other spending.
+                  </p>
+                )}
+                <button type="button" onClick={() => setShowAddAccount((v) => !v)} className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-petrol-700 hover:text-petrol-800">
+                  <Plus size={12} /> {showAddAccount ? 'Hide new account' : 'Add a non-office expense account'}
+                </button>
+                {showAddAccount && (
+                  <div className="mt-2 grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 sm:grid-cols-[1fr_10rem_auto]">
+                    <input value={newAccountName} onChange={(e) => setNewAccountName(e.target.value)} placeholder="Account name, e.g. Site Fuel" className={inputClass} />
+                    <select value={newAccountGroup} onChange={(e) => setNewAccountGroup(e.target.value)} className={inputClass}>
+                      <option value="">General Expenses</option>
+                      {expenseGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </select>
+                    <button type="button" onClick={handleAddAccount} disabled={addingAccount} className={btnPrimary}>
+                      {addingAccount ? 'Adding…' : 'Add account'}
+                    </button>
+                  </div>
+                )}
                 <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[9rem_1fr]">
                   <label>
                     <span className={labelClass}>Amount</span>
@@ -498,14 +589,14 @@ export default function ExpenseEntryPage() {
                       <span className={labelClass}>Expense account</span>
                       <select value={spentOn} onChange={(e) => setSpentOn(e.target.value)} className={inputClass}>
                         <option value="">Choose</option>
-                        {spentOnChoices.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
+                        {spentOnAccounts.filter((a) => a?.name && !isOfficeHead(a, officeNames) && !CONTACT_TYPES.has(a.contactType)).map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
                       </select>
                     </label>
                     <label className="block">
                       <span className={labelClass}>Paid from account</span>
                       <select value={crAccount} onChange={(e) => setCrAccount(e.target.value)} className={inputClass}>
                         <option value="">Choose</option>
-                        {accounts.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
+                        {creditChoices.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
                       </select>
                     </label>
                   </div>
