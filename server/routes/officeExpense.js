@@ -473,7 +473,7 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       }, { transaction: t });
 
       // Check both accounts exist even while pending, so approval cannot fail later.
-      await resolveAccountIds(row.drAccount, row.crAccount, t);
+      await resolveAccountIds(row.drAccount, row.crAccount, t, { budgetCategoryId: row.budgetCategoryId });
       await syncLedger(row, req.user, t);
       await row.save({ transaction: t });
       return row;
@@ -623,7 +623,7 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
         row.status = 'pending';
       }
 
-      await resolveAccountIds(row.drAccount, row.crAccount, t);
+      await resolveAccountIds(row.drAccount, row.crAccount, t, { budgetCategoryId: row.budgetCategoryId });
       await syncLedger(row, req.user, t);
       await row.save({ transaction: t });
       return row;
