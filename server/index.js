@@ -79,6 +79,14 @@ app.use('/api', rateLimit({
 // Middleware
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// Investor documents stay private: they are only served through the
+// authenticated portal/admin download routes, never as public static files.
+app.use('/uploads', (req, res, next) => {
+  if (req.path === '/investor-docs' || req.path.startsWith('/investor-docs/')) {
+    return res.status(403).json({ message: 'Investor documents require an authenticated download' });
+  }
+  next();
+});
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // HTTP server & Socket.IO
@@ -196,6 +204,8 @@ app.use('/api/portal/quotes', require('./routes/portalQuotes'));
 app.use('/api/portal/purchase-orders', require('./routes/portalPurchaseOrders'));
 app.use('/api/portal/material-requisitions', require('./routes/portalMaterialRequisitions'));
 app.use('/api/portal/requests', require('./routes/portalRequests'));
+app.use('/api/portal/properties', require('./routes/portalProperties'));
+app.use('/api/portal-requests', require('./routes/portalRequestAdmin'));
 app.use('/api/portal/employee', require('./routes/portalEmployee'));
 app.use('/api/portal/investor', require('./routes/portalInvestor'));
 app.use('/api/portal/notifications', require('./routes/portalNotifications'));

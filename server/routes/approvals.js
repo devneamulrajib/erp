@@ -17,6 +17,12 @@ const {
   SaleApproval,
   Project,
   ChartOfAccount,
+  MaterialRequisition,
+  MaterialRequisitionApproval,
+  ServiceRequisition,
+  ServiceRequisitionApproval,
+  FundRequisition,
+  FundRequisitionApproval,
 } = require('../models/associations');
 const sequelize = require('../config/db');
 const logActivity = require('../utils/activityLog');
@@ -273,6 +279,112 @@ async function listApprovals({ status = 'pending', type } = {}) {
       }
     }
 
+    const approvalState = (rows) => {
+      const apps = rows || [];
+      if (!apps.length) return 'pending';
+      if (apps.every((x) => x.approved)) return 'approved';
+      return 'pending';
+    };
+
+    if (!type || type === 'MaterialRequisition') {
+      try {
+        const rows = await MaterialRequisition.findAll({
+          include: [
+            { model: MaterialRequisitionApproval, as: 'approvals' },
+            { model: Project, as: 'project', attributes: ['name'] },
+          ],
+          order: [['createdAt', 'DESC']],
+        });
+        rows.forEach((r) => {
+          const itemStatus = approvalState(r.approvals);
+          if (targetStatus === 'all' || itemStatus === targetStatus) {
+            results.push({
+              id: r.id,
+              requestType: 'MaterialRequisition',
+              typeLabel: 'Material Requisition',
+              reference: r.code || `MR-${r.id}`,
+              title: r.titleOfWork || r.code || 'Material Requisition',
+              category: r.project?.name || 'Requisition',
+              amount: Number(r.subtotal || 0),
+              requestedBy: r.addedBy || 'Staff',
+              date: r.date || r.createdAt,
+              status: itemStatus,
+              details: { project: r.project?.name, note: r.note },
+            });
+          }
+        });
+      } catch (err) {
+        console.error('Approvals fetch error (MaterialRequisition):', err.message);
+      }
+    }
+
+    if (!type || type === 'ServiceRequisition') {
+      try {
+        const rows = await ServiceRequisition.findAll({
+          where: { status: 'submitted' },
+          include: [
+            { model: ServiceRequisitionApproval, as: 'approvals' },
+            { model: Project, as: 'project', attributes: ['name'] },
+          ],
+          order: [['createdAt', 'DESC']],
+        });
+        rows.forEach((r) => {
+          const itemStatus = approvalState(r.approvals);
+          if (targetStatus === 'all' || itemStatus === targetStatus) {
+            results.push({
+              id: r.id,
+              requestType: 'ServiceRequisition',
+              typeLabel: 'Service Requisition',
+              reference: r.code || `SR-${r.id}`,
+              title: r.titleOfWork || r.code || 'Service Requisition',
+              category: r.project?.name || 'Requisition',
+              amount: Number(r.grandTotal || r.subtotal || 0),
+              requestedBy: r.addedBy || 'Staff',
+              date: r.date || r.createdAt,
+              status: itemStatus,
+              details: { project: r.project?.name, remarks: r.remarks },
+            });
+          }
+        });
+      } catch (err) {
+        console.error('Approvals fetch error (ServiceRequisition):', err.message);
+      }
+    }
+
+    if (!type || type === 'FundRequisition') {
+      try {
+        const rows = await FundRequisition.findAll({
+          include: [
+            { model: FundRequisitionApproval, as: 'approvals' },
+            { model: Project, as: 'project', attributes: ['name'] },
+          ],
+          order: [['createdAt', 'DESC']],
+        });
+        rows.forEach((r) => {
+          let itemStatus = 'pending';
+          if (r.cancelled || r.rejected) itemStatus = 'rejected';
+          else if (Number(r.approvedAmount) > 0 || (r.approvals || []).some((a) => a.approved)) itemStatus = 'approved';
+          if (targetStatus === 'all' || itemStatus === targetStatus) {
+            results.push({
+              id: r.id,
+              requestType: 'FundRequisition',
+              typeLabel: 'Fund Requisition',
+              reference: r.reference || `FR-${r.id}`,
+              title: r.purpose || r.reference || 'Fund Requisition',
+              category: r.project?.name || r.category || 'Fund',
+              amount: Number(r.amount || 0),
+              requestedBy: r.addedBy || 'Staff',
+              date: r.date || r.createdAt,
+              status: itemStatus,
+              details: { project: r.project?.name, category: r.category },
+            });
+          }
+        });
+      } catch (err) {
+        console.error('Approvals fetch error (FundRequisition):', err.message);
+      }
+    }
+
     // Sort newest requests first
     results.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
@@ -501,6 +613,65 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
         : `Item sale "${sale.code || sale.id}" was rejected by Admin. Reason: ${remarks || 'Not specified'}`;
       await safeNotify(null, notifType, notifMsg, 'Sale', sale.id);
       return res.json({ success: true, message: `Item sale ${action}` });
+    }
+
+    if (requestType === 'MaterialRequisition') {
+      const row = await MaterialRequisition.findByPk(id, { include: [{ model: MaterialRequisitionApproval, as: 'approvals' }] });
+      if (!row) return res.status(404).json({ message: 'Record not found' });
+      if (!(row.approvals || []).length) {
+        await MaterialRequisitionApproval.create({ name: adminName, approved: action === 'approved', materialRequisitionId: row.id });
+      } else {
+        await MaterialRequisitionApproval.update(
+          { approved: action === 'approved' },
+          { where: { materialRequisitionId: row.id } },
+        );
+      }
+      if (action === 'rejected') {
+        row.note = `${row.note ? `${row.note} | ` : ''}Rejected: ${remarks || 'Rejected by Admin'}`;
+        await row.save();
+      }
+      return res.json({ success: true, message: `Material requisition ${action}` });
+    }
+
+    if (requestType === 'ServiceRequisition') {
+      const row = await ServiceRequisition.findByPk(id, { include: [{ model: ServiceRequisitionApproval, as: 'approvals' }] });
+      if (!row) return res.status(404).json({ message: 'Record not found' });
+      if (row.status === 'draft') return res.status(400).json({ message: 'Submit the requisition before approving it' });
+      if (!(row.approvals || []).length) {
+        await ServiceRequisitionApproval.create({ name: adminName, approved: action === 'approved', serviceRequisitionId: row.id });
+      } else {
+        await ServiceRequisitionApproval.update(
+          { approved: action === 'approved' },
+          { where: { serviceRequisitionId: row.id } },
+        );
+      }
+      if (action === 'rejected') {
+        row.remarks = `${row.remarks ? `${row.remarks} | ` : ''}Rejected: ${remarks || 'Rejected by Admin'}`;
+        await row.save();
+      }
+      return res.json({ success: true, message: `Service requisition ${action}` });
+    }
+
+    if (requestType === 'FundRequisition') {
+      const row = await FundRequisition.findByPk(id, { include: [{ model: FundRequisitionApproval, as: 'approvals' }] });
+      if (!row) return res.status(404).json({ message: 'Record not found' });
+      if (row.cancelled) return res.status(409).json({ message: 'This requisition is cancelled' });
+      if (action === 'approved') {
+        const pending = (row.approvals || []).filter((a) => !a.approved);
+        if (pending.length) {
+          await FundRequisitionApproval.update({ approved: true }, { where: { id: pending[0].id } });
+        } else {
+          await FundRequisitionApproval.create({ name: adminName, approved: true, fundRequisitionId: row.id });
+        }
+        row.approvedAmount = Number(row.amount) || 0;
+        row.rejected = false;
+        row.approvalNote = remarks || row.approvalNote;
+      } else {
+        row.rejected = true;
+        row.rejectReason = remarks || 'Rejected by Admin';
+      }
+      await row.save();
+      return res.json({ success: true, message: `Fund requisition ${action}` });
     }
 
     res.status(400).json({ message: 'Unsupported request type' });

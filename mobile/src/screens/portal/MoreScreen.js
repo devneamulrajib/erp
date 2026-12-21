@@ -22,14 +22,15 @@ const EMPLOYEE_GRID = [
   ['WorkLog', 'Work Log', Clock, [colors.sky, colors.skySoft]],
   ['Supplies', 'Supplies', PackageOpen, [colors.forest, colors.lime]],
   ['Lunch', 'Lunch', UtensilsCrossed, [colors.forest, colors.lime]],
+  ['SiteWork', 'Site Work', ClipboardList, [colors.amber, colors.amberSoft]],
   ['@idcard', 'ID Card', IdCard, [colors.amber, colors.amberSoft]],
-  ['RequisitionsPage', 'Requisitions', ClipboardList, [colors.text2, colors.bg]],
   ['Notifications', 'Notifications', Bell, [colors.text2, colors.bg]],
   ['EmployeeProfile', 'Profile & Photo', Camera, [colors.forest, colors.forestSoft]],
 ];
 
 const ITEMS = {
   customer: [
+    ['MyProperty', 'My Flat / Dues', Receipt],
     ['Notifications', 'Notifications', Bell],
   ],
   supplier: [

@@ -2,6 +2,8 @@ const router = require('express').Router();
 const { Op } = require('sequelize');
 const { portalAuth } = require('../middleware/portalAuth');
 const { Quote, QuoteItem, Project, Site } = require('../models/associations');
+const { quoteRespondBlockReason } = require('../utils/portalSecurity');
+const { notifyAdmin } = require('../utils/notify');
 
 const listInclude = [
   { model: Project, as: 'project', attributes: ['name'] },
@@ -50,19 +52,24 @@ router.get('/:id', portalAuth, requireCustomer, async (req, res) => {
 
 // Customer accepts or rejects a quote sent to them — the only status
 // transition a portal customer is allowed to make (not admin statuses
-// like 'Under Review').
+// like 'Under Review'). Already-decided quotes cannot be answered again.
 router.patch('/:id/respond', portalAuth, requireCustomer, async (req, res) => {
   try {
     const { decision } = req.body; // 'Accepted' | 'Rejected'
-    if (!['Accepted', 'Rejected'].includes(decision)) {
-      return res.status(400).json({ message: 'Invalid decision' });
-    }
     const quote = await Quote.findOne({
       where: { id: req.params.id, customerId: req.portalUser.customerId },
     });
-    if (!quote) return res.status(404).json({ message: 'Not found' });
+    const blocked = quoteRespondBlockReason(quote, decision);
+    if (blocked === 'Not found') return res.status(404).json({ message: 'Not found' });
+    if (blocked) return res.status(400).json({ message: blocked });
     quote.status = decision;
     await quote.save();
+    await notifyAdmin(
+      'QuoteResponse',
+      `${req.portalUser.name || 'A customer'} ${decision.toLowerCase()} quote ${quote.code || quote.id}`.slice(0, 250),
+      'Quote',
+      quote.id,
+    );
     res.json(quote);
   } catch (err) {
     res.status(500).json({ message: err.message });

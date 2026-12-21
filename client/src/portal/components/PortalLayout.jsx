@@ -22,6 +22,7 @@ import trikonLogo from '../../assets/trikon-logo.png';
 const EMPLOYEE_MORE_ROUTES = [
   '/portal/employee/attendance', '/portal/employee/leave', '/portal/employee/advance', '/portal/employee/requests',
   '/portal/employee/work-log', '/portal/employee/supplies', '/portal/employee/lunch', '/portal/employee/profile',
+  '/portal/employee/site-work',
 ];
 
 // Number badge (tasks in progress) + a red dot when a new task was assigned.
@@ -44,13 +45,14 @@ const NAV_ITEMS = [
   { to: '/portal/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: null },
   { to: '/portal/invoices', label: 'Invoices', icon: Receipt, roles: ['customer', 'supplier', 'vendor'] },
   { to: '/portal/quotes', label: 'Quotes', icon: FileCheck2, roles: ['customer'] },
+  { to: '/portal/my-property', label: 'My Flat', icon: Receipt, roles: ['customer'] },
   { to: '/portal/orders', label: 'Orders', icon: ShoppingCart, roles: ['supplier', 'vendor'] },
   { to: '/portal/material-requisitions', label: 'Requisitions', icon: ClipboardList, roles: ['supplier', 'vendor'] },
   { to: '/portal/earnings', label: 'Earnings', icon: TrendingUp, roles: ['supplier', 'vendor'] },
   // Employees get only three tabs: Dashboard, Tasks (live badge) and More (every other feature as icons).
   { to: '/portal/employee/tasks', label: 'Tasks', icon: ListChecks, roles: ['employee'], badge: 'tasks' },
   { to: '/portal/employee/more', label: 'More', icon: LayoutGrid, roles: ['employee'], also: EMPLOYEE_MORE_ROUTES },
-  { to: '/portal/requests', label: 'Requests', icon: MessageSquare, roles: ['customer', 'supplier', 'vendor'] },
+  { to: '/portal/requests', label: 'Requests', icon: MessageSquare, roles: ['customer'] },
 ];
 
 // Company logo. Falls back to the "T" tile if the image ever fails to load.

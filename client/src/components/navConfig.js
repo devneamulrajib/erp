@@ -209,6 +209,12 @@ const ACCOUNTING_SUBPAGES = [
     route: '/accounts-module/approval-center',
     adminOnly: true, // page is admin-only (AdminOnlyRoute)
   },
+  {
+    key: 'portal-requests',
+    label: 'Portal Requests',
+    icon: ClipboardList,
+    route: '/portal-requests',
+  },
   // Daily entry pages first (also the first items of the left sidebar's Accounting).
   { key: 'expense-entry', label: 'Expense Entry', icon: Banknote, route: '/accounts-module/expense-entry' },
   { key: 'deposit-withdrawal', label: 'Deposit & Withdrawal', icon: Landmark, route: '/accounts-module/deposit-withdrawal' },

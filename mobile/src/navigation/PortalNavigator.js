@@ -35,6 +35,8 @@ import MyRequestsScreen from '../screens/employee/MyRequestsScreen';
 import EmployeeProfileScreen from '../screens/employee/EmployeeProfileScreen';
 import SuppliesScreen from '../screens/employee/SuppliesScreen';
 import LunchScreen from '../screens/employee/LunchScreen';
+import SiteWorkScreen from '../screens/employee/SiteWorkScreen';
+import MyPropertyScreen from '../screens/portal/MyPropertyScreen';
 
 import InvestorDashboardScreen from '../screens/investor/InvestorDashboardScreen';
 import InvestmentsScreen from '../screens/investor/InvestmentsScreen';
@@ -161,6 +163,8 @@ export default function PortalNavigator() {
       <Stack.Screen name="AttendancePage" component={AttendanceScreen} options={{ title: 'Attendance' }} />
       <Stack.Screen name="Supplies" component={SuppliesScreen} options={{ title: 'Office Supplies' }} />
       <Stack.Screen name="Lunch" component={LunchScreen} options={{ title: 'Lunch' }} />
+      <Stack.Screen name="SiteWork" component={SiteWorkScreen} options={{ title: 'Site Work' }} />
+      <Stack.Screen name="MyProperty" component={MyPropertyScreen} options={{ title: 'My Flat / Dues' }} />
       {/* investor */}
       <Stack.Screen name="InvestmentDetail" component={InvestmentDetailScreen} options={{ title: 'Investment' }} />
       <Stack.Screen name="InvestorPayments" component={InvestorPaymentsScreen} options={{ title: 'Payouts' }} />

@@ -8,11 +8,17 @@ const sequelize = require('../config/db');
 const PortalRequest = sequelize.define('PortalRequest', {
   code: { type: DataTypes.STRING, unique: true },
   customerId: { type: DataTypes.INTEGER, allowNull: false },
+  // Discriminator so a customer, supplier, employee, or investor sharing
+  // the same numeric id cannot see each other's requests.
+  accountType: { type: DataTypes.STRING(32), allowNull: false, defaultValue: 'customer' },
   subject: { type: DataTypes.STRING, allowNull: false },
   details: { type: DataTypes.TEXT, allowNull: false },
   status: {
-    type: DataTypes.ENUM('Submitted', 'Under Review', 'Approved', 'Rejected', 'Processing', 'Completed'),
-    defaultValue: 'Submitted',
+    type: DataTypes.ENUM(
+      'Submitted', 'Under Review', 'Approved', 'Rejected', 'Processing', 'Completed',
+      'Pending', 'In Progress', 'Resolved',
+    ),
+    defaultValue: 'Pending',
   },
   adminNote: { type: DataTypes.TEXT, allowNull: true },
 }, { timestamps: true });

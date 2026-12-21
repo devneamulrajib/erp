@@ -1,13 +1,21 @@
 const router = require('express').Router();
+const { Op } = require('sequelize');
 const { portalAuth } = require('../middleware/portalAuth');
 const { Notification } = require('../models/associations');
+const { notificationScope } = require('../utils/portalSecurity');
 
-// supplier + vendor share the 'supplier' audience; customer / employee use their own.
-const audienceOf = (role) => (role === 'supplier' || role === 'vendor' ? 'supplier' : role);
-const scope = (req) => ({
-  audience: audienceOf(req.portalUser.role),
-  audienceId: req.portalUser.customerId,
-});
+const scope = (req) => {
+  const base = notificationScope(req.portalUser);
+  return {
+    audience: base.audience,
+    audienceId: base.audienceId,
+    [Op.or]: [
+      { accountType: base.accountType },
+      { accountType: null },
+      { accountType: '' },
+    ],
+  };
+};
 
 router.use(portalAuth);
 

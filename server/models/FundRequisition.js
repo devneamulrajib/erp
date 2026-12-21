@@ -15,6 +15,7 @@ const FundRequisition = sequelize.define('FundRequisition', {
   reference: DataTypes.STRING, // system number: REQ-0001
   paymentStatus: { type: DataTypes.ENUM('Payment Left', 'Done'), defaultValue: 'Payment Left' },
   addedBy: DataTypes.STRING,
+  requestedByEmployeeId: { type: DataTypes.INTEGER, allowNull: true },
 
   category: DataTypes.STRING,
   payTo: DataTypes.STRING,
