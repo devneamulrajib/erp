@@ -2,7 +2,10 @@
 import axios from './axios';
 
 export const getDashboardSummary = (params) =>
-  axios.get('/investor-management/dashboard-summary', { params });
+  axios.get('/investor-management/dashboard-summary', {
+    params,
+    headers: { 'Cache-Control': 'no-cache' },
+  });
 
 export const getInvestors = (params) =>
   axios.get('/investor-management/investors', { params });

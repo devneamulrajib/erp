@@ -32,6 +32,36 @@ const log = (req, investorId, action, message, amount) =>
   });
 const bdt = (n) => `৳ ${Number(n || 0).toLocaleString('en-IN')}`;
 
+function publicInvestor(row) {
+  if (!row) return null;
+  const json = typeof row.toJSON === 'function' ? row.toJSON() : { ...row };
+  delete json.portalPassword;
+  delete json.portal_password;
+  return json;
+}
+
+function emptyInvestorTotals() {
+  return {
+    totalInvestedAmount: 0,
+    profitGenerated: 0,
+    totalPaid: 0,
+    outstandingLiability: 0,
+    investmentsCount: 0,
+    activeInvestmentsCount: 0,
+  };
+}
+
+function addInvestmentToTotals(totals, investment) {
+  const metrics = investment.metrics || {};
+  totals.totalInvestedAmount += Number(metrics.principal || investment.principalAmount || 0);
+  totals.profitGenerated += Number(metrics.profitGenerated || 0);
+  totals.totalPaid += Number(metrics.totalPaid || 0);
+  totals.outstandingLiability += Number(metrics.currentInvestmentValue || metrics.totalOutstanding || 0);
+  totals.investmentsCount += 1;
+  if (String(investment.status || 'active') === 'active') totals.activeInvestmentsCount += 1;
+  return totals;
+}
+
 async function generateInvestorCode() {
   const count = await Investor.count();
   return `INV-${String(count + 1).padStart(4, '0')}`;
@@ -76,7 +106,7 @@ async function loadInvestments(where) {
     const metrics = await computeInvestmentMetrics(inv, invPayments);
     rows.push({
       ...inv.toJSON(),
-      investor: investorMap[inv.investorId] ? investorMap[inv.investorId].toJSON() : null,
+      investor: publicInvestor(investorMap[inv.investorId]),
       project: projectMap[inv.projectId] ? projectMap[inv.projectId].toJSON() : null,
       payments: invPayments.map((p) => p.toJSON()),
       metrics,
@@ -123,7 +153,7 @@ router.get('/dashboard-summary', auth, async (req, res) => {
       totalPaid += m.totalPaid;
       currentInvestmentValue += m.currentInvestmentValue;
 
-      const pName = row.project ? row.project.name : 'General Business';
+      const pName = row.project ? row.project.name : 'General business';
       projectBreakdown[pName] = (projectBreakdown[pName] || 0) + m.principal;
 
       const month = String(row.investmentDate || '').slice(0, 7);
@@ -136,6 +166,18 @@ router.get('/dashboard-summary', auth, async (req, res) => {
 
     const overallRoi =
       totalInvested > 0 ? ((totalProfitGenerated / totalInvested) * 100).toFixed(2) : 0;
+
+    const investorWhere = {};
+    if (req.user?.role === 'investor' && req.user?.investorId) {
+      investorWhere.id = req.user.investorId;
+    }
+    const investorRecords = await Investor.findAll({
+      where: investorWhere,
+      attributes: { exclude: ['portalPassword'] },
+    });
+    const activeInvestorsCount = investorRecords.filter(
+      (inv) => inv.status === 'active' || !inv.status
+    ).length;
 
     res.json({
       kpis: {
@@ -150,8 +192,11 @@ router.get('/dashboard-summary', auth, async (req, res) => {
       },
       projectBreakdown,
       monthlyTrend,
-      recentInvestments: rows.slice(0, 10),
+      recentInvestments: rows,
+      investments: rows,
       totalCount: rows.length,
+      activeInvestorsCount,
+      investorsCount: investorRecords.length,
     });
   } catch (err) {
     console.error('Error in dashboard-summary:', err);
@@ -165,23 +210,32 @@ router.get('/investors', auth, async (req, res) => {
     const where = {};
     if (req.query.status) where.status = req.query.status;
 
+    if (req.user?.role === 'investor' && req.user?.investorId) {
+      where.id = req.user.investorId;
+    }
+
     const investors = await Investor.findAll({
       where,
-      include: [{ model: Investment, as: 'investments' }],
+      attributes: { exclude: ['portalPassword'] },
       order: [['id', 'DESC']],
     });
 
-    const list = investors.map((inv) => {
-      const totalInvested = (inv.investments || []).reduce(
-        (acc, item) => acc + (Number(item.principalAmount) || 0),
-        0
-      );
-      return {
-        ...inv.toJSON(),
-        totalInvestedAmount: totalInvested,
-        investmentsCount: (inv.investments || []).length,
-      };
+    const investorIds = investors.map((inv) => inv.id);
+    const investmentRows = investorIds.length
+      ? await loadInvestments({ investorId: investorIds })
+      : [];
+
+    const totalsByInvestor = {};
+    investmentRows.forEach((row) => {
+      const key = row.investorId;
+      if (!totalsByInvestor[key]) totalsByInvestor[key] = emptyInvestorTotals();
+      addInvestmentToTotals(totalsByInvestor[key], row);
     });
+
+    const list = investors.map((inv) => ({
+      ...publicInvestor(inv),
+      ...(totalsByInvestor[inv.id] || emptyInvestorTotals()),
+    }));
 
     res.json(list);
   } catch (err) {

@@ -574,7 +574,7 @@ export default function InvestmentFormDrawer({
       >
         <div className={`flex shrink-0 items-start justify-between gap-4 px-6 py-5 ${t.header}`}>
           <div>
-            <h2 className="text-xl font-semibold">New investment</h2>
+            <h2 className={`text-xl font-semibold ${variant === 'dashboard' ? 'text-white' : ''}`}>New investment</h2>
             <p className={`mt-1 text-sm ${t.headerSub}`}>
               {investorName ? `Record capital received from ${investorName}.` : 'Record capital received from an investor.'}
             </p>
