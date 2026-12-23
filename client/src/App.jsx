@@ -105,6 +105,7 @@ const PurchaseOrderReceiveReportPage = lazyPage(() => import('./pages/PurchaseOr
 const AccountsDashboard = lazyPage(() => import('./pages/AccountsDashboard'))
 const CashBankBookPage = lazyPage(() => import('./pages/CashBankBookPage'))
 const BankAccountPage = lazyPage(() => import('./pages/BankAccountPage'))
+const BankCashAccountsPage = lazyPage(() => import('./pages/BankCashAccountsPage'))
 const GeneralLedgerPage = lazyPage(() => import('./pages/GeneralLedgerPage'))
 const CashFlowStatementPage = lazyPage(() => import('./pages/CashFlowStatementPage'))
 const IncomeStatementPage = lazyPage(() => import('./pages/IncomeStatementPage'))
@@ -468,6 +469,8 @@ function App() {
         <Route path="/billing/workorder/:id/invoice" element={<ProtectedRoute><WorkorderInvoice /></ProtectedRoute>} />
         <Route path="/accounts-module/reports/cash-bank-books" element={<ProtectedRoute><CashBankBookPage /></ProtectedRoute>} />
         <Route path="/accounts-module/bank-accounts" element={<ProtectedRoute><BankAccountPage /></ProtectedRoute>} />
+        <Route path="/accounts-module/bank-cash" element={<ProtectedRoute><BankCashAccountsPage /></ProtectedRoute>} />
+        <Route path="/accounting-module/bank-cash" element={<ProtectedRoute><BankCashAccountsPage /></ProtectedRoute>} />
         <Route path="/accounts-module/reports/general-ledger" element={<ProtectedRoute><GeneralLedgerPage /></ProtectedRoute>} />
         <Route path="/accounts-module/reports/income-statement" element={<ProtectedRoute><IncomeStatementPage /></ProtectedRoute>} />
         <Route path="/inventory-module/reports/purchase-details" element={<ProtectedRoute><PurchaseDetailsReportPage /></ProtectedRoute>} />

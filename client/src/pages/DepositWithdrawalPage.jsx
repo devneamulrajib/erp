@@ -284,7 +284,7 @@ export default function DepositWithdrawalPage() {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/accounts-module/bank-accounts')}
+                onClick={() => navigate('/accounts-module/bank-cash')}
                 className="shrink-0 rounded-md border border-gold bg-white px-3.5 py-2 text-xs font-semibold text-navy hover:bg-gold"
               >
                 Go to Account Settings

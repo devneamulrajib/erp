@@ -291,6 +291,7 @@ router.get('/cash-bank-books', auth, async (req, res) => {
       books.push({
         bankId: b.id,
         bankName: b.name,
+        accountType: b.accountType || '',
         opening: openingBalance,
         rows,
         periodDebit,

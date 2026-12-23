@@ -39,7 +39,7 @@ export default function BankAccountPage() {
     setLoading(true);
     try {
       const [data, sum] = await Promise.all([
-        getBankAccounts(),
+        getBankAccounts({ includeInactive: 1 }),
         getBankSummary().catch(() => ({})),
       ]);
       setAccounts(Array.isArray(data) ? data : []);

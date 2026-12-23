@@ -66,7 +66,7 @@ export default function AccountsDashboard() {
             <Kpi label="Payments" value={formatTaka(data.payments)} hint={`${period} · ledger and payment vouchers`} icon={ArrowUpRight} tone="red" to="/accounts-module/payment-list" />
             <Kpi label="Expenses" value={formatTaka(data.expenses)} hint={`${period} · general and office`} icon={Wallet} tone="amber" to="/accounts-module/expense_list" />
             <Kpi label="Net" value={formatTaka(data.net)} hint="Receipts minus expenses" icon={Scale} tone={data.net < 0 ? 'red' : 'green'} to="/accounts-module/reports/income-statement" />
-            <Kpi label="Cash and bank" value={formatTaka(banks.total)} hint={`${formatCount(banks.accounts.length)} accounts · live`} icon={Landmark} tone="blue" to="/accounts-module/bank-accounts" />
+            <Kpi label="Cash and bank" value={formatTaka(banks.total)} hint={`${formatCount(banks.accounts.length)} accounts · live`} icon={Landmark} tone="blue" to="/accounts-module/bank-cash" />
           </KpiRow>
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-5">

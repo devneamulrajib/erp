@@ -7,3 +7,4 @@ export const updateBankAccount = (id, data) => api.put(`/bank-accounts/${id}`, d
 export const deleteBankAccount = (id) => api.delete(`/bank-accounts/${id}`).then((res) => res.data);
 export const getBankSummary = () => api.get('/bank-accounts/summary').then((res) => res.data);
 export const getBankTransactions = (id) => api.get(`/bank-accounts/${id}/transactions`).then((res) => res.data);
+export const getCashFlow = (params) => api.get('/bank-accounts/cash-flow', { params }).then((res) => res.data);
