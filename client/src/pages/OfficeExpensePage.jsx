@@ -54,8 +54,8 @@ const LAST_CREDIT_KEY = 'officeExpense:lastCreditByMethod';
 const LIST_PREVIEW_ROWS = 10;
 
 const inputClass =
-  'h-10 w-full rounded-lg border border-stone-200 bg-white px-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-forest/40 focus:ring-4 focus:ring-forest/10';
-const labelClass = 'mb-1.5 block text-[13px] font-medium text-slate-700';
+  'h-11 w-full rounded-lg border border-stone-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-forest/40 focus:ring-4 focus:ring-forest/10';
+const labelClass = 'mb-2 block text-[13px] font-medium text-slate-700';
 const cardClass = 'rounded-2xl border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]';
 const btnOutline =
   'inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-3.5 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 disabled:opacity-60';
@@ -797,13 +797,13 @@ export default function OfficeExpensePage() {
     ? 'Read-only voucher and accounting record.'
     : isEdit
     ? 'Update this voucher. Accounts and posting stay on the same rules.'
-    : 'Record a daily office payment. The expense account follows the head, and paid-from follows the payment method.';
+    : 'Record a daily office payment.';
 
   return (
     <div className="min-h-screen w-full bg-cream font-sans text-left text-slate-800">
       <Topbar />
 
-      <div className={`mx-auto w-full max-w-[1440px] space-y-5 px-4 py-5 sm:px-6 lg:px-8 ${isViewMode ? '' : 'pb-28'}`}>
+      <div className={`mx-auto w-full max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8 ${isViewMode ? '' : 'pb-28'}`}>
         <div className="-mx-4">
           <Breadcrumb
             items={[
@@ -815,7 +815,7 @@ export default function OfficeExpensePage() {
           />
         </div>
 
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <header className="flex flex-col gap-4 border-b border-stone-200/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <h1 className="text-[22px] font-semibold tracking-tight text-slate-950">{pageTitle}</h1>
             <p className="mt-1 max-w-2xl text-sm text-slate-500">{pageDescription}</p>
@@ -833,14 +833,23 @@ export default function OfficeExpensePage() {
                   </button>
                 )}
               </>
-            ) : (
+            ) : isEdit ? (
               <button
                 type="button"
-                onClick={() => (isEdit ? navigate('/accounts-module/office-expense') : resetForm())}
+                onClick={() => navigate('/accounts-module/office-expense')}
                 className={btnPrimary}
               >
                 <Plus className="size-4" /> New expense
               </button>
+            ) : (
+              <>
+                <Link to="/accounts-module/office-expense-list" className={btnOutline}>
+                  View all expenses
+                </Link>
+                <button type="button" onClick={resetForm} className={btnOutline}>
+                  Reset
+                </button>
+              </>
             )}
           </div>
         </header>
@@ -933,11 +942,11 @@ export default function OfficeExpensePage() {
         ) : (
           <>
             <form onSubmit={handleSubmit}>
-              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+              <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
                 <div className={`${cardClass} lg:col-span-8`}>
-                  <Step n={1} title="Where and who" hint="Expense head, who was paid, and the date.">
-                    <div className="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-2">
-                      <Field label="Expense head" required anchor="head" error={fieldErrors.head} hint="The expense account follows this head.">
+                  <section className="px-5 py-6 sm:px-7">
+                    <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-3">
+                      <Field label="Expense head" required anchor="head" error={fieldErrors.head}>
                         <Picker
                           value={budgetCategory}
                           onChange={(value) => { handleCategoryChange(value); clearErr('head'); }}
@@ -954,52 +963,52 @@ export default function OfficeExpensePage() {
                           className={inputClass}
                         />
                       </Field>
-                      <Field label="Paid to" className="md:col-span-2">
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-                          <input
-                            value={paidTo}
-                            onChange={(e) => setPaidTo(e.target.value)}
-                            className={`${inputClass} min-w-0 flex-1`}
-                            placeholder="Vendor, contractor, or person"
-                            autoComplete="off"
-                          />
-                          <VendorSideDropdown
-                            value={selectedVendorId}
-                            options={vendorOptions}
-                            onSelect={(vendorId) => {
-                              const vendor = vendors.find((v) => String(v.id ?? v._id) === String(vendorId));
-                              if (vendor?.name) setPaidTo(vendor.name);
-                            }}
-                          />
-                        </div>
-                      </Field>
                       <div>
                         <p className={labelClass}>Voucher no.</p>
-                        <p className="flex h-10 items-center rounded-lg border border-stone-200 bg-stone-50 px-3 font-mono text-sm text-slate-700">
+                        <p className="flex h-11 items-center rounded-lg border border-stone-200 bg-stone-50 px-3.5 font-mono text-sm text-slate-700">
                           {reference || '—'}
                         </p>
                       </div>
                     </div>
-                  </Step>
+                    <Field label="Paid to" className="mt-5">
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
+                        <input
+                          value={paidTo}
+                          onChange={(e) => setPaidTo(e.target.value)}
+                          className={`${inputClass} min-w-0 w-full sm:flex-1`}
+                          placeholder="Vendor, contractor, or person"
+                          autoComplete="off"
+                        />
+                        <VendorSideDropdown
+                          value={selectedVendorId}
+                          options={vendorOptions}
+                          onSelect={(vendorId) => {
+                            const vendor = vendors.find((v) => String(v.id ?? v._id) === String(vendorId));
+                            if (vendor?.name) setPaidTo(vendor.name);
+                          }}
+                        />
+                      </div>
+                    </Field>
+                  </section>
 
-                  <Step n={2} title="What" hint="What the money was for.">
+                  <section className="border-t border-stone-100 px-5 py-6 sm:px-7">
                     <Field label="Description" required anchor="title" error={fieldErrors.title}>
                       <textarea
                         value={title}
                         onChange={(e) => { setTitle(e.target.value); clearErr('title'); }}
                         maxLength={255}
-                        rows={2}
-                        className={`${inputClass} h-auto resize-none py-2.5 ${fieldErrors.title ? 'border-rose-300' : ''}`}
+                        rows={3}
+                        className={`${inputClass} h-auto min-h-[5.5rem] resize-none py-3 ${fieldErrors.title ? 'border-rose-300' : ''}`}
                         placeholder="e.g. Monthly electricity bill for head office"
                       />
                     </Field>
-                  </Step>
+                  </section>
 
-                  <Step n={3} title="Money" hint="Amount and how it left the office.">
-                    <div className="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-2">
+                  <section className="border-t border-stone-100 px-5 py-6 sm:px-7">
+                    <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2">
                       <Field label="Amount (৳)" required anchor="amount" error={fieldErrors.amount}>
                         <div className="relative">
-                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">৳</span>
+                          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">৳</span>
                           <input
                             type="number"
                             min="0"
@@ -1013,7 +1022,7 @@ export default function OfficeExpensePage() {
                         </div>
                       </Field>
                       <Field label="Payment method">
-                        <div className="grid grid-cols-3 gap-1.5">
+                        <div className="grid grid-cols-3 gap-2">
                           {METHODS.map((m) => {
                             const Icon = m.id === 'Cash' ? Wallet : m.id === 'Bank' ? Landmark : BookOpen;
                             const on = paymentMethod === m.id;
@@ -1023,7 +1032,7 @@ export default function OfficeExpensePage() {
                                 type="button"
                                 aria-pressed={on}
                                 onClick={() => applyMethod(m.id, accounts)}
-                                className={`flex h-10 items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition-colors ${
+                                className={`flex h-11 items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition-colors ${
                                   on
                                     ? 'border-forest bg-forest text-white'
                                     : 'border-stone-200 bg-white text-slate-700 hover:bg-stone-50'
@@ -1055,10 +1064,10 @@ export default function OfficeExpensePage() {
                         <BudgetMeter info={budgetInfo} amount={amt} />
                       </div>
                     </div>
-                  </Step>
+                  </section>
 
-                  <Step n={4} title="Details" hint="Optional. Useful when someone checks the voucher later.">
-                    <div className="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-2">
+                  <section className="border-t border-stone-100 px-5 py-6 sm:px-7">
+                    <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2">
                       <Field label="Bill / invoice no.">
                         <input
                           value={billNo}
@@ -1069,7 +1078,7 @@ export default function OfficeExpensePage() {
                       </Field>
                       <div>
                         <p className={labelClass}>Receipt / bill</p>
-                        <label className="flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-stone-300 px-3 transition-colors hover:border-forest hover:bg-forest-50/50">
+                        <label className="flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-stone-300 px-3.5 transition-colors hover:border-forest hover:bg-forest-50/50">
                           <Paperclip size={15} className="shrink-0 text-slate-400" />
                           <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
                             {attachmentFile ? 'Replace file' : 'Upload receipt or bill'}
@@ -1112,13 +1121,13 @@ export default function OfficeExpensePage() {
                         )}
                       </div>
                     </div>
-                  </Step>
+                  </section>
 
-                  <section id="oe-field-accounts" className="border-t border-stone-100 px-4 py-4 sm:px-5">
-                    <div className="mb-3 flex items-start justify-between gap-3">
+                  <section id="oe-field-accounts" className="border-t border-stone-100 px-5 py-6 sm:px-7">
+                    <div className="mb-4 flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h2 className="text-sm font-semibold text-slate-900">Accounting</h2>
-                        <p className="mt-0.5 text-xs text-slate-500">The expense account comes from the head, paid-from from the payment method.</p>
+                        <p className="mt-0.5 text-xs text-slate-500">Filled automatically from the expense head and payment method.</p>
                       </div>
                       <button
                         type="button"
@@ -1232,23 +1241,23 @@ export default function OfficeExpensePage() {
                   </section>
                 </div>
 
-                <aside className={`${cardClass} overflow-hidden lg:sticky lg:top-28 lg:col-span-4 lg:max-h-[calc(100vh-12rem)] lg:self-start lg:overflow-y-auto`}>
-                  <div className="px-4 py-4">
+                <aside className="space-y-4 lg:sticky lg:top-28 lg:col-span-4 lg:self-start">
+                  <div className={`${cardClass} px-5 py-5`}>
                     <div className="flex items-center justify-between gap-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">This entry</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Summary</p>
                       {reference && <p className="font-mono text-[11px] font-semibold text-forest">{reference}</p>}
                     </div>
-                    <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-slate-950">
+                    <p className="mt-3 text-[28px] font-semibold tabular-nums tracking-tight text-slate-950">
                       ৳ {amt > 0 ? money(amt) : '0.00'}
                     </p>
-                    {words && <p className="mt-1 text-xs leading-snug text-slate-500">{words}</p>}
-                    <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3">
+                    {words && <p className="mt-1.5 text-xs leading-snug text-slate-500">{words}</p>}
+                    <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4">
                       <PreviewFact label="Head" value={budgetCategory ? budgetCategoryName : '—'} />
                       <PreviewFact label="Paid to" value={paidTo || '—'} />
                       <PreviewFact label="Method" value={paymentMethod || '—'} />
                       <PreviewFact label="Date" value={fmtInputDate(date)} />
                     </dl>
-                    <div className="mt-4 space-y-1.5 border-t border-stone-100 pt-3 text-sm">
+                    <div className="mt-5 space-y-2 border-t border-stone-100 pt-4 text-sm">
                       <div className="flex items-baseline justify-between gap-3">
                         <p className="min-w-0 truncate text-slate-700">
                           <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">On</span>
@@ -1271,25 +1280,25 @@ export default function OfficeExpensePage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 divide-x divide-stone-100 border-t border-stone-100">
+                  <div className="grid grid-cols-3 gap-3">
                     <SpendStat label="Today" value={summary ? `৳${money0(summary.today.total)}` : '—'} hint={summary?.today?.count != null ? `${summary.today.count} entries` : ''} />
-                    <SpendStat label="Month" value={summary ? `৳${money0(summary.month.total)}` : '—'} />
+                    <SpendStat label="This Month" value={summary ? `৳${money0(summary.month.total)}` : '—'} />
                     <SpendStat label="Pending" value={summary ? `৳${money0(summary.pending.total)}` : '—'} hint={summary?.pending?.count != null ? `${summary.pending.count} waiting` : ''} />
                   </div>
 
-                  <div className="border-t border-stone-100 px-4 py-3">
-                    <div className="mb-1 flex items-center justify-between">
-                      <h2 className="text-sm font-semibold text-slate-900">Today</h2>
+                  <div className={`${cardClass} px-5 py-4`}>
+                    <div className="mb-2 flex items-center justify-between">
+                      <h2 className="text-sm font-semibold text-slate-900">Today&apos;s expenses</h2>
                       <Link to="/accounts-module/office-expense-list" className="text-xs font-semibold text-forest hover:underline">
                         View all
                       </Link>
                     </div>
                     {recentRows.length === 0 ? (
-                      <p className="py-4 text-center text-xs text-slate-400">No expenses recorded today.</p>
+                      <p className="py-6 text-center text-xs text-slate-400">No expenses recorded today.</p>
                     ) : (
                       <ul className="divide-y divide-stone-100">
                         {recentRows.map((r, i) => (
-                          <li key={r.id} className="flex items-start justify-between gap-3 py-2.5">
+                          <li key={r.id} className="flex items-start justify-between gap-3 py-3">
                             <div className="min-w-0">
                               <p className="truncate text-sm font-medium text-slate-900">
                                 <span className="mr-1.5 text-xs tabular-nums text-slate-400">{i + 1}</span>
@@ -1310,30 +1319,22 @@ export default function OfficeExpensePage() {
               </div>
 
               <div className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200/90 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(12,16,22,0.06)] backdrop-blur print:hidden sm:px-6">
-                <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Total</p>
-                    <p className="text-xl font-semibold tabular-nums leading-tight tracking-tight text-slate-950">
-                      ৳ {amt > 0 ? money(amt) : '0.00'}
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-                    <button
-                      type="button"
-                      onClick={() => navigate('/accounts-module/office-expense-list')}
-                      className={`${btnOutline} w-full sm:w-auto`}
-                    >
-                      Cancel
-                    </button>
-                    <button type="submit" disabled={submitting} className={`${btnPrimary} w-full sm:min-w-[140px]`}>
-                      {submitting ? 'Saving...' : isEdit ? 'Update expense' : 'Save expense'}
-                    </button>
-                  </div>
+                <div className="mx-auto flex w-full max-w-[1440px] items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/accounts-module/office-expense-list')}
+                    className={`${btnOutline} min-w-[96px]`}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={submitting} className={`${btnPrimary} min-w-[140px]`}>
+                    {submitting ? 'Saving...' : isEdit ? 'Update expense' : 'Save expense'}
+                  </button>
                 </div>
               </div>
             </form>
 
-            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
               <div className={`lg:col-span-7 ${cardClass} p-5`}>
                 <div className="mb-4 flex items-start justify-between gap-3">
                   <div>
@@ -1558,6 +1559,7 @@ export default function OfficeExpensePage() {
 
 function VendorSideDropdown({ value, options, onSelect }) {
   const [open, setOpen] = useState(false);
+  const [dropUp, setDropUp] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const rootRef = useRef(null);
@@ -1577,6 +1579,7 @@ function VendorSideDropdown({ value, options, onSelect }) {
     function onDoc(e) {
       if (rootRef.current && !rootRef.current.contains(e.target)) {
         setOpen(false);
+        setDropUp(false);
         setQuery('');
       }
     }
@@ -1597,6 +1600,7 @@ function VendorSideDropdown({ value, options, onSelect }) {
 
   function close() {
     setOpen(false);
+    setDropUp(false);
     setQuery('');
   }
 
@@ -1608,6 +1612,10 @@ function VendorSideDropdown({ value, options, onSelect }) {
   function openMenu() {
     const idx = options.findIndex((o) => String(o.value) === String(value ?? ''));
     setActive(idx >= 0 ? idx : 0);
+    const rect = rootRef.current?.getBoundingClientRect();
+    const spaceBelow = rect ? window.innerHeight - rect.bottom : 999;
+    // Leave room for the sticky Cancel / Save bar on small screens.
+    setDropUp(spaceBelow < 280);
     setOpen(true);
   }
 
@@ -1634,14 +1642,14 @@ function VendorSideDropdown({ value, options, onSelect }) {
   }
 
   return (
-    <div ref={rootRef} className={`relative w-full shrink-0 sm:w-56 ${open ? 'z-40' : ''}`}>
+    <div ref={rootRef} className={`relative w-full shrink-0 sm:w-64 ${open ? 'z-50' : ''}`}>
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label="Listed vendor"
         onClick={() => (open ? close() : openMenu())}
-        className={`flex h-10 w-full items-center gap-1.5 rounded-lg border bg-white px-3 text-left text-sm transition ${
+        className={`flex h-11 w-full items-center gap-1.5 rounded-lg border bg-white px-3.5 text-left text-sm transition ${
           open ? 'border-forest/40 ring-4 ring-forest/10' : 'border-stone-200 hover:border-forest/30'
         }`}
       >
@@ -1651,7 +1659,9 @@ function VendorSideDropdown({ value, options, onSelect }) {
         <ChevronDown size={15} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-40 mt-1 w-[min(18rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-stone-200 bg-white shadow-lg sm:w-64">
+        <div className={`absolute left-0 right-0 z-50 w-full overflow-hidden rounded-lg border border-stone-200 bg-white shadow-lg sm:left-auto sm:w-64 ${
+          dropUp ? 'bottom-full mb-1' : 'top-full mt-1'
+        }`}>
           <div className="relative border-b border-stone-100">
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
@@ -1664,7 +1674,7 @@ function VendorSideDropdown({ value, options, onSelect }) {
               className="h-10 w-full bg-transparent pl-9 pr-3 text-sm outline-none placeholder:text-slate-400"
             />
           </div>
-          <div ref={listRef} role="listbox" aria-label="Listed vendors" className="max-h-56 overflow-y-auto overscroll-contain py-1">
+          <div ref={listRef} role="listbox" aria-label="Listed vendors" className="max-h-48 overflow-y-auto overscroll-contain py-1 sm:max-h-56">
             {filtered.length === 0 ? (
               <p className="px-3 py-6 text-center text-sm text-slate-400">
                 {options.length === 0 ? 'No listed vendors' : 'No matches'}
@@ -1790,7 +1800,7 @@ function Picker({ value, onChange, options, placeholder, invalid }) {
 
   return (
     <div ref={rootRef} className={`relative ${open ? 'z-40' : ''}`}>
-      <div className={`flex h-10 w-full items-center rounded-lg border bg-white transition ${
+      <div className={`flex h-11 w-full items-center rounded-lg border bg-white transition ${
         invalid ? 'border-rose-300' : open ? 'border-forest/40 ring-4 ring-forest/10' : 'border-stone-200'
       }`}
       >
@@ -2165,23 +2175,6 @@ function Field({ label, required, error, anchor, hint, children, className = '' 
   );
 }
 
-function Step({ n, title, hint, children }) {
-  return (
-    <section className="border-b border-stone-100 px-4 py-4 sm:px-5">
-      <div className="mb-3 flex items-start gap-2.5">
-        <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-forest text-[11px] font-semibold text-lime-200">
-          {n}
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
-          {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
-        </div>
-      </div>
-      {children}
-    </section>
-  );
-}
-
 function FactTile({ label, value, hint, accent }) {
   return (
     <div className="min-w-0 rounded-xl border border-stone-100 bg-stone-50/80 px-3.5 py-3">
@@ -2203,10 +2196,10 @@ function PreviewFact({ label, value }) {
 
 function SpendStat({ label, value, hint }) {
   return (
-    <div className="min-w-0 px-3 py-3">
+    <div className={`${cardClass} min-w-0 px-3.5 py-3.5`}>
       <p className="truncate text-[11px] font-medium text-slate-500">{label}</p>
-      <p className="mt-0.5 truncate text-sm font-semibold tabular-nums tracking-tight text-slate-950">{value}</p>
-      {hint && <p className="truncate text-[11px] text-slate-400">{hint}</p>}
+      <p className="mt-1 truncate text-sm font-semibold tabular-nums tracking-tight text-slate-950">{value}</p>
+      {hint && <p className="mt-0.5 truncate text-[11px] text-slate-400">{hint}</p>}
     </div>
   );
 }
