@@ -1,6 +1,6 @@
 const VIEW_KEY = 'sell.available.view';
 
-export const money = (v) => `\u09f3${Math.abs(Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+export const money = (v) => `\u09f3${Math.abs(Number(v) || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
 
 export function compactMoney(value) {
   const n = Math.abs(Number(value) || 0);
@@ -30,15 +30,16 @@ export function amountLabel(item) {
 export function readStoredView() {
   try {
     const stored = window.localStorage.getItem(VIEW_KEY);
-    return stored === 'table' ? 'table' : 'board';
+    if (stored === 'list' || stored === 'table') return 'list';
+    return 'stack';
   } catch {
-    return 'board';
+    return 'stack';
   }
 }
 
 export function storeView(view) {
   try {
-    window.localStorage.setItem(VIEW_KEY, view === 'table' ? 'table' : 'board');
+    window.localStorage.setItem(VIEW_KEY, view === 'list' ? 'list' : 'stack');
   } catch {
     /* ignore quota / private mode */
   }
@@ -65,11 +66,10 @@ export function matchesSearch(item, query) {
 }
 
 export const SORTS = [
-  { id: 'floor-asc', label: 'Floor: Low \u2192 High' },
-  { id: 'price-asc', label: 'Price: Low \u2192 High' },
-  { id: 'price-desc', label: 'Price: High \u2192 Low' },
-  { id: 'size-desc', label: 'Size: Large \u2192 Small' },
-  { id: 'name', label: 'Unit name' },
+  { id: 'floor-asc', label: 'Floor' },
+  { id: 'price-asc', label: 'Price: Low–High' },
+  { id: 'price-desc', label: 'Price: High–Low' },
+  { id: 'size-desc', label: 'Size' },
 ];
 
 function floorValue(item) {
@@ -159,6 +159,97 @@ export function groupByLevel(items) {
   return levels;
 }
 
+export function floorTag(item) {
+  if (item?.kind === 'plot') return item.roadNo ? `R${item.roadNo}` : 'Plot';
+  if (item?.kind === 'land') return 'Land';
+  if (item?.floorNumber) return `F${item.floorNumber}`;
+  return '—';
+}
+
+export function unitMetaLine(item) {
+  return [item?.sizeLabel, rateLabel(item)].filter(Boolean).join(' · ');
+}
+
+export function blockLabel(item) {
+  if (!item?.block) return '';
+  if (item.kind === 'plot') return item.block;
+  return String(item.block).replace(/^block\s+/i, '');
+}
+
+export function stackingPlan(items, sort = 'floor-asc') {
+  const flats = [];
+  const plots = [];
+  const whole = [];
+  (items || []).forEach((item) => {
+    if (item.kind === 'flat') flats.push(item);
+    else if (item.kind === 'plot') plots.push(item);
+    else whole.push(item);
+  });
+
+  const byFloor = new Map();
+  flats.forEach((item) => {
+    const floor = Number(item.floorNumber) || 0;
+    if (!byFloor.has(floor)) byFloor.set(floor, []);
+    byFloor.get(floor).push(item);
+  });
+
+  const floorRows = [...byFloor.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([floor, units]) => ({
+      floor,
+      tag: floor ? `F${floor}` : '—',
+      units: sortItems(units, sort === 'floor-asc' ? 'name' : sort),
+    }));
+
+  const maxPerFloor = floorRows.reduce((max, row) => Math.max(max, row.units.length), 0);
+  const singlePerFloor = flats.length > 1 && maxPerFloor <= 1;
+
+  const elevation = singlePerFloor
+    ? [...flats].sort((a, b) => (Number(b.floorNumber) || 0) - (Number(a.floorNumber) || 0)
+      || String(a.label).localeCompare(String(b.label), undefined, { numeric: true }))
+    : [];
+
+  const plotRows = [];
+  const plotIndex = new Map();
+  sortItems(plots, sort).forEach((item) => {
+    const key = item.roadNo ? `road-${item.roadNo}` : 'plots';
+    if (!plotIndex.has(key)) {
+      const row = { key, tag: item.roadNo ? `R${item.roadNo}` : 'Plots', units: [] };
+      plotIndex.set(key, row);
+      plotRows.push(row);
+    }
+    plotIndex.get(key).units.push(item);
+  });
+
+  return {
+    flats,
+    plots,
+    whole: plots.length ? [] : whole,
+    floorRows,
+    elevation,
+    plotRows,
+    singlePerFloor,
+    maxPerFloor,
+  };
+}
+
+export function occupancyParts(counts) {
+  const available = Number(counts?.available) || 0;
+  const booked = Number(counts?.booked) || 0;
+  const hold = Number(counts?.hold) || 0;
+  const sold = Number(counts?.sold) || 0;
+  const total = Number(counts?.total) || (available + booked + hold + sold);
+  return {
+    total,
+    parts: [
+      { key: 'available', label: 'Available', value: available, color: '#10B981' },
+      { key: 'hold', label: 'Hold', value: hold, color: '#D97706' },
+      { key: 'booked', label: 'Booked', value: booked, color: '#CBD5E1' },
+      { key: 'sold', label: 'Sold', value: sold, color: '#94A3B8' },
+    ],
+  };
+}
+
 export function quoteText(item) {
   if (!item) return '';
   const loc = item.location ? ` (${item.location})` : '';
@@ -174,39 +265,17 @@ export function quoteText(item) {
   ].filter(Boolean).join(' | ');
 }
 
-export const PROJECT_PALETTES = [
-  {
-    banner: 'linear-gradient(135deg, #0f6e7c 0%, #0d5965 48%, #0b6a4c 100%)',
-    chip: '#d3ecef',
-    accent: '#0f6e7c',
-    tile: 'from-emerald-50 via-white to-petrol-50',
-    bar: '#16a473',
-  },
-  {
-    banner: 'linear-gradient(135deg, #b45309 0%, #d97706 46%, #0c855d 100%)',
-    chip: '#feedc8',
-    accent: '#d97706',
-    tile: 'from-amber-50 via-white to-emerald-50',
-    bar: '#f59e0b',
-  },
-  {
-    banner: 'linear-gradient(135deg, #9f1239 0%, #be123c 42%, #0f6e7c 100%)',
-    chip: '#ffe4e6',
-    accent: '#e11d48',
-    tile: 'from-rose-50 via-white to-petrol-50',
-    bar: '#fb7185',
-  },
-  {
-    banner: 'linear-gradient(135deg, #0c4851 0%, #0f6e7c 50%, #d67c08 100%)',
-    chip: '#edf7f8',
-    accent: '#0d5965',
-    tile: 'from-petrol-50 via-white to-amber-50',
-    bar: '#1a8291',
-  },
-];
-
-export function paletteFor(index) {
-  return PROJECT_PALETTES[Math.abs(Number(index) || 0) % PROJECT_PALETTES.length];
+export async function copyQuote(item) {
+  const text = quoteText(item);
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    document.body.appendChild(area);
+    area.select();
+    document.execCommand('copy');
+    area.remove();
+  }
+  return text;
 }
-
-export const GROUP_PREVIEW = 8;
