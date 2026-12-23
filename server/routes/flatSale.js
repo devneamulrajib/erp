@@ -420,20 +420,18 @@ router.put('/:id', auth, async (req, res) => {
     sale.paid = totals.paid;
     sale.due = totals.due;
 
-    if (Number(sale.bookingMoney) > 0) {
-      const receipt = await prepareSaleReceipt({
-        paymentMethod: sale.paymentMethod,
-        bankAccountId: sale.bankAccountId,
-        amount: sale.bookingMoney,
-        chequeReceiptNo: sale.chequeReceiptNo,
-        chequeDate: sale.chequeDate,
-        requireAccount: true,
-      });
-      sale.paymentMethod = receipt.paymentMethod;
-      sale.bankAccountId = receipt.bankAccountId;
-      sale.chequeReceiptNo = receipt.chequeReceiptNo;
-      sale.chequeDate = receipt.chequeDate;
-    }
+    const receipt = await prepareSaleReceipt({
+      paymentMethod: sale.paymentMethod,
+      bankAccountId: sale.bankAccountId,
+      amount: sale.bookingMoney,
+      chequeReceiptNo: sale.chequeReceiptNo,
+      chequeDate: sale.chequeDate,
+      requireAccount: Number(sale.bookingMoney) > 0,
+    });
+    sale.paymentMethod = receipt.paymentMethod;
+    sale.bankAccountId = receipt.bankAccountId;
+    sale.chequeReceiptNo = receipt.chequeReceiptNo;
+    sale.chequeDate = receipt.chequeDate;
 
     await sale.save();
     if (previousFlatId && String(previousFlatId) !== String(sale.flatId)) {

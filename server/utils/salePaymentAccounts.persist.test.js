@@ -395,4 +395,99 @@ describe('Flat and Land sale receipts against listed Bank and Cash accounts', ()
     const vouchers = await Voucher.findAll({ where: { projectId: project.id, type: 'Receipt' } });
     assert.ok(vouchers.length >= 3);
   });
+
+  it('lists every active Bank and Cash account, including mixed-case and missing types', async (t) => {
+    if (!ready) {
+      t.skip('MySQL is not available');
+      return;
+    }
+    const stamp = `T${Date.now().toString().slice(-8)}`;
+    const { BankAccount } = require('../models/associations');
+    const { listCompanyAccountsWithBalances } = require('./companyBankAccounts');
+
+    const mixedBank = await BankAccount.create({
+      name: `Listed City Bank ${stamp}`,
+      accountType: 'Bank',
+      bankName: 'City Bank',
+      status: 'active',
+      balance: 1000,
+    });
+    const lowerBank = await BankAccount.create({
+      name: `Listed Dutch Bank ${stamp}`,
+      accountType: 'bank',
+      status: 'Active',
+      balance: 2000,
+    });
+    const mixedCash = await BankAccount.create({
+      name: `Listed Cash in Hand ${stamp}`,
+      accountType: 'Cash',
+      status: 'active',
+      balance: 3000,
+    });
+    const lowerCash = await BankAccount.create({
+      name: `Listed petty ${stamp}`,
+      accountType: 'cash',
+      status: 'active',
+      balance: 400,
+    });
+    const legacyBank = await BankAccount.create({
+      name: `Legacy Sonali ${stamp}`,
+      accountType: '',
+      bankName: 'Sonali Bank',
+      status: 'active',
+      balance: 500,
+    });
+    const inactive = await BankAccount.create({
+      name: `Inactive Bank ${stamp}`,
+      accountType: 'bank',
+      status: 'inactive',
+      balance: 9,
+    });
+
+    const rows = await listCompanyAccountsWithBalances();
+    const byId = new Map(rows.map((row) => [Number(row.id), row]));
+    assert.equal(byId.get(mixedBank.id)?.accountType, 'bank');
+    assert.equal(byId.get(lowerBank.id)?.accountType, 'bank');
+    assert.equal(byId.get(mixedCash.id)?.accountType, 'cash');
+    assert.equal(byId.get(lowerCash.id)?.accountType, 'cash');
+    assert.equal(byId.get(legacyBank.id)?.accountType, 'bank');
+    assert.equal(byId.has(inactive.id), false);
+  });
+
+  it('allows a zero down payment with an optional listed account and still requires one when money is received', async (t) => {
+    if (!ready) {
+      t.skip('MySQL is not available');
+      return;
+    }
+    const stamp = `Z${Date.now().toString().slice(-8)}`;
+    const { bank } = await seedListedAccounts(stamp);
+    const { prepareSaleReceipt } = require('./salePaymentAccounts');
+
+    const zero = await prepareSaleReceipt({
+      paymentMethod: 'Bank',
+      bankAccountId: bank.id,
+      amount: 0,
+      requireAccount: false,
+    });
+    assert.equal(zero.amount, 0);
+    assert.equal(Number(zero.bankAccountId), bank.id);
+    assert.equal(zero.paymentMethod, 'Bank');
+
+    const empty = await prepareSaleReceipt({
+      paymentMethod: 'Cash',
+      amount: '',
+      requireAccount: false,
+    });
+    assert.equal(empty.amount, 0);
+    assert.equal(empty.bankAccountId, null);
+
+    await assert.rejects(
+      () => prepareSaleReceipt({
+        paymentMethod: 'Bank',
+        amount: 15000,
+        requireAccount: true,
+      }),
+      /bank account/,
+    );
+  });
 });

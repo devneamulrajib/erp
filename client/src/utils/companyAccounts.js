@@ -4,14 +4,17 @@ export const formatAccountMoney = (amount) => `৳ ${Number(amount || 0).toLocal
 
 export function isCashAccount(account) {
   const type = String(account?.accountType || '').trim().toLowerCase();
-  if (type === 'cash') return true;
+  if (type === 'cash' || type === 'cash in hand') return true;
   if (type === 'bank' || type === 'mfs') return false;
-  return /(cash|petty|in hand)/i.test(String(account?.name || account?.bankName || ''));
+  const label = String(account?.name || account?.bankName || '').toLowerCase();
+  if (/(bkash|b-kash|nagad|rocket|upay|\bmfs\b|mobile)/.test(label)) return false;
+  return /(cash|petty|in hand)/.test(label);
 }
 
 export function accountsForMethod(accounts, method) {
   const list = Array.isArray(accounts) ? accounts : [];
-  if (method === 'Cash') return list.filter(isCashAccount);
+  const cash = String(method || '').trim().toLowerCase() === 'cash';
+  if (cash) return list.filter(isCashAccount);
   return list.filter((account) => !isCashAccount(account));
 }
 
