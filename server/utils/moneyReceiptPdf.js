@@ -103,6 +103,7 @@ function buildMoneyReceiptPdf(data, stream) {
     ['Installment', `${installment.type || 'Installment'}${data.installmentNo ? ` ${data.installmentNo} of ${data.installmentCount}` : ''}${installment.date ? ` (due ${fmtDate(installment.date)})` : ''}`],
     ['Payment method', payment.method || 'Cash'],
   ];
+  if (payment.accountName) rows.push(['Received into', payment.accountName]);
   if (payment.receiptNo) rows.push(['Cheque / reference no', payment.receiptNo]);
   if (payment.comment) rows.push(['Note', payment.comment]);
 

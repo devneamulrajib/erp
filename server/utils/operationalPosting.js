@@ -516,15 +516,19 @@ async function syncFlatSale(sale, { addedBy, transaction } = {}) {
   const keep = new Set(['accrual']);
   if (round2(sale.bookingMoney) > 0) {
     keep.add('booking');
-    const cash = await cashAccount(sale.paymentMethod);
+    const listed = await listedCashAccount(sale.bankAccountId, sale.paymentMethod);
+    const cash = listed.ledger;
     await postPair({
       sourceType: 'flatSale', sourceId: sale.id, sourceKey: 'booking',
       type: 'Receipt', date, projectId: sale.projectId || null,
-      bankId: await resolveBankId({ method: sale.paymentMethod }),
+      bankId: listed.bankId,
       amount: sale.bookingMoney, debit: cash, credit: customer,
-      narration: `Booking money ${sale.code || sale.id}`,
+      narration: `Booking money ${sale.code || sale.id}${sale.chequeReceiptNo ? ` · ${sale.chequeReceiptNo}` : ''}`,
       reference: sale.code, addedBy, paymentMethod: sale.paymentMethod,
       contactId: sale.customerId, transaction,
+      ifCheque: sale.paymentMethod === 'Cheque',
+      chequeReceiptNo: sale.chequeReceiptNo,
+      chequeDate: sale.chequeDate,
     });
   }
 
@@ -535,17 +539,21 @@ async function syncFlatSale(sale, { addedBy, transaction } = {}) {
       ? await FlatSaleInstallmentPayment.findAll({ where: { installmentId: { [Op.in]: ids } }, transaction })
       : [];
     for (const payment of payments) {
-      const cash = await cashAccount(payment.method);
+      const listed = await listedCashAccount(payment.bankAccountId, payment.method);
+      const cash = listed.ledger;
       const key = `inst:${payment.id}`;
       keep.add(key);
       await postPair({
         sourceType: 'flatSale', sourceId: sale.id, sourceKey: key,
         type: 'Receipt', date: payment.date || date, projectId: sale.projectId || null,
-        bankId: await resolveBankId({ method: payment.method }),
+        bankId: listed.bankId,
         amount: payment.amount, debit: cash, credit: customer,
-        narration: `Installment receipt ${sale.code || sale.id}`,
+        narration: `Installment receipt ${sale.code || sale.id}${payment.receiptNo ? ` · ${payment.receiptNo}` : ''}`,
         reference: sale.code, addedBy, paymentMethod: payment.method,
         contactId: sale.customerId, transaction,
+        ifCheque: payment.method === 'Cheque',
+        chequeReceiptNo: payment.receiptNo,
+        chequeDate: payment.chequeDate,
       });
     }
   }

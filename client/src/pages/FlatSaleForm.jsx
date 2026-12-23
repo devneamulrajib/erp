@@ -7,6 +7,11 @@ import { getCustomers } from '../api/customer';
 import { getProjects } from '../api/project';
 import { getFlatSale, getNextFlatSaleCode, createFlatSale, updateFlatSale } from '../api/flatSale';
 import CustomerAddModal from '../components/CustomerAddModal';
+import CompanyAccountPaymentFields, {
+  paymentAccountSummary,
+  useCompanyAccounts,
+} from '../components/CompanyAccountPaymentFields';
+import { accountsForMethod, defaultAccountId, findAccount } from '../utils/companyAccounts';
 import {
   Accordion, ErrorBanner, Field, PageHeader, PageShell, StickyFormBar, StepCard,
   Toast, btnOutline, btnPrimary, cardClass, inputClass, listOf, num, scrollToField, todayISO, useToast,
@@ -66,8 +71,11 @@ export default function FlatSaleForm() {
   const [otherCost, setOtherCost] = useState('');
   const [discount, setDiscount] = useState('');
   const [bookingMoney, setBookingMoney] = useState('');
-  const [ifCheque, setIfCheque] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [bankAccountId, setBankAccountId] = useState('');
   const [chequeReceiptNo, setChequeReceiptNo] = useState('');
+  const [chequeDate, setChequeDate] = useState('');
+  const { accounts, accountsError } = useCompanyAccounts('/flat-sales/company-accounts');
 
   const [noOfInstallment, setNoOfInstallment] = useState('6');
   const [startDate, setStartDate] = useState(addPeriods(todayISO(), 1, 'monthly'));
@@ -80,6 +88,7 @@ export default function FlatSaleForm() {
   const [triedSave, setTriedSave] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [toast, setToast] = useToast();
+  const [savedPayments, setSavedPayments] = useState([]);
 
   useEffect(() => {
     getProjects().then((d) => setProjects(asList(d))).catch(() => setProjects([]));
@@ -135,8 +144,10 @@ export default function FlatSaleForm() {
       setOtherCost(sale.otherCost ?? '');
       setDiscount(sale.discount ?? '');
       setBookingMoney(sale.bookingMoney ?? '');
-      setIfCheque(sale.paymentMethod === 'Cheque');
+      setPaymentMethod(sale.paymentMethod || 'Cash');
+      setBankAccountId(sale.bankAccountId ? String(sale.bankAccountId) : '');
       setChequeReceiptNo(sale.chequeReceiptNo || '');
+      setChequeDate(sale.chequeDate || '');
       const inst = sale.FlatSaleInstallments || sale.installments || [];
       setInstallments(inst.map((r) => ({
         date: r.date || '',
@@ -145,10 +156,22 @@ export default function FlatSaleForm() {
       })));
       if (inst.length) setNoOfInstallment(String(inst.length));
       if (inst[0]?.date) setStartDate(String(inst[0].date).slice(0, 10));
+      setSavedPayments(inst.flatMap((row) => (row.FlatSaleInstallmentPayments || []).map((payment) => ({
+        ...payment,
+        installmentDate: row.date,
+      }))));
     }).catch((err) => {
       setLoadError(err.response?.data?.message || err.message || 'Could not load this sale.');
     });
   }, [id, isEdit]);
+
+  useEffect(() => {
+    if (!accounts.length) return;
+    setBankAccountId((current) => {
+      const stillValid = accountsForMethod(accounts, paymentMethod).some((row) => String(row.id) === String(current));
+      return stillValid ? current : defaultAccountId(accounts, paymentMethod);
+    });
+  }, [accounts, paymentMethod]);
 
   const availableUnits = useMemo(() => {
     return flats.filter((f) => {
@@ -236,6 +259,14 @@ export default function FlatSaleForm() {
     if (!project) errs.project = 'This unit needs a project.';
     if (!customerId) errs.customer = 'Choose or add a customer.';
     if (num(bookingMoney) > grandTotal && grandTotal > 0) errs.bookingMoney = 'Booking money cannot be more than the grand total.';
+    if (num(bookingMoney) > 0 && !bankAccountId) {
+      errs.bankAccountId = paymentMethod === 'Cash'
+        ? 'Choose the Cash in Hand account this payment is received into.'
+        : 'Choose the bank account this payment is received into.';
+    }
+    if (num(bookingMoney) > 0 && paymentMethod === 'Cheque' && !String(chequeReceiptNo || '').trim()) {
+      errs.chequeReceiptNo = 'Enter the cheque number.';
+    }
     return errs;
   }
 
@@ -258,8 +289,10 @@ export default function FlatSaleForm() {
         otherCost: num(otherCost), discount: num(discount),
         bookingMoney: num(bookingMoney),
         crmClientId: crmClientId || null,
-        paymentMethod: ifCheque ? 'Cheque' : 'Cash',
+        paymentMethod,
+        bankAccountId: num(bookingMoney) > 0 ? Number(bankAccountId) : null,
         chequeReceiptNo,
+        chequeDate: paymentMethod === 'Cheque' ? chequeDate : '',
         installments: installments.map((r) => ({ date: r.date, type: r.type || 'Installment', amount: num(r.amount) })),
       };
       if (isEdit) await updateFlatSale(id, payload);
@@ -413,17 +446,24 @@ export default function FlatSaleForm() {
             <Field label="Booking / down payment" error={triedSave ? fieldErrors.bookingMoney : undefined} name="bookingMoney">
               <input type="number" min="0" step="any" value={bookingMoney} onChange={(e) => setBookingMoney(e.target.value)} className={inputClass} />
             </Field>
-            <Field label="Payment method">
-              <select value={ifCheque ? 'Cheque' : 'Cash'} onChange={(e) => setIfCheque(e.target.value === 'Cheque')} className={inputClass}>
-                <option value="Cash">Cash</option>
-                <option value="Cheque">Cheque</option>
-              </select>
-            </Field>
-            {ifCheque ? (
-              <Field label="Cheque / receipt no.">
-                <input value={chequeReceiptNo} onChange={(e) => setChequeReceiptNo(e.target.value)} className={inputClass} />
-              </Field>
-            ) : null}
+            <div className="grid gap-4 sm:col-span-2 lg:col-span-4 sm:grid-cols-2">
+              <CompanyAccountPaymentFields
+                method={paymentMethod}
+                onMethodChange={setPaymentMethod}
+                accountId={bankAccountId}
+                onAccountChange={setBankAccountId}
+                accounts={accounts}
+                accountsError={accountsError}
+                chequeNo={chequeReceiptNo}
+                onChequeNoChange={setChequeReceiptNo}
+                chequeDate={chequeDate}
+                onChequeDateChange={setChequeDate}
+                showAccount={num(bookingMoney) > 0}
+                inputClass={inputClass}
+                Field={Field}
+                accountError={triedSave ? fieldErrors.bankAccountId || fieldErrors.chequeReceiptNo : undefined}
+              />
+            </div>
             <div className={`${cardClass} bg-[#f6f7f9] p-4 sm:col-span-2`}>
               <div className="grid grid-cols-3 gap-3 text-sm">
                 <div>
@@ -531,10 +571,35 @@ export default function FlatSaleForm() {
             <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Unit</dt><dd className="font-medium">{selectedFlat ? `${unitNo(selectedFlat)} · ${projectName(selectedFlat, projects)}` : '—'}</dd></div>
             <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Customer</dt><dd className="font-medium">{selectedCustomer ? namedSafe(selectedCustomer) : '—'}</dd></div>
             <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Grand total</dt><dd className="font-semibold text-[#0d5965]">{formatBdt(grandTotal)}</dd></div>
-            <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Down payment</dt><dd>{formatBdt(bookingMoney)} · {ifCheque ? 'Cheque' : 'Cash'}</dd></div>
+            <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Down payment</dt><dd>{formatBdt(bookingMoney)} · {paymentAccountSummary(paymentMethod, findAccount(accounts, bankAccountId)?.name)}</dd></div>
             <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Installments</dt><dd>{installments.length} · {formatBdt(installmentTotal)}</dd></div>
             <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Sale date</dt><dd>{date || '—'}</dd></div>
           </dl>
+          {savedPayments.length > 0 ? (
+            <div className="mt-4 overflow-hidden rounded-xl border border-stone-200">
+              <p className="bg-[#f6f7f9] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Installment collections</p>
+              <table className="min-w-full text-sm">
+                <thead className="text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">Date</th>
+                    <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">Method</th>
+                    <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">Account</th>
+                    <th className="px-3 py-2 text-right text-[11px] font-semibold uppercase">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {savedPayments.map((payment) => (
+                    <tr key={payment.id} className="border-t border-stone-100">
+                      <td className="px-3 py-2">{String(payment.date || '').slice(0, 10) || '—'}</td>
+                      <td className="px-3 py-2">{payment.method || 'Cash'}</td>
+                      <td className="px-3 py-2">{payment.accountName || '—'}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatBdt(payment.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
         </StepCard>
 
         <StickyFormBar

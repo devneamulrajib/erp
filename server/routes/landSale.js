@@ -8,9 +8,18 @@ const LandSale = require('../models/LandSale');
 const LandSaleReceipt = require('../models/LandSaleReceipt');
 const ChartOfAccount = require('../models/ChartOfAccount');
 const CrmClient = require('../models/CrmClient');
-const { postProjectCash, httpError, round2, num } = require('../utils/landPosting');
+const { postProjectCash, httpError, round2, num, suggestAccounts } = require('../utils/landPosting');
 const { landSaleBlockReason } = require('../utils/saleSafety');
+const { listCompanyAccountsWithBalances } = require('../utils/companyBankAccounts');
+const { listedCashAccount } = require('../utils/operationalPosting');
+const {
+  prepareSaleReceipt,
+  attachLandReceiptAccounts,
+  accountNameMap,
+} = require('../utils/salePaymentAccounts');
+const { ensureSalePaymentAccountColumns } = require('../utils/ensureSalePaymentAccount');
 const T = require('../utils/dhakaTime');
+const ChartOfAccountModel = ChartOfAccount;
 
 function canSell(req, res, next) {
   if (isAdminUser(req.user) || canAccessAnyModule(req.user, ['project', 'accounts', 'sell', 'inventory'])) return next();
@@ -44,15 +53,24 @@ async function shape(sale) {
     Project.findByPk(plain.projectId, { attributes: ['id', 'name', 'code', 'areaValue', 'areaUnit', 'location'] }),
     LandSaleReceipt.findAll({ where: { landSaleId: plain.id }, order: [['date', 'ASC']], raw: true }),
   ]);
+  const receiptsWithAccounts = await attachLandReceiptAccounts(receipts);
+  const names = await accountNameMap([plain.bankAccountId]);
   return {
     ...plain,
     salePrice: num(plain.salePrice),
     received: num(plain.received),
     due: num(plain.due),
     saleArea: plain.saleArea == null ? null : num(plain.saleArea),
+    accountName: plain.bankAccountId ? (names[plain.bankAccountId] || null) : null,
     project: project ? { id: project.id, name: project.name, code: project.code, location: project.location || '' } : null,
-    receipts: receipts.map((r) => ({ ...r, amount: num(r.amount) })),
+    receipts: receiptsWithAccounts.map((r) => ({ ...r, amount: num(r.amount) })),
   };
+}
+
+async function resolveIncomeAccountId(creditAccountId) {
+  if (creditAccountId) return creditAccountId;
+  const books = await ChartOfAccountModel.findAll({ attributes: ['id', 'name', 'contactType'] });
+  return suggestAccounts(books).salesCreditId;
 }
 
 async function receive(sale, body, user) {
@@ -62,17 +80,36 @@ async function receive(sale, body, user) {
   const amount = round2(body.amount);
   if (!(amount > 0)) throw httpError(400, 'Amount must be greater than 0');
   if (amount - remaining > 0.009) throw httpError(400, 'That is more than the buyer still owes');
+  const receipt = await prepareSaleReceipt({
+    paymentMethod: body.paymentMethod || body.method,
+    method: body.method,
+    bankAccountId: body.bankAccountId,
+    amount,
+    chequeReceiptNo: body.chequeReceiptNo || body.receiptNo || body.referenceNo,
+    receiptNo: body.receiptNo,
+    chequeDate: body.chequeDate,
+    requireAccount: true,
+  });
+  const listed = await listedCashAccount(receipt.bankAccountId, receipt.paymentMethod);
+  const debitAccountId = listed.ledger?.id || body.debitAccountId;
+  const creditAccountId = await resolveIncomeAccountId(body.creditAccountId);
   const posted = await postProjectCash({
     direction: 'in',
     amount,
     date: ymd(body.date) || T.todayStr(),
     project,
-    debitAccountId: body.debitAccountId,
-    creditAccountId: body.creditAccountId,
-    narration: `Land sale · ${project.name}${sale.buyerName ? ` · ${sale.buyerName}` : ''}`,
+    debitAccountId,
+    creditAccountId,
+    narration: `Land sale · ${project.name}${sale.buyerName ? ` · ${sale.buyerName}` : ''}${receipt.chequeReceiptNo ? ` · ${receipt.chequeReceiptNo}` : ''}`,
     reference: sale.code || `LS-${sale.id}`,
     addedBy: user?.name || 'Admin',
     installmentMarker: `land-sale:${sale.id}`,
+    bankId: listed.bankId,
+    paymentMethod: receipt.paymentMethod,
+    ifCheque: receipt.paymentMethod === 'Cheque',
+    chequeReceiptNo: receipt.chequeReceiptNo,
+    chequeDate: receipt.chequeDate,
+    contactId: sale.buyerId,
   });
   await LandSaleReceipt.create({
     landSaleId: sale.id,
@@ -81,13 +118,31 @@ async function receive(sale, body, user) {
     voucherId: posted.voucher?.id || null,
     receiptVoucherId: posted.receiptVoucher?.id || null,
     note: body.note || '',
+    paymentMethod: receipt.paymentMethod,
+    bankAccountId: receipt.bankAccountId,
+    chequeReceiptNo: receipt.chequeReceiptNo,
+    chequeDate: receipt.chequeDate,
   });
+  sale.paymentMethod = receipt.paymentMethod;
+  sale.bankAccountId = receipt.bankAccountId;
+  sale.chequeReceiptNo = receipt.chequeReceiptNo;
+  sale.chequeDate = receipt.chequeDate;
   sale.received = round2(num(sale.received) + amount);
   sale.due = round2(Math.max(0, num(sale.salePrice) - num(sale.received)));
   sale.status = sale.due <= 0.009 ? 'sold' : 'partial';
   await sale.save();
   return posted;
 }
+
+router.get('/company-accounts', auth, async (req, res) => {
+  try {
+    await ensureSalePaymentAccountColumns();
+    const rows = await listCompanyAccountsWithBalances();
+    res.json(rows);
+  } catch (err) {
+    sendErr(res, err);
+  }
+});
 
 router.get('/', auth, async (req, res) => {
   try {
@@ -194,6 +249,11 @@ router.post('/', auth, canSell, async (req, res) => {
           date: sale.date,
           debitAccountId: body.debitAccountId,
           creditAccountId: body.creditAccountId,
+          paymentMethod: body.paymentMethod,
+          bankAccountId: body.bankAccountId,
+          chequeReceiptNo: body.chequeReceiptNo,
+          chequeDate: body.chequeDate,
+          referenceNo: body.referenceNo,
         }, req.user);
       } catch (err) {
         accountingError = err.message;

@@ -60,6 +60,12 @@ async function postProjectCash({
   addedBy,
   installmentMarker,
   existingVoucherId,
+  bankId,
+  paymentMethod,
+  ifCheque,
+  chequeReceiptNo,
+  chequeDate,
+  contactId,
 }) {
   const amountN = round2(amount);
   if (!(amountN > 0)) throw httpError(400, 'Amount must be greater than 0');
@@ -88,11 +94,18 @@ async function postProjectCash({
       voucher = await Voucher.findByPk(existingVoucherId, { transaction: t });
       if (!voucher) throw httpError(404, 'That voucher was not found');
     } else {
+      const { resolveVoucherContactId } = require('./voucherContact');
       voucher = await Voucher.create({
         voucherNo: await nextVoucherNo(Voucher, type),
         type,
         date: when,
         projectId: project.id,
+        bankId: bankId || null,
+        contactId: await resolveVoucherContactId(contactId, { transaction: t }),
+        paymentMethod: paymentMethod || '',
+        ifCheque: !!ifCheque,
+        chequeReceiptNo: chequeReceiptNo || null,
+        chequeDate: chequeDate || null,
         narration: narration || '',
         reference: reference || '',
         amount: amountN,

@@ -11,6 +11,8 @@ import {
   cardClass,
   inputClass,
 } from '../components/inventory/AdjustmentKit';
+import CompanyAccountPaymentFields, { useCompanyAccounts } from '../components/CompanyAccountPaymentFields';
+import { defaultAccountId } from '../utils/companyAccounts';
 
 const money = (v) => `\u09f3${Math.abs(Number(v) || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
 
@@ -59,8 +61,22 @@ export default function LandSalesPage() {
     note: '',
     debitAccountId: '',
     creditAccountId: '',
+    paymentMethod: 'Cash',
+    bankAccountId: '',
+    chequeReceiptNo: '',
+    chequeDate: '',
   });
-  const [receive, setReceive] = useState({ amount: '', date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }), debitAccountId: '', creditAccountId: '' });
+  const [receive, setReceive] = useState({
+    amount: '',
+    date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }),
+    debitAccountId: '',
+    creditAccountId: '',
+    paymentMethod: 'Cash',
+    bankAccountId: '',
+    chequeReceiptNo: '',
+    chequeDate: '',
+  });
+  const { accounts, accountsError } = useCompanyAccounts('/land-sales/company-accounts');
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -88,8 +104,20 @@ export default function LandSalesPage() {
       debitAccountId: f.debitAccountId || sug.cashId || '',
       creditAccountId: f.creditAccountId || sug.salesCreditId || '',
     }));
-    if (!sug.cashId || !sug.salesCreditId) setShowAccounts(true);
+    if (!sug.salesCreditId) setShowAccounts(true);
   }
+
+  useEffect(() => {
+    if (!accounts.length) return;
+    setForm((f) => ({
+      ...f,
+      bankAccountId: f.bankAccountId || defaultAccountId(accounts, f.paymentMethod || 'Cash'),
+    }));
+    setReceive((f) => ({
+      ...f,
+      bankAccountId: f.bankAccountId || defaultAccountId(accounts, f.paymentMethod || 'Cash'),
+    }));
+  }, [accounts]);
 
   useEffect(() => {
     loadList().catch((err) => setError(err.response?.data?.message || 'Could not load land sales.'));
@@ -110,6 +138,16 @@ export default function LandSalesPage() {
 
   async function onCreate(e) {
     e.preventDefault();
+    if (Number(form.receivedNow) > 0 && !form.bankAccountId) {
+      setError(form.paymentMethod === 'Cash'
+        ? 'Choose the Cash in Hand account this payment is received into.'
+        : 'Choose the bank account this payment is received into.');
+      return;
+    }
+    if (Number(form.receivedNow) > 0 && form.paymentMethod === 'Cheque' && !String(form.chequeReceiptNo || '').trim()) {
+      setError('Enter the cheque number.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -120,6 +158,10 @@ export default function LandSalesPage() {
         crmClientId: form.crmClientId || null,
         whole: form.whole,
         receivedNow: form.receivedNow || 0,
+        paymentMethod: form.paymentMethod,
+        bankAccountId: form.bankAccountId ? Number(form.bankAccountId) : null,
+        chequeReceiptNo: form.chequeReceiptNo,
+        chequeDate: form.chequeDate,
       });
       if (res.data.accountingError) {
         setError(`Sale saved. The cash was not posted: ${res.data.accountingError}`);
@@ -135,12 +177,25 @@ export default function LandSalesPage() {
 
   async function onReceive(e) {
     e.preventDefault();
+    if (!receive.bankAccountId) {
+      setError(receive.paymentMethod === 'Cash'
+        ? 'Choose the Cash in Hand account this payment is received into.'
+        : 'Choose the bank account this payment is received into.');
+      return;
+    }
+    if (receive.paymentMethod === 'Cheque' && !String(receive.chequeReceiptNo || '').trim()) {
+      setError('Enter the cheque number.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-      const res = await api.post(`/land-sales/${sale.id}/receive`, receive);
+      const res = await api.post(`/land-sales/${sale.id}/receive`, {
+        ...receive,
+        bankAccountId: receive.bankAccountId ? Number(receive.bankAccountId) : null,
+      });
       setSale(res.data);
-      setReceive((f) => ({ ...f, amount: '' }));
+      setReceive((f) => ({ ...f, amount: '', chequeReceiptNo: '', chequeDate: '' }));
       await loadList();
     } catch (err) {
       setError(err.response?.data?.message || 'Could not record the money.');
@@ -213,6 +268,30 @@ export default function LandSalesPage() {
             <Field label="Received now" hint="Leave 0 if they will pay later.">
               <input className={inputClass} inputMode="decimal" value={form.receivedNow} onChange={(e) => set('receivedNow', e.target.value)} />
             </Field>
+            {Number(form.receivedNow) > 0 ? (
+              <div className="col-span-2 space-y-3">
+                <CompanyAccountPaymentFields
+                  method={form.paymentMethod}
+                  onMethodChange={(paymentMethod) => setForm((f) => ({
+                    ...f,
+                    paymentMethod,
+                    bankAccountId: defaultAccountId(accounts, paymentMethod),
+                    chequeReceiptNo: '',
+                    chequeDate: '',
+                  }))}
+                  accountId={form.bankAccountId}
+                  onAccountChange={(bankAccountId) => set('bankAccountId', bankAccountId)}
+                  accounts={accounts}
+                  accountsError={accountsError}
+                  chequeNo={form.chequeReceiptNo}
+                  onChequeNoChange={(chequeReceiptNo) => set('chequeReceiptNo', chequeReceiptNo)}
+                  chequeDate={form.chequeDate}
+                  onChequeDateChange={(chequeDate) => set('chequeDate', chequeDate)}
+                  showAccount
+                  inputClass={inputClass}
+                />
+              </div>
+            ) : null}
             <Field label="Sale date">
               <input className={inputClass} type="date" value={form.date} onChange={(e) => set('date', e.target.value)} />
             </Field>
@@ -220,26 +299,20 @@ export default function LandSalesPage() {
               <input className={inputClass} type="date" value={form.nextCollectionDate} onChange={(e) => set('nextCollectionDate', e.target.value)} />
             </Field>
           </div>
-          <button type="button" className="text-xs font-medium text-petrol-700" onClick={() => setShowAccounts((v) => !v)}>
-            {showAccounts ? 'Hide accounts' : 'Accounts (money in, sale income)'}
-          </button>
-          {showAccounts && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Money in">
-                <select className={inputClass} value={form.debitAccountId} onChange={(e) => set('debitAccountId', e.target.value)}>
-                  <option value="">Choose account</option>
-                  {books.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
-              </Field>
+          <div className="flex flex-col items-start gap-3">
+            <button type="button" className="text-xs font-medium text-petrol-700" onClick={() => setShowAccounts((v) => !v)}>
+              {showAccounts ? 'Hide sale income account' : 'Sale income account'}
+            </button>
+            {showAccounts && (
               <Field label="Sale income">
                 <select className={inputClass} value={form.creditAccountId} onChange={(e) => set('creditAccountId', e.target.value)}>
                   <option value="">Choose account</option>
                   {books.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
               </Field>
-            </div>
-          )}
-          <button type="submit" className={btnPrimary} disabled={saving}>{saving ? 'Saving…' : 'Save sale'}</button>
+            )}
+            <button type="submit" className={btnPrimary} disabled={saving}>{saving ? 'Saving…' : 'Save sale'}</button>
+          </div>
         </form>
 
         <div className="space-y-4">
@@ -279,12 +352,28 @@ export default function LandSalesPage() {
                   <Field label="Date">
                     <input className={inputClass} type="date" value={receive.date} onChange={(e) => setReceive((f) => ({ ...f, date: e.target.value }))} />
                   </Field>
-                  <Field label="Money in">
-                    <select className={inputClass} value={receive.debitAccountId} onChange={(e) => setReceive((f) => ({ ...f, debitAccountId: e.target.value }))}>
-                      <option value="">Choose account</option>
-                      {books.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                    </select>
-                  </Field>
+                  <div className="sm:col-span-2 space-y-3">
+                    <CompanyAccountPaymentFields
+                      method={receive.paymentMethod}
+                      onMethodChange={(paymentMethod) => setReceive((f) => ({
+                        ...f,
+                        paymentMethod,
+                        bankAccountId: defaultAccountId(accounts, paymentMethod),
+                        chequeReceiptNo: '',
+                        chequeDate: '',
+                      }))}
+                      accountId={receive.bankAccountId}
+                      onAccountChange={(bankAccountId) => setReceive((f) => ({ ...f, bankAccountId }))}
+                      accounts={accounts}
+                      accountsError={accountsError}
+                      chequeNo={receive.chequeReceiptNo}
+                      onChequeNoChange={(chequeReceiptNo) => setReceive((f) => ({ ...f, chequeReceiptNo }))}
+                      chequeDate={receive.chequeDate}
+                      onChequeDateChange={(chequeDate) => setReceive((f) => ({ ...f, chequeDate }))}
+                      showAccount
+                      inputClass={inputClass}
+                    />
+                  </div>
                   <Field label="Sale income">
                     <select className={inputClass} value={receive.creditAccountId} onChange={(e) => setReceive((f) => ({ ...f, creditAccountId: e.target.value }))}>
                       <option value="">Choose account</option>
@@ -297,7 +386,12 @@ export default function LandSalesPage() {
               {(sale.receipts || []).length > 0 && (
                 <ul className="text-xs text-slate-500">
                   {sale.receipts.map((r) => (
-                    <li key={r.id}>{fmtDate(r.date)} · {money(r.amount)} · voucher {r.voucherId || '—'}</li>
+                    <li key={r.id}>
+                      {fmtDate(r.date)} · {money(r.amount)} · {r.paymentMethod || 'Cash'}
+                      {r.accountName ? ` · ${r.accountName}` : ''}
+                      {r.chequeReceiptNo ? ` · ${r.chequeReceiptNo}` : ''}
+                      {' · voucher '}{r.voucherId || '—'}
+                    </li>
                   ))}
                 </ul>
               )}
