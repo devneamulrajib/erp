@@ -5,6 +5,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Building2, ChevronDown, Landmark } from 'lucide-react';
 import api from '../api/axios';
 import {
+  planBuildingUnits,
+  previewBuildingNote,
+  previewLandNote,
+  residentialFloorCount,
+} from '../utils/flatInventory';
+import {
   ErrorBanner,
   PageHeader,
   PageShell,
@@ -36,10 +42,22 @@ const EMPTY = {
   landownerName: '',
   landownerId: '',
   floors: '',
-  parkingNote: '',
+  parkingNote: 'Ground floor',
   parkingSpaces: '',
+  unitsPerFloor: '1',
+  blocks: 'A',
   totalUnits: '',
+  defaultFlatSize: '',
+  defaultRate: '',
+  defaultParkingCharge: '',
+  defaultUtilityCharge: '',
   landownerShareUnits: '',
+  sector: 'Block A',
+  roads: '1',
+  totalPlots: '',
+  plotsPerRoad: '',
+  defaultPlotSize: '',
+  plotSizeUnit: 'Katha',
   budget: '',
   startDate: '',
   endDate: '',
@@ -108,9 +126,21 @@ export default function ProjectDealForm() {
             landownerId: p.landownerId || '',
             linkedLandId: p.linkedLandId || '',
             floors: p.floors ?? '',
+            parkingNote: /basement/i.test(p.parkingNote || '') ? 'Basement' : (/none/i.test(p.parkingNote || '') || !p.parkingNote ? (p.parkingNote ? 'None' : 'Ground floor') : (/ground/i.test(p.parkingNote || '') ? 'Ground floor' : (p.parkingNote || 'Ground floor'))),
             parkingSpaces: p.parkingSpaces ?? '',
+            unitsPerFloor: p.unitsPerFloor ?? '1',
+            blocks: p.blocks || (p.category === 'Land' ? 'Block A' : 'A'),
             totalUnits: p.totalUnits ?? '',
+            defaultFlatSize: p.defaultSize ?? '',
+            defaultRate: p.defaultRate ?? '',
+            defaultParkingCharge: p.defaultParkingCharge ?? '',
+            defaultUtilityCharge: p.defaultUtilityCharge ?? '',
             landownerShareUnits: p.landownerShareUnits ?? '',
+            sector: p.blocks || 'Block A',
+            roads: p.roads ?? '1',
+            totalPlots: p.totalPlots ?? '',
+            defaultPlotSize: p.defaultSize ?? '',
+            plotSizeUnit: p.plotSizeUnit || 'Katha',
             budget: p.budget ?? '',
             landSource: p.landSource === 'customer_land' ? 'customer_land' : 'own_land',
             areaUnit: p.areaUnit || 'katha',
@@ -159,6 +189,19 @@ export default function ProjectDealForm() {
     const paid = Number(form.openingPaid) || 0;
     return Math.max(0, price - paid);
   }, [form.purchasePrice, form.openingPaid]);
+
+  const buildingPlan = useMemo(() => planBuildingUnits({
+    floors: form.floors,
+    parking: form.parkingNote,
+    unitsPerFloor: form.unitsPerFloor || 1,
+    blocks: form.blocks || 'A',
+  }), [form.floors, form.parkingNote, form.unitsPerFloor, form.blocks]);
+
+  useEffect(() => {
+    if (form.category !== 'Building') return;
+    const next = buildingPlan.length ? String(buildingPlan.length) : '';
+    setForm((f) => (String(f.totalUnits || '') === next ? f : { ...f, totalUnits: next }));
+  }, [form.category, buildingPlan.length]);
 
   const scheduled = installments.reduce((s, r) => s + (Number(r.amount) || 0), 0);
   const scheduleGap = Math.round((pending - scheduled) * 100) / 100;
@@ -213,6 +256,17 @@ export default function ProjectDealForm() {
       sellerId: form.sellerId || null,
       landownerId: form.landownerId || null,
       linkedLandId: form.linkedLandId || null,
+      unitsPerFloor: form.unitsPerFloor || 1,
+      blocks: form.category === 'Land' ? (form.sector || form.blocks || 'Block A') : (form.blocks || 'A'),
+      defaultSize: form.category === 'Land' ? form.defaultPlotSize : form.defaultFlatSize,
+      defaultFlatSize: form.defaultFlatSize,
+      defaultPlotSize: form.defaultPlotSize,
+      defaultRate: form.defaultRate,
+      defaultParkingCharge: form.defaultParkingCharge,
+      defaultUtilityCharge: form.defaultUtilityCharge,
+      totalPlots: form.totalPlots || (Number(form.plotsPerRoad) > 0 ? Number(form.plotsPerRoad) * Number(form.roads || 1) : ''),
+      roads: form.roads || 1,
+      plotSizeUnit: form.plotSizeUnit,
     };
     try {
       let projectId = id;
@@ -356,7 +410,49 @@ export default function ProjectDealForm() {
                 )}
               </Section>
 
-              <Section n="3" title="Dates we will pay the rest" text="Add one row per date. We remind you before the date and on the day. Marking a date paid posts it to Accounting.">
+              <Section n="3" title="Plot structure" text="Optional. If you enter a plot count, Available plots are created on save and show under Flats & plots.">
+                <Field label="Sector / Block">
+                  <input className={inputClass} value={form.sector} onChange={(e) => set('sector', e.target.value)} placeholder="Block A" />
+                </Field>
+                <Field label="Roads / Rows">
+                  <input className={inputClass} inputMode="numeric" value={form.roads} onChange={(e) => set('roads', e.target.value)} placeholder="1" />
+                </Field>
+                <Field label="Total plots">
+                  <input className={inputClass} inputMode="numeric" value={form.totalPlots} onChange={(e) => set('totalPlots', e.target.value)} placeholder="10" />
+                </Field>
+                <Field label="Plots per road" hint="Used when Total plots is empty.">
+                  <input className={inputClass} inputMode="numeric" value={form.plotsPerRoad} onChange={(e) => set('plotsPerRoad', e.target.value)} />
+                </Field>
+                <Field label="Default plot size">
+                  <input className={inputClass} inputMode="decimal" value={form.defaultPlotSize} onChange={(e) => set('defaultPlotSize', e.target.value)} />
+                </Field>
+                <Field label="Size unit">
+                  <select className={inputClass} value={form.plotSizeUnit} onChange={(e) => set('plotSizeUnit', e.target.value)}>
+                    <option value="Katha">Katha</option>
+                    <option value="Decimal">Decimal</option>
+                    <option value="Sqft">Sqft</option>
+                  </select>
+                </Field>
+                <Field label="Default rate">
+                  <input className={inputClass} inputMode="decimal" value={form.defaultRate} onChange={(e) => set('defaultRate', e.target.value)} />
+                </Field>
+                {previewLandNote({
+                  totalPlots: form.totalPlots || (Number(form.plotsPerRoad) > 0 ? Number(form.plotsPerRoad) * Number(form.roads || 1) : 0),
+                  plotsPerRoad: form.plotsPerRoad,
+                  roads: form.roads || 1,
+                }) ? (
+                  <p className="sm:col-span-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                    {previewLandNote({
+                      totalPlots: form.totalPlots || (Number(form.plotsPerRoad) > 0 ? Number(form.plotsPerRoad) * Number(form.roads || 1) : 0),
+                      plotsPerRoad: form.plotsPerRoad,
+                      roads: form.roads || 1,
+                    })}
+                    {isEdit ? ' Saving this edit does not recreate plots that already exist.' : ''}
+                  </p>
+                ) : null}
+              </Section>
+
+              <Section n="4" title="Dates we will pay the rest" text="Add one row per date. We remind you before the date and on the day. Marking a date paid posts it to Accounting.">
                 <div className="sm:col-span-2 space-y-3">
                   {installments.map((row, index) => (
                     <div key={row.id || index} className="grid grid-cols-1 gap-2 rounded-xl border border-stone-200 p-3 sm:grid-cols-12">
@@ -464,22 +560,60 @@ export default function ProjectDealForm() {
                 )}
               </Section>
 
-              <Section n="3" title="What we will build" text="Floors include the ones you will actually build. Parking can be ground floor or basement.">
+              <Section n="3" title="What we will build" text="Floors include parking. Ground-floor parking leaves the storeys above for flats, which are created as Available on save.">
                 <Field label="Floors">
                   <input className={inputClass} inputMode="numeric" value={form.floors} onChange={(e) => set('floors', e.target.value)} placeholder="6" />
                 </Field>
-                <Field label="Parking" hint="For example: ground floor parking.">
-                  <input className={inputClass} value={form.parkingNote} onChange={(e) => set('parkingNote', e.target.value)} placeholder="Ground floor" />
+                <Field label="Parking">
+                  <select className={inputClass} value={form.parkingNote || 'None'} onChange={(e) => set('parkingNote', e.target.value)}>
+                    <option value="Ground floor">Ground floor</option>
+                    <option value="Basement">Basement</option>
+                    <option value="None">None</option>
+                  </select>
+                </Field>
+                <Field label="Units per floor">
+                  <input className={inputClass} inputMode="numeric" value={form.unitsPerFloor} onChange={(e) => set('unitsPerFloor', e.target.value)} placeholder="1" />
+                </Field>
+                <Field label="Blocks" hint="Comma-separated, for example A or A, B.">
+                  <input className={inputClass} value={form.blocks} onChange={(e) => set('blocks', e.target.value)} placeholder="A" />
                 </Field>
                 <Field label="Parking spaces">
                   <input className={inputClass} inputMode="numeric" value={form.parkingSpaces} onChange={(e) => set('parkingSpaces', e.target.value)} />
                 </Field>
-                <Field label="Flats in total" hint="You can add each flat later under Flats & plots.">
-                  <input className={inputClass} inputMode="numeric" value={form.totalUnits} onChange={(e) => set('totalUnits', e.target.value)} />
+                <Field label="Flats in total" hint={`${residentialFloorCount(form.floors, form.parkingNote) || 0} residential floor(s) × ${form.unitsPerFloor || 1} unit(s) × ${String(form.blocks || 'A').split(',').filter((s) => s.trim()).length || 1} block(s).`}>
+                  <input className={inputClass} inputMode="numeric" value={form.totalUnits} readOnly />
+                </Field>
+                <Field label="Default flat size (sqft)">
+                  <input className={inputClass} inputMode="decimal" value={form.defaultFlatSize} onChange={(e) => set('defaultFlatSize', e.target.value)} />
+                </Field>
+                <Field label="Default rate">
+                  <input className={inputClass} inputMode="decimal" value={form.defaultRate} onChange={(e) => set('defaultRate', e.target.value)} />
+                </Field>
+                <Field label="Default parking charge">
+                  <input className={inputClass} inputMode="decimal" value={form.defaultParkingCharge} onChange={(e) => set('defaultParkingCharge', e.target.value)} />
+                </Field>
+                <Field label="Default utility charge">
+                  <input className={inputClass} inputMode="decimal" value={form.defaultUtilityCharge} onChange={(e) => set('defaultUtilityCharge', e.target.value)} />
                 </Field>
                 <Field label="Estimated budget" hint="Construction spending still comes from bills and payments tagged to this building.">
                   <input className={inputClass} inputMode="decimal" value={form.budget} onChange={(e) => set('budget', e.target.value)} />
                 </Field>
+                {previewBuildingNote({
+                  floors: form.floors,
+                  parking: form.parkingNote,
+                  unitsPerFloor: form.unitsPerFloor || 1,
+                  blocks: form.blocks || 'A',
+                }) ? (
+                  <p className="sm:col-span-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                    {previewBuildingNote({
+                      floors: form.floors,
+                      parking: form.parkingNote,
+                      unitsPerFloor: form.unitsPerFloor || 1,
+                      blocks: form.blocks || 'A',
+                    })}
+                    {isEdit ? ' Saving this edit does not recreate flats that already exist.' : ''}
+                  </p>
+                ) : null}
               </Section>
             </>
           )}
@@ -487,7 +621,7 @@ export default function ProjectDealForm() {
           <section className={cardClass}>
             <button type="button" className="flex w-full items-center justify-between px-5 py-4 text-left" onClick={() => setMore((v) => !v)}>
               <span>
-                <span className="text-sm font-semibold text-slate-900">{form.category === 'Land' ? '4. Deed and notes' : '4. More'}</span>
+                <span className="text-sm font-semibold text-slate-900">{form.category === 'Land' ? '5. Deed and notes' : '4. More'}</span>
                 <span className="mt-0.5 block text-xs text-slate-500">Optional. Leave this closed if you don’t need it.</span>
               </span>
               <ChevronDown className={`size-4 text-slate-400 transition ${more ? 'rotate-180' : ''}`} />

@@ -16,7 +16,7 @@ const Flat = sequelize.define('Flat', {
   subtotal: { type: DataTypes.FLOAT, defaultValue: 0 },
   grandTotal: { type: DataTypes.FLOAT, defaultValue: 0 },
   customer: DataTypes.STRING,
-  status: { type: DataTypes.ENUM('Available', 'Booked', 'Sold'), defaultValue: 'Available' },
+  status: { type: DataTypes.ENUM('Available', 'Booked', 'Sold', 'Hold'), defaultValue: 'Available' },
   drawing: DataTypes.STRING,
   dining: DataTypes.STRING,
   kitchen: DataTypes.STRING,
@@ -25,6 +25,13 @@ const Flat = sequelize.define('Flat', {
   basement: DataTypes.STRING,
   facing: DataTypes.STRING,
   amenities: DataTypes.STRING,
+  block: { type: DataTypes.STRING(64), allowNull: true },
+  floorNumber: { type: DataTypes.INTEGER, allowNull: true },
+  unitPosition: { type: DataTypes.INTEGER, allowNull: true },
+  roadNo: { type: DataTypes.INTEGER, allowNull: true },
+  plotSize: { type: DataTypes.FLOAT, allowNull: true },
+  plotSizeUnit: { type: DataTypes.STRING(16), allowNull: true },
+  isCorner: { type: DataTypes.BOOLEAN, allowNull: true, defaultValue: false },
 }, { timestamps: true });
 
 module.exports = Flat;

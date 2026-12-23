@@ -29,3 +29,13 @@ export async function deleteFlat(id) {
   const res = await api.delete(`${BASE_URL}/${id}`);
   return res.data;
 }
+
+export async function bulkGenerateFlats(payload) {
+  const res = await api.post(`${BASE_URL}/bulk-generate`, payload);
+  return res.data;
+}
+
+export async function cloneFlatToFloors(id) {
+  const res = await api.post(`${BASE_URL}/${id}/clone-to-floors`);
+  return res.data;
+}

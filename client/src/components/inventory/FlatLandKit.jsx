@@ -14,20 +14,23 @@ export const FLAT_TABS = [
 
 export const STATUS_STYLE = {
   Available: 'bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-600/15',
-  Booked: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-500/20',
-  Sold: 'bg-[#0d5965] text-[#fddb91] ring-1 ring-inset ring-[#0d5965]',
+  Booked: 'bg-blue-50 text-blue-800 ring-1 ring-inset ring-blue-500/20',
+  Sold: 'bg-rose-50 text-rose-800 ring-1 ring-inset ring-rose-500/20',
+  Hold: 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-500/20',
 };
 
 export const STATUS_TILE = {
   Available: 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-white',
-  Booked: 'border-amber-200 bg-gradient-to-br from-amber-50 to-white',
-  Sold: 'border-[#0d5965]/20 bg-gradient-to-br from-[#f6f7f9] to-white',
+  Booked: 'border-blue-200 bg-gradient-to-br from-blue-50 to-white',
+  Sold: 'border-rose-200 bg-gradient-to-br from-rose-50 to-white',
+  Hold: 'border-amber-200 bg-gradient-to-br from-amber-50 to-white',
 };
 
 export const STATUS_DOT = {
   Available: 'bg-emerald-500',
-  Booked: 'bg-amber-500',
-  Sold: 'bg-[#0d5965]',
+  Booked: 'bg-blue-500',
+  Sold: 'bg-rose-500',
+  Hold: 'bg-amber-400',
 };
 
 export function FlatLandTabs() {

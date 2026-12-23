@@ -19,6 +19,7 @@ describe('flat double-sell block', () => {
     assert.equal(isFlatAvailable({ status: 'Available' }), true);
     assert.equal(isFlatAvailable({ status: 'Booked' }), false);
     assert.equal(isFlatAvailable({ status: 'Sold' }), false);
+    assert.equal(isFlatAvailable({ status: 'Hold' }), false);
     assert.equal(isFlatAvailable(null), false);
   });
 });
