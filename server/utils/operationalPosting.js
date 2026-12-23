@@ -175,7 +175,7 @@ async function resolveBankId({ bankId, name, method } = {}) {
 
 async function postPair({
   sourceType, sourceId, sourceKey, type, date, projectId, bankId, amount,
-  debit, credit, narration, reference, addedBy, paymentMethod, contactId,
+  debit, credit, narration, reference, addedBy, paymentMethod, contactId, partyId,
   existingVoucherId, transaction, ifCheque, chequeReceiptNo, chequeDate,
 }) {
   const value = round2(amount);
@@ -183,6 +183,10 @@ async function postPair({
     await require('./doubleEntry').removeSourceVoucher({ sourceType, sourceId, sourceKey }, transaction);
     return null;
   }
+  const { resolvePartyContactId, resolveVoucherContactId } = require('./voucherContact');
+  const resolvedContactId = partyId
+    ? await resolvePartyContactId(partyId, { transaction })
+    : await resolveVoucherContactId(contactId, { transaction });
   const lines = pairLines({
     debitAccount: debit.id,
     creditAccount: credit.id,
@@ -203,7 +207,7 @@ async function postPair({
     reference,
     addedBy,
     paymentMethod,
-    contactId,
+    contactId: resolvedContactId,
     existingVoucherId,
     ifCheque,
     chequeReceiptNo,
@@ -231,7 +235,7 @@ async function syncPurchase(purchase, { addedBy, transaction } = {}) {
     type: 'Purchase', date, projectId, amount: purchase.grandTotal,
     debit: inventory, credit: supplier,
     narration: `Material purchase ${purchase.code || purchase.id}`,
-    reference: purchase.code, addedBy, transaction,
+    reference: purchase.code, addedBy, contactId: purchase.supplierId, transaction,
   });
 
   const payments = PurchasePayment
@@ -249,7 +253,8 @@ async function syncPurchase(purchase, { addedBy, transaction } = {}) {
         bankId: await resolveBankId({ method: payment.method, name: payment.method }),
         amount: payment.amount, debit: supplier, credit: cash,
         narration: `Payment for purchase ${purchase.code || purchase.id}`,
-        reference: purchase.code, addedBy, paymentMethod: payment.method, transaction,
+        reference: purchase.code, addedBy, paymentMethod: payment.method,
+        contactId: purchase.supplierId, transaction,
       });
     }
   } else if (round2(purchase.paid) > 0) {
@@ -261,7 +266,7 @@ async function syncPurchase(purchase, { addedBy, transaction } = {}) {
       bankId: await resolveBankId({ method: 'Cash' }),
       amount: purchase.paid, debit: supplier, credit: cash,
       narration: `Payment for purchase ${purchase.code || purchase.id}`,
-      reference: purchase.code, addedBy, transaction,
+      reference: purchase.code, addedBy, contactId: purchase.supplierId, transaction,
     });
   }
   await pruneKeys('purchase', purchase.id, keep, transaction);
@@ -323,6 +328,7 @@ async function syncBill(bill, { addedBy, transaction } = {}) {
         amount: payment.amount, debit: contact, credit: cash,
         narration: `Payment for bill ${bill.code || bill.id}`,
         reference: bill.code, addedBy, paymentMethod: method,
+        contactId: bill.customerId,
         ifCheque: cheque, chequeReceiptNo: payment.chequeReceiptNo, transaction,
       });
     } else {
@@ -333,6 +339,7 @@ async function syncBill(bill, { addedBy, transaction } = {}) {
         amount: payment.amount, debit: cash, credit: contact,
         narration: `Receipt for bill ${bill.code || bill.id}`,
         reference: bill.code, addedBy, paymentMethod: method,
+        contactId: bill.customerId,
         ifCheque: cheque, chequeReceiptNo: payment.chequeReceiptNo, transaction,
       });
     }
@@ -380,7 +387,7 @@ async function syncAdjustmentBill(bill, { addedBy, transaction } = {}) {
       bankId: await resolveBankId({ method: payment.paymentMethod }),
       amount: payment.amount, debit: cash, credit: contact,
       narration: `Receipt for adjustment bill ${bill.code || bill.id}`,
-      reference: bill.code, addedBy, transaction,
+      reference: bill.code, addedBy, contactId: bill.customerId, transaction,
     });
   }
   await pruneKeys('adjustmentBill', bill.id, keep, transaction);
@@ -396,7 +403,7 @@ async function syncContractorBill(bill, { addedBy, transaction } = {}) {
     type: 'Purchase', date, projectId: bill.projectId || null,
     amount: bill.grandTotal, debit: ledger, credit: party,
     narration: `Contractor bill ${bill.code || bill.id}`,
-    reference: bill.code, addedBy, transaction,
+    reference: bill.code, addedBy, partyId: bill.partyId, transaction,
   });
   const payments = ContractorBillPayment
     ? await ContractorBillPayment.findAll({ where: { contractorBillId: bill.id }, transaction })
@@ -413,7 +420,7 @@ async function syncContractorBill(bill, { addedBy, transaction } = {}) {
       bankId: await resolveBankId({ method: payment.paymentMethod }),
       amount: payment.amount, debit: party, credit: cash,
       narration: `Payment for contractor bill ${bill.code || bill.id}`,
-      reference: bill.code, addedBy, transaction,
+      reference: bill.code, addedBy, partyId: bill.partyId, transaction,
     });
   }
   await pruneKeys('contractorBill', bill.id, keep, transaction);
@@ -430,7 +437,7 @@ async function syncLabourBill(bill, { addedBy, transaction } = {}) {
     type: 'Purchase', date, projectId: bill.projectId || null,
     amount, debit: ledger, credit: party,
     narration: `Labour bill ${bill.code || bill.id}`,
-    reference: bill.code, addedBy, transaction,
+    reference: bill.code, addedBy, partyId: bill.partyId, transaction,
   });
   const keep = new Set(['accrual']);
   if (round2(bill.paid) > 0) {
@@ -442,7 +449,8 @@ async function syncLabourBill(bill, { addedBy, transaction } = {}) {
       bankId: await resolveBankId({ method: bill.paymentMethod }),
       amount: bill.paid, debit: party, credit: cash,
       narration: `Payment for labour bill ${bill.code || bill.id}`,
-      reference: bill.code, addedBy, paymentMethod: bill.paymentMethod, transaction,
+      reference: bill.code, addedBy, paymentMethod: bill.paymentMethod,
+      partyId: bill.partyId, transaction,
     });
   }
   await pruneKeys('labourBill', bill.id, keep, transaction);
@@ -515,7 +523,8 @@ async function syncFlatSale(sale, { addedBy, transaction } = {}) {
       bankId: await resolveBankId({ method: sale.paymentMethod }),
       amount: sale.bookingMoney, debit: cash, credit: customer,
       narration: `Booking money ${sale.code || sale.id}`,
-      reference: sale.code, addedBy, paymentMethod: sale.paymentMethod, transaction,
+      reference: sale.code, addedBy, paymentMethod: sale.paymentMethod,
+      contactId: sale.customerId, transaction,
     });
   }
 
@@ -535,7 +544,8 @@ async function syncFlatSale(sale, { addedBy, transaction } = {}) {
         bankId: await resolveBankId({ method: payment.method }),
         amount: payment.amount, debit: cash, credit: customer,
         narration: `Installment receipt ${sale.code || sale.id}`,
-        reference: sale.code, addedBy, paymentMethod: payment.method, transaction,
+        reference: sale.code, addedBy, paymentMethod: payment.method,
+        contactId: sale.customerId, transaction,
       });
     }
   }
@@ -567,7 +577,7 @@ async function syncSale(sale, { addedBy, transaction } = {}) {
       bankId: await resolveBankId({ method: payment.method }),
       amount: payment.amount, debit: cash, credit: customer,
       narration: `Receipt for sale ${sale.code || sale.id}`,
-      reference: sale.code, addedBy, transaction,
+      reference: sale.code, addedBy, contactId: sale.customerId, transaction,
     });
   }
   await pruneKeys('sale', sale.id, keep, transaction);

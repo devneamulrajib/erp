@@ -201,11 +201,18 @@ async function upsertSourceVoucher(opts = {}) {
     voucher = await Voucher.findByPk(opts.existingVoucherId, { transaction: opts.transaction });
   }
 
+  const { resolvePartyContactId, resolveVoucherContactId } = require('./voucherContact');
+  // Persist contactId only when it is a real parties.id. If a Chart of Account
+  // id still arrives, map it by name or drop it so vouchers_ibfk_2 cannot fail.
+  let contactId = await resolvePartyContactId(opts.contactId, { transaction: opts.transaction });
+  if (!contactId && opts.contactId) {
+    contactId = await resolveVoucherContactId(opts.contactId, { transaction: opts.transaction });
+  }
   const fields = {
     type: opts.type || 'Journal',
     date: opts.date || new Date(),
     projectId: opts.projectId || null,
-    contactId: opts.contactId || null,
+    contactId,
     bankId: opts.bankId || null,
     narration: opts.narration || '',
     reference: opts.reference || `${ref.sourceType}:${ref.sourceId}`,

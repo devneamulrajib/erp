@@ -6,6 +6,7 @@ const auth = require('../middleware/auth');
 const { Op } = require('sequelize');
 const { Voucher, VoucherEntry, VoucherApproval } = require('../models/associations');
 const { listOrPage, sumColumns } = require('../utils/paginate');
+const { resolvePartyContactId } = require('../utils/voucherContact');
 
 const uploadDir = path.join(__dirname, '..', 'uploads', 'vouchers');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -161,7 +162,7 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       type,
       date: date || new Date(),
       projectId: project || null,
-      contactId: contact || null,
+      contactId: await resolvePartyContactId(contact),
       bankId: bank || null,
       chequeDate: chequeDate || null,
       ifCheque: ifCheque === 'true' || ifCheque === true,
@@ -240,7 +241,7 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
     if (type !== undefined) item.type = type;
     if (date !== undefined) item.date = date;
     if (project !== undefined) item.projectId = project;
-    if (contact !== undefined) item.contactId = contact;
+    if (contact !== undefined) item.contactId = await resolvePartyContactId(contact);
     if (narration !== undefined) item.narration = narration;
     if (reference !== undefined) item.reference = reference;
     if (status !== undefined) item.status = status;
