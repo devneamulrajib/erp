@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../api/axios';
-import { getCustomers, createCustomer, getNextCustomerCode } from '../api/customer';
-import { getChartOfGroups } from '../api/chartOfGroup';
+import { getCustomers } from '../api/customer';
 import { getItems } from '../api/item';
 import {
   getWorkorder, getNextWorkorderCode,
@@ -12,7 +10,8 @@ import {
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
 import SearchableSelect from '../components/SearchableSelect';
-import { Plus, Trash2, X, ListChecks, UserPlus, List, FileText } from 'lucide-react';
+import CustomerAddModal from '../components/CustomerAddModal';
+import { Plus, Trash2, ListChecks, UserPlus, List, FileText } from 'lucide-react';
 
 function num(v) {
   const n = Number(v);
@@ -33,7 +32,6 @@ export default function WorkorderPage() {
   const isEdit = !!id;
 
   const [customers, setCustomers] = useState([]);
-  const [chartGroups, setChartGroups] = useState([]);
   const [projects, setProjects] = useState([]);
   const [itemCatalog, setItemCatalog] = useState([]);
 
@@ -58,7 +56,6 @@ export default function WorkorderPage() {
 
   useEffect(() => {
     getCustomers().then((res) => setCustomers(asArray(res))).catch((err) => console.error('Failed to load customers', err));
-    getChartOfGroups().then((res) => setChartGroups(asArray(res))).catch((err) => console.error('Failed to load chart groups', err));
     api.get('/projects').then((res) => setProjects(asArray(res))).catch((err) => console.error('Failed to load projects', err));
     getItems().then((res) => setItemCatalog(asArray(res))).catch((err) => console.error('Failed to load items', err));
   }, []);
@@ -400,7 +397,7 @@ export default function WorkorderPage() {
 
       {showCustomerModal && (
         <CustomerAddModal
-          chartGroups={chartGroups}
+          open
           onClose={() => setShowCustomerModal(false)}
           onCreated={(c) => { setCustomers((prev) => [...prev, c]); setCustomer(c.id); setShowCustomerModal(false); }}
         />
@@ -415,96 +412,6 @@ function TotalsRow({ label, value, highlight }) {
       <div className={`text-sm font-medium ${highlight ? 'text-white' : 'text-slate-700'}`}>{label}</div>
       <div className={`text-sm ${highlight ? 'font-semibold text-white' : 'text-slate-900'}`}>{value}</div>
     </div>
-  );
-}
-
-function CustomerAddModal({ chartGroups, onClose, onCreated }) {
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
-  const [mobile, setMobile] = useState('');
-  const [buyerReference, setBuyerReference] = useState('');
-  const [address, setAddress] = useState('');
-  const [creditLimit, setCreditLimit] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [openingBalance, setOpeningBalance] = useState('');
-  const [chartGroup, setChartGroup] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    getNextCustomerCode().then(setCode).catch(() => {});
-  }, []);
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError('');
-    if (!name.trim()) {
-      setError('Name is required');
-      return;
-    }
-    if (!chartGroup) {
-      setError('Chart Of Groups is required');
-      return;
-    }
-    setSaving(true);
-    try {
-      const created = await createCustomer({
-        code, name: name.trim(), mobile, buyerReference, address,
-        creditLimit, dueDate, openingBalance, chartGroup,
-      });
-      onCreated(created);
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to add customer');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Modal title="Customer Add" onClose={onClose}>
-      <form onSubmit={handleSubmit}>
-        {error && <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 mb-4 text-sm">{error}</div>}
-        <div className="grid grid-cols-2 gap-4 mb-5">
-          <Field label="Code"><input value={code} readOnly className={`${inputReadOnlyCls} font-mono`} /></Field>
-          <Field label="Name" required><input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></Field>
-          <Field label="Mobile Number"><input value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputCls} /></Field>
-          <Field label="Buyer Reference"><input value={buyerReference} onChange={(e) => setBuyerReference(e.target.value)} className={inputCls} /></Field>
-          <Field label="Address"><input value={address} onChange={(e) => setAddress(e.target.value)} className={inputCls} /></Field>
-          <Field label="Credit Limit"><input type="number" min="0" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} className={inputCls} /></Field>
-          <Field label="Due Date"><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputCls} /></Field>
-          <Field label="Opening Balance"><input type="number" value={openingBalance} onChange={(e) => setOpeningBalance(e.target.value)} className={inputCls} /></Field>
-          <Field label="Chart Of Groups" required>
-            <select value={chartGroup} onChange={(e) => setChartGroup(e.target.value)} className={inputCls}>
-              <option value="">Select One Option</option>
-              {chartGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-            </select>
-          </Field>
-        </div>
-        <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
-          <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-lg text-sm font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors">Close</button>
-          <button type="submit" disabled={saving} className="px-4 py-2.5 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 shadow-sm shadow-indigo-600/20 transition-colors">
-            {saving ? 'Saving...' : 'Submit'}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function Modal({ title, onClose, children }) {
-  return createPortal(
-    <div className="fixed inset-0 z-[1000000] flex items-start justify-center overflow-y-auto bg-black/40 p-4">
-      <div className="relative my-auto flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-          <button type="button" onClick={onClose} className="flex size-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors" aria-label="Close">
-            <X size={18} />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">{children}</div>
-      </div>
-    </div>,
-    document.body
   );
 }
 

@@ -9,7 +9,7 @@ import { getFlatSale, getNextFlatSaleCode, createFlatSale, updateFlatSale } from
 import CustomerAddModal from '../components/CustomerAddModal';
 import {
   Accordion, ErrorBanner, Field, PageHeader, PageShell, StickyFormBar, StepCard,
-  btnOutline, btnPrimary, cardClass, inputClass, listOf, num, scrollToField, todayISO,
+  Toast, btnOutline, btnPrimary, cardClass, inputClass, listOf, num, scrollToField, todayISO, useToast,
 } from '../components/inventory/AdjustmentKit';
 import {
   Chip, FlatLandTabs, StatusBadge, addPeriods,
@@ -79,6 +79,7 @@ export default function FlatSaleForm() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [triedSave, setTriedSave] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [toast, setToast] = useToast();
 
   useEffect(() => {
     getProjects().then((d) => setProjects(asList(d))).catch(() => setProjects([]));
@@ -216,9 +217,17 @@ export default function FlatSaleForm() {
     setInstallments((prev) => [...prev, { date: nextDate, type: 'Installment', amount: '' }]);
   }
 
-  function handleCustomerCreated(customer) {
-    setCustomers((prev) => [customer, ...prev]);
-    setCustomerId(String(eid(customer) || customer.id || ''));
+  async function handleCustomerCreated(customer) {
+    const selectedId = String(eid(customer) || customer.id || '');
+    try {
+      const list = asList(await getCustomers());
+      setCustomers(list);
+    } catch {
+      setCustomers((prev) => [customer, ...prev.filter((c) => String(eid(c)) !== selectedId)]);
+    }
+    setCustomerId(selectedId);
+    setCustomerQuery('');
+    setToast({ type: 'ok', message: `${customer?.name || 'Customer'} added and selected.` });
   }
 
   function validate() {
@@ -537,6 +546,7 @@ export default function FlatSaleForm() {
       </form>
 
       <CustomerAddModal open={customerModalOpen} onClose={() => setCustomerModalOpen(false)} onCreated={handleCustomerCreated} />
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </PageShell>
   );
 }

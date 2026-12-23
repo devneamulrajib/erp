@@ -274,10 +274,9 @@ router.post('/wish-sms', auth, async (req, res) => {
   res.json({ queued: ids.length, note: 'SMS gateway not configured — logged only' });
 });
 
-// Converts a Lead into a real ChartOfAccount (Customer) row. ChartOfAccount
-// requires chartOfGroupId + a unique code, unlike the old Customer model, so
-// the caller must now pass chartOfGroupId (same as the manual "Add Customer"
-// flow in BillPage.jsx's CustomerAddModal).
+// Converts a Lead into a real ChartOfAccount (Customer) row. The chart of
+// group is optional: when omitted, the default customer / receivables group
+// is resolved automatically.
 router.post('/:id/convert-to-customer', auth, async (req, res) => {
   try {
     const lead = await Lead.findByPk(req.params.id);
@@ -285,14 +284,13 @@ router.post('/:id/convert-to-customer', auth, async (req, res) => {
     if (lead.isConverted) return res.status(400).json({ message: 'Lead already converted' });
 
     const { chartOfGroupId, nid } = req.body;
-    if (!chartOfGroupId) {
-      return res.status(400).json({ message: 'chartOfGroupId is required to convert a lead into a customer' });
-    }
+    const { resolveCustomerChartGroupId } = require('../utils/customerChartGroup');
+    const resolvedGroupId = await resolveCustomerChartGroupId(chartOfGroupId);
 
     const code = await generateCustomerCode();
 
     const customer = await ChartOfAccount.create({
-      chartOfGroupId,
+      chartOfGroupId: resolvedGroupId,
       code,
       name: lead.name,
       mobile: lead.mobile,

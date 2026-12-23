@@ -3,9 +3,28 @@ const auth = require('../middleware/auth');
 const { Op } = require('sequelize');
 const Customer = require('../models/Customer');
 const CustomerNominee = require('../models/CustomerNominee');
+const {
+  resolveCustomerChartGroupId,
+  explicitGroupId,
+  customerWriteFields,
+  optionalNumber,
+} = require('../utils/customerChartGroup');
 
 function generateCode() {
   return 'CUS' + Math.floor(1000000 + Math.random() * 9000000);
+}
+
+async function saveNominees(customerId, nominees) {
+  if (!Array.isArray(nominees)) return;
+  for (const n of nominees.filter((row) => row && row.name)) {
+    await CustomerNominee.create({
+      name: String(n.name).trim(),
+      nid: n.nid || null,
+      relation: n.relation || null,
+      percentage: n.percentage === '' || n.percentage == null ? null : optionalNumber(n.percentage, null),
+      customerId,
+    });
+  }
 }
 
 router.get('/next-code', auth, async (req, res) => {
@@ -50,32 +69,18 @@ router.get('/:id', auth, async (req, res) => {
 
 router.post('/', auth, async (req, res) => {
   try {
-    const {
-      code, name, mobile, email, nid, address, buyerReference,
-      creditLimit, dueDate, openingBalance, image, chartOfGroup,
-      createUser, nominees,
-    } = req.body;
-
-    if (!name || !mobile) {
+    const fields = customerWriteFields(req.body);
+    if (!fields.name || !fields.mobile) {
       return res.status(400).json({ message: 'Name and Mobile are required' });
     }
 
     const customer = await Customer.create({
-      code: code || generateCode(),
-      name, mobile, email, nid, address, buyerReference,
-      creditLimit: Number(creditLimit) || 0,
-      dueDate: dueDate || null,
-      openingBalance: Number(openingBalance) || 0,
-      image,
-      chartOfGroupId: chartOfGroup || null,
-      createUser: !!createUser,
+      code: req.body.code || generateCode(),
+      ...fields,
+      chartOfGroupId: await resolveCustomerChartGroupId(explicitGroupId(req.body)),
     });
 
-    if (Array.isArray(nominees)) {
-      for (const n of nominees.filter((n) => n.name)) {
-        await CustomerNominee.create({ ...n, customerId: customer.id });
-      }
-    }
+    await saveNominees(customer.id, req.body.nominees);
 
     const populated = await Customer.findByPk(customer.id, { include: [{ model: CustomerNominee }] });
     res.status(201).json(populated);
@@ -97,13 +102,13 @@ router.put('/:id', auth, async (req, res) => {
     fields.forEach((key) => {
       if (req.body[key] !== undefined) customer[key] = req.body[key];
     });
-    if (req.body.chartOfGroup !== undefined) customer.chartOfGroupId = req.body.chartOfGroup;
+    if (req.body.chartOfGroup !== undefined || req.body.chartOfGroupId !== undefined || req.body.chartGroup !== undefined) {
+      customer.chartOfGroupId = await resolveCustomerChartGroupId(explicitGroupId(req.body));
+    }
 
     if (req.body.nominees !== undefined) {
       await CustomerNominee.destroy({ where: { customerId: customer.id } });
-      for (const n of req.body.nominees.filter((n) => n.name)) {
-        await CustomerNominee.create({ ...n, customerId: customer.id });
-      }
+      await saveNominees(customer.id, req.body.nominees);
     }
 
     await customer.save();

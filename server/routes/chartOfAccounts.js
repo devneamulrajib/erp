@@ -6,6 +6,13 @@ const auth = require('../middleware/auth');
 const { Op } = require('sequelize');
 const ChartOfAccount = require('../models/ChartOfAccount');
 const ChartOfGroup = require('../models/ChartOfGroup');
+const {
+  resolveCustomerChartGroupId,
+  explicitGroupId,
+  optionalNumber,
+  optionalDate,
+  optionalText,
+} = require('../utils/customerChartGroup');
 
 const uploadDir = path.join(__dirname, '..', 'uploads', 'contacts');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -97,26 +104,44 @@ router.post('/', auth, upload.single('image'), async (req, res) => {
       mobile, email, nid, address, businessName, buyerReference, creditLimit, dueDate,
     } = req.body;
 
-    // Chart of group is optional for suppliers only; every other contact
-    // type (Customer, Investor, Others) still requires it.
-    const groupOptional = contactType === 'Supplier';
-    if ((!chartOfGroup && !groupOptional) || !code || !name) {
+    const type = contactType || 'Others';
+    // Customers and suppliers can be saved without picking a chart of group.
+    // Customers get the default Accounts Receivable / Sundry Debtors group.
+    const groupOptional = type === 'Supplier' || type === 'Customer';
+    let resolvedCode = code;
+    if (!resolvedCode && type === 'Customer') {
+      const prefix = PREFIX_BY_TYPE.Customer;
+      let exists = true;
+      while (exists) {
+        resolvedCode = `${prefix}${Math.floor(1000000 + Math.random() * 9000000)}`;
+        // eslint-disable-next-line no-await-in-loop
+        exists = await ChartOfAccount.findOne({ where: { code: resolvedCode } });
+      }
+    }
+    if ((!chartOfGroup && !groupOptional) || !resolvedCode || !name) {
       return res.status(400).json({ message: 'Chart of group, code and name are required' });
     }
 
     const clash = await findNameClash(name);
     if (clash) return res.status(409).json({ message: clashMessage(clash) });
 
+    const chartOfGroupId = type === 'Customer'
+      ? await resolveCustomerChartGroupId(explicitGroupId(req.body) || chartOfGroup)
+      : (chartOfGroup || null);
+
     const created = await ChartOfAccount.create({
-      chartOfGroupId: chartOfGroup || null,
-      code,
+      chartOfGroupId,
+      code: resolvedCode,
       name: String(name).trim().replace(/\s+/g, ' '),
-      openingBalance: openingBalance || 0,
+      openingBalance: optionalNumber(openingBalance, 0),
       isDefault: isDefault === 'true' || isDefault === true,
-      contactType: contactType || 'Others',
-      mobile, email, nid, address, businessName, buyerReference,
-      creditLimit: creditLimit || null,
-      dueDate: dueDate || null,
+      contactType: type,
+      mobile, email, nid, address, businessName,
+      buyerReference: optionalText(buyerReference),
+      creditLimit: creditLimit === undefined || creditLimit === null || creditLimit === ''
+        ? null
+        : optionalNumber(creditLimit, null),
+      dueDate: optionalDate(dueDate),
       image: req.file ? `/uploads/contacts/${req.file.filename}` : null,
     });
 
@@ -153,6 +178,12 @@ router.put('/:id', auth, upload.single('image'), async (req, res) => {
     // editing a supplier without the field never clears an existing group.
     if (req.body.chartOfGroup !== undefined && req.body.chartOfGroup !== '') {
       item.chartOfGroupId = req.body.chartOfGroup;
+    } else if (
+      item.contactType === 'Customer'
+      && (req.body.chartOfGroup === '' || req.body.chartOfGroupId === '')
+      && !item.chartOfGroupId
+    ) {
+      item.chartOfGroupId = await resolveCustomerChartGroupId(null);
     }
     if (req.file) item.image = `/uploads/contacts/${req.file.filename}`;
 

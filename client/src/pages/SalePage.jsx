@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
+import { Plus, Search, Trash2, UserPlus } from 'lucide-react';
 import { getItems } from '../api/item';
 import { getProjects } from '../api/project';
 import { getChartOfAccounts } from '../api/chartOfAccounts';
-import { getChartOfGroupOptions } from '../api/chartOfGroup';
-import { createContact, getNextContactCode } from '../api/contactAccounts';
 import { getSale, getNextSaleCode, createSale, updateSale } from '../api/sale';
 import api from '../api/axios';
 import {
@@ -15,6 +12,7 @@ import {
 } from '../components/inventory/AdjustmentKit';
 import { ProgressBar } from '../components/inventory/FlatLandKit';
 import { formatBdt } from '../components/inventory/SaleKit';
+import CustomerAddModal from '../components/CustomerAddModal';
 
 function asList(data) {
   return Array.isArray(data) ? data : listOf(data);
@@ -518,90 +516,12 @@ export default function SalePage() {
         </StickyFormBar>
       </form>
 
-      <CustomerQuickAdd open={customerModalOpen} onClose={() => setCustomerModalOpen(false)} onCreated={handleCustomerCreated} />
+      <CustomerAddModal
+        open={customerModalOpen}
+        source="contact"
+        onClose={() => setCustomerModalOpen(false)}
+        onCreated={handleCustomerCreated}
+      />
     </PageShell>
-  );
-}
-
-function CustomerQuickAdd({ open, onClose, onCreated }) {
-  const [name, setName] = useState('');
-  const [mobile, setMobile] = useState('');
-  const [chartOfGroup, setChartOfGroup] = useState('');
-  const [code, setCode] = useState('');
-  const [groups, setGroups] = useState([]);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!open) return;
-    setName('');
-    setMobile('');
-    setChartOfGroup('');
-    setError('');
-    getChartOfGroupOptions().then((d) => setGroups(asList(d))).catch(() => setGroups([]));
-    getNextContactCode('Customer')
-      .then((res) => setCode(res?.data?.code || res?.code || ''))
-      .catch(() => setCode(''));
-  }, [open]);
-
-  if (!open) return null;
-
-  async function submit() {
-    if (!name.trim() || !chartOfGroup || !code) {
-      setError('Name, account group and code are required.');
-      return;
-    }
-    setSaving(true);
-    setError('');
-    try {
-      const fd = new FormData();
-      fd.append('contactType', 'Customer');
-      fd.append('name', name.trim());
-      fd.append('code', code);
-      fd.append('chartOfGroup', chartOfGroup);
-      if (mobile.trim()) fd.append('mobile', mobile.trim());
-      const created = await createContact(fd);
-      onCreated?.(created);
-    } catch (e) {
-      setError(e.response?.data?.message || e.message || 'Could not add this customer.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    createPortal(
-    <div className="fixed inset-0 z-[1000000] flex items-start justify-center overflow-y-auto bg-black/40 p-4">
-      <div className="my-auto flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-stone-100 px-6 py-4">
-          <h2 className="text-lg font-semibold text-[#0d5965]">New customer account</h2>
-          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-[#f6f7f9]" aria-label="Close">
-            <X size={20} />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-6">
-          {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-          <Field label="Name" required>
-            <input value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
-          </Field>
-          <Field label="Mobile">
-            <input value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
-          </Field>
-          <Field label="Account group" required hint="Required for a Customer contact in Chart of Accounts.">
-            <select value={chartOfGroup} onChange={(e) => setChartOfGroup(e.target.value)} className={inputClass}>
-              <option value="">Select a group</option>
-              {groups.map((g) => <option key={g.id} value={g.id}>{g.code ? `${g.code} — ${g.name}` : g.name}</option>)}
-            </select>
-          </Field>
-          {code ? <p className="text-xs text-slate-400">Code {code}</p> : null}
-        </div>
-        <div className="flex shrink-0 justify-end gap-3 border-t border-stone-100 px-6 py-4">
-          <button type="button" onClick={onClose} className={btnOutline}>Close</button>
-          <button type="button" onClick={submit} disabled={saving} className={btnPrimary}>{saving ? 'Saving…' : 'Add customer'}</button>
-        </div>
-      </div>
-    </div>,
-    document.body
-    )
   );
 }
