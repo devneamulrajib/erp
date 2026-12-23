@@ -36,6 +36,7 @@ function Field({ label, hint, children }) {
 export default function LandSalesPage() {
   const [params, setParams] = useSearchParams();
   const saleId = params.get('sale') || '';
+  const prefProjectId = params.get('projectId') || params.get('project') || '';
   const [rows, setRows] = useState([]);
   const [lands, setLands] = useState([]);
   const [options, setOptions] = useState(null);
@@ -71,7 +72,11 @@ export default function LandSalesPage() {
     ]);
     setRows(salesRes.data || []);
     setOptions(optRes.data);
-    setLands(Array.isArray(projectsRes.data) ? projectsRes.data : []);
+    const nextLands = Array.isArray(projectsRes.data) ? projectsRes.data : [];
+    setLands(nextLands);
+    if (prefProjectId && nextLands.some((p) => String(p.id) === String(prefProjectId))) {
+      setForm((f) => ({ ...f, projectId: String(prefProjectId) }));
+    }
     const sug = optRes.data?.suggested || {};
     setForm((f) => ({
       ...f,
@@ -91,7 +96,7 @@ export default function LandSalesPage() {
     api.get('/crm/clients', { params: { limit: 200 } })
       .then((res) => setCrmClients(res.data?.rows || []))
       .catch((err) => setCrmClients(err.response?.status === 403 ? null : []));
-  }, []);
+  }, [prefProjectId]);
 
   useEffect(() => {
     if (!saleId) {

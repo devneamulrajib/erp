@@ -5,6 +5,8 @@ const router = require('express').Router();
 const { Op } = require('sequelize');
 const auth = require('../middleware/auth');
 const T = require('../utils/dhakaTime');
+const { buildAvailableInventory } = require('../utils/sellAvailability');
+const { isFlatAvailable } = require('../utils/saleSafety');
 
 const num = (v) => Number(v) || 0;
 const round2 = (v) => Math.round(num(v) * 100) / 100;
@@ -16,6 +18,36 @@ const ymd = (v) => {
 function load(name) {
   try { return require(`../models/${name}`); } catch { return null; }
 }
+
+router.get('/available', auth, async (req, res) => {
+  try {
+    const Flat = load('Flat');
+    const LandSale = load('LandSale');
+    const Project = load('Project');
+    const [projects, flats, landSales] = await Promise.all([
+      Project ? Project.findAll({
+        attributes: ['id', 'name', 'code', 'category', 'location', 'areaValue', 'areaUnit', 'purchasePrice', 'status'],
+        raw: true,
+      }).catch(() => []) : [],
+      Flat ? Flat.findAll({
+        attributes: [
+          'id', 'projectId', 'code', 'flatLandNo', 'unit', 'size', 'price', 'parkingCost',
+          'utilityCharge', 'grandTotal', 'status', 'block', 'floorNumber', 'unitPosition',
+          'roadNo', 'plotSize', 'plotSizeUnit',
+        ],
+        raw: true,
+      }).catch(() => []) : [],
+      LandSale ? LandSale.findAll({
+        attributes: ['id', 'projectId', 'whole', 'saleArea', 'status'],
+        raw: true,
+      }).catch(() => []) : [],
+    ]);
+    res.json(buildAvailableInventory({ projects, flats, landSales }));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: err.message });
+  }
+});
 
 router.get('/summary', auth, async (req, res) => {
   try {
@@ -125,7 +157,7 @@ router.get('/summary', auth, async (req, res) => {
     flats.forEach((f) => {
       if (f.status === 'Sold') flatCounts.sold += 1;
       else if (f.status === 'Booked') flatCounts.booked += 1;
-      else flatCounts.available += 1;
+      else if (isFlatAvailable(f)) flatCounts.available += 1;
     });
     const landProjects = projects.filter((p) => p.category === 'Land');
     const soldLandIds = new Set(landSales.filter((s) => s.whole || s.status === 'sold').map((s) => s.projectId));
