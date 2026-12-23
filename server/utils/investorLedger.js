@@ -1,4 +1,3 @@
-// server/utils/investorLedger.js
 // Posts one Voucher (+ 2 VoucherEntry rows) per investor payment line, so the money
 // shows in the Day Book, Trial Balance and Cash/Bank Book.
 //   receipt (investor pays us): Dr cash/bank, Cr investor account
@@ -8,6 +7,8 @@ const {
   Voucher, VoucherEntry, ChartOfAccount, ChartOfGroup, BankAccount,
 } = require('../models/associations');
 const InvestorPaymentLine = require('../models/InvestorPaymentLine');
+const { inferAccountType } = require('./cashFlow');
+const { wireLedger } = require('./bankCashLedger');
 
 async function findGroupId(hints) {
   for (const h of hints) {
@@ -48,7 +49,17 @@ async function investorAccount(investor) {
 
 async function companyAccount(line, bank) {
   if (bank) {
-    return ensureAccount({ name: bank.name, hints: ['Bank', 'Cash', 'Asset'], codePrefix: 'BNK' });
+    await wireLedger(bank);
+    if (bank.chartOfAccountId) {
+      const linked = await ChartOfAccount.findByPk(bank.chartOfAccountId);
+      if (linked) return linked;
+    }
+    const type = inferAccountType(bank);
+    return ensureAccount({
+      name: bank.name,
+      hints: type === 'cash' ? ['Cash in Hand', 'Cash', 'Asset'] : ['Bank', 'Cash', 'Asset'],
+      codePrefix: type === 'cash' ? 'CSH' : 'BNK',
+    });
   }
   if (line.method === 'Cash') {
     return ensureAccount({ name: 'Cash in Hand', hints: ['Cash', 'Asset'], codePrefix: 'CSH' });
@@ -90,10 +101,11 @@ async function postParentLines({ direction, parentId, investor, date, code, inve
     const coAcc = await companyAccount(line, bank);
     const amount = Number(line.amount) || 0;
     const isReceipt = direction === 'receipt';
+    const postedBankId = bank ? bank.id : line.method === 'Cash' && cashBook ? cashBook.id : null;
 
     const detail =
       line.method === 'Cheque'
-        ? `Cheque #${line.chequeNo}${line.bankName ? ` (${line.bankName})` : ''}`
+        ? `Cheque${line.chequeNo ? ` #${line.chequeNo}` : ''}${line.bankName ? ` (${line.bankName})` : ''}`
         : line.method === 'Bank'
           ? `Bank transfer${line.referenceNo ? ` Ref ${line.referenceNo}` : ''}`
           : `Cash${line.referenceNo ? ` ${line.referenceNo}` : ''}`;
@@ -103,7 +115,7 @@ async function postParentLines({ direction, parentId, investor, date, code, inve
       type: isReceipt ? 'Receipt' : 'Payment',
       date,
       projectId: projectId || null,
-      bankId: bank ? bank.id : line.method === 'Cash' && cashBook ? cashBook.id : null,
+      bankId: postedBankId,
       ifCheque: line.method === 'Cheque',
       chequeReceiptNo: line.method === 'Cheque' ? line.chequeNo : null,
       chequeDate: line.chequeDate || null,
@@ -113,6 +125,9 @@ async function postParentLines({ direction, parentId, investor, date, code, inve
       paymentMethod: line.method,
       status: 'approved',
       addedBy: createdBy || 'Admin',
+      sourceType: isReceipt ? 'investor-receipt' : 'investor-payout',
+      sourceId: parentId,
+      sourceKey: `line:${line.id}`,
     });
 
     await VoucherEntry.create({

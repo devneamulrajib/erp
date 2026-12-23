@@ -12,6 +12,12 @@ import {
   recordInvestmentReceipt,
   downloadPaymentAttachment,
 } from '../api/investor';
+import {
+  accountOptionLabel,
+  accountsForMethod,
+  defaultAccountId,
+  findAccount,
+} from '../utils/companyAccounts';
 
 /* ------------------------------ Helpers ------------------------------ */
 
@@ -52,11 +58,11 @@ function Field({ label, children, className = '' }) {
 }
 
 let keySeq = 0;
-const newLine = (method = 'Bank') => ({
+const newLine = (method = 'Bank', companyBanks = []) => ({
   key: `line-${++keySeq}`,
   method,
   amount: '',
-  bankAccountId: '',
+  bankAccountId: defaultAccountId(companyBanks, method),
   investorBankAccountId: '',
   bankName: '',
   accountName: '',
@@ -136,7 +142,12 @@ export function PaymentLinesView({ lines = [], fallbackMethod, fallbackRef }) {
               {l.companyBankName ? ` · via ${l.companyBankName}` : ''}
             </span>
           )}
-          {l.method === 'Cash' && l.referenceNo && <span className="block text-slate-500">Ref {l.referenceNo}</span>}
+          {l.method === 'Cash' && (
+            <span className="block text-slate-500">
+              {l.companyBankName || l.bankName || 'Cash in Hand'}
+              {l.referenceNo ? ` · Ref ${l.referenceNo}` : ''}
+            </span>
+          )}
           {l.hasAttachment && (
             <button
               type="button"
@@ -157,14 +168,16 @@ export function PaymentLinesView({ lines = [], fallbackMethod, fallbackRef }) {
 function PaymentLineEditor({ line, index, canRemove, direction, investorBanks, companyBanks, onPatch, onRemove }) {
   const isPayout = direction === 'payout';
   const defaultBank = investorBanks.find((b) => b.isDefault) || investorBanks[0] || null;
-  const usingSaved = line.method === 'Bank' && !!line.investorBankAccountId;
+  const usingSaved = isPayout && line.method === 'Bank' && !!line.investorBankAccountId;
   const savedBank = usingSaved ? investorBanks.find((b) => String(b.id) === String(line.investorBankAccountId)) : null;
+  const methodAccounts = accountsForMethod(companyBanks, line.method);
+  const selected = findAccount(companyBanks, line.bankAccountId);
 
   const changeMethod = (method) => {
     onPatch({
       method,
-      investorBankAccountId: method === 'Bank' && defaultBank ? String(defaultBank.id) : '',
-      bankAccountId: '',
+      investorBankAccountId: isPayout && method === 'Bank' && defaultBank ? String(defaultBank.id) : '',
+      bankAccountId: defaultAccountId(companyBanks, method),
       bankName: '',
       accountName: '',
       accountNumber: '',
@@ -177,13 +190,17 @@ function PaymentLineEditor({ line, index, canRemove, direction, investorBanks, c
   };
 
   const companyLabel =
-    line.method === 'Cheque'
+    line.method === 'Cash'
       ? isPayout
-        ? 'Cheque drawn on (our bank)'
-        : 'Deposited into (our bank)'
-      : isPayout
-        ? 'Paid from (our bank)'
-        : 'Received into (our bank)';
+        ? 'Paid from Cash in Hand'
+        : 'Receive into Cash in Hand'
+      : line.method === 'Cheque'
+        ? isPayout
+          ? 'Cheque drawn on bank account'
+          : 'Deposit cheque into bank account'
+        : isPayout
+          ? 'Paid from bank account'
+          : 'Receive into bank account';
 
   const methodTheme = {
     Bank: {
@@ -251,21 +268,60 @@ function PaymentLineEditor({ line, index, canRemove, direction, investorBanks, c
           </div>
         </Field>
 
-        {/* ---- Bank Details ---- */}
-        {line.method === 'Bank' && (
+        <Field label={`${companyLabel} *`} className="sm:col-span-2">
+          <select value={line.bankAccountId} onChange={(e) => onPatch({ bankAccountId: e.target.value })} className={inputCls}>
+            <option value="">{line.method === 'Cash' ? 'Choose Cash in Hand' : 'Choose bank account'}</option>
+            {methodAccounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {accountOptionLabel(account)}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        {selected && (
+          <div className={`rounded-xl px-3.5 py-2.5 text-xs sm:col-span-2 ${
+            line.method === 'Cash' ? 'bg-emerald-50 text-emerald-900 border border-emerald-100' : 'bg-blue-50 text-blue-900 border border-blue-100'
+          }`}>
+            {line.method === 'Cash' ? (
+              <>
+                {isPayout ? 'Cash amount' : 'Received cash amount'}: <strong>{formatBDT(line.amount)}</strong>
+                {' '}· {selected.name} balance: <strong>{formatBDT(selected.currentBalance)}</strong>
+              </>
+            ) : (
+              <>
+                Current balance: <strong>{formatBDT(selected.currentBalance)}</strong>
+                {selected.bankName ? ` · ${selected.bankName}` : ''}
+                {selected.accountNumber ? ` · A/C ${selected.accountNumber}` : ''}
+              </>
+            )}
+          </div>
+        )}
+
+        {!methodAccounts.length && (
+          <p className="text-xs text-amber-700 sm:col-span-2">
+            {line.method === 'Cash'
+              ? 'Add a Cash in Hand account under Accounting → Bank & Cash Accounts.'
+              : 'Add a bank account under Accounting → Bank & Cash Accounts.'}
+          </p>
+        )}
+
+        {/* ---- Bank Details (payouts only; receipts use our listed accounts) ---- */}
+        {isPayout && line.method === 'Bank' && (
           <>
-            <Field label={isPayout ? "Investor's bank account (paid to)" : "Investor's bank account (paid from)"} className="sm:col-span-2">
+            <Field label="Investor's bank account (paid to, optional)" className="sm:col-span-2">
               <select
                 value={line.investorBankAccountId}
                 onChange={(e) => onPatch({ investorBankAccountId: e.target.value })}
                 className={inputCls}
               >
+                <option value="">Not specified</option>
                 {investorBanks.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.bankName} · {maskAccount(b.accountNumber)} · {b.accountName}
                   </option>
                 ))}
-                <option value="">+ Enter new bank details…</option>
+                <option value="new">+ Enter new bank details…</option>
               </select>
             </Field>
 
@@ -279,7 +335,7 @@ function PaymentLineEditor({ line, index, canRemove, direction, investorBanks, c
               </div>
             )}
 
-            {!usingSaved && (
+            {line.investorBankAccountId === 'new' && (
               <>
                 <Field label="Bank name">
                   <input type="text" value={line.bankName} onChange={(e) => onPatch({ bankName: e.target.value })} className={inputCls} placeholder="e.g. Dutch Bangla Bank" />
@@ -304,51 +360,23 @@ function PaymentLineEditor({ line, index, canRemove, direction, investorBanks, c
                 </label>
               </>
             )}
-
-            <Field label={`${companyLabel} (optional)`}>
-              <select value={line.bankAccountId} onChange={(e) => onPatch({ bankAccountId: e.target.value })} className={inputCls}>
-                <option value="">Not specified</option>
-                {companyBanks.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field label="Reference / Tx ID (optional)">
-              <input type="text" value={line.referenceNo} onChange={(e) => onPatch({ referenceNo: e.target.value })} className={inputCls} placeholder="Tx-87261..." />
-            </Field>
           </>
+        )}
+
+        {line.method === 'Bank' && (
+          <Field label="Reference / Tx ID (optional)" className="sm:col-span-2">
+            <input type="text" value={line.referenceNo} onChange={(e) => onPatch({ referenceNo: e.target.value })} className={inputCls} placeholder="Tx-87261..." />
+          </Field>
         )}
 
         {/* ---- Cheque Details ---- */}
         {line.method === 'Cheque' && (
           <>
-            <Field label="Cheque number">
+            <Field label="Cheque number (optional)">
               <input type="text" value={line.chequeNo} onChange={(e) => onPatch({ chequeNo: e.target.value })} className={inputCls} placeholder="e.g. CHQ-99210" />
             </Field>
             <Field label="Cheque date (optional)">
               <input type="date" value={line.chequeDate} onChange={(e) => onPatch({ chequeDate: e.target.value })} className={inputCls} />
-            </Field>
-            <Field label="Cheque bank name">
-              <input
-                type="text"
-                value={line.bankName}
-                onChange={(e) => onPatch({ bankName: e.target.value })}
-                className={inputCls}
-                placeholder="Leave empty to use our bank's name"
-              />
-            </Field>
-            <Field label={`${companyLabel} (optional)`}>
-              <select value={line.bankAccountId} onChange={(e) => onPatch({ bankAccountId: e.target.value })} className={inputCls}>
-                <option value="">Not specified</option>
-                {companyBanks.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
             </Field>
           </>
         )}
@@ -433,15 +461,19 @@ export function PaymentModal({
         if (!alive) return;
         const list = Array.isArray(b.data) ? b.data : [];
         setInvestorBanks(list);
-        setCompanyBanks(Array.isArray(c.data) ? c.data : []);
+        const banks = Array.isArray(c.data) ? c.data : [];
+        setCompanyBanks(banks);
         const def = list.find((x) => x.isDefault) || list[0];
-        if (def) {
-          setLines((cur) =>
-            cur.map((l, idx) =>
-              idx === 0 && l.method === 'Bank' && !l.investorBankAccountId ? { ...l, investorBankAccountId: String(def.id) } : l
-            )
-          );
-        }
+        setLines((cur) =>
+          cur.map((l, idx) => ({
+            ...l,
+            bankAccountId: l.bankAccountId || defaultAccountId(banks, l.method),
+            investorBankAccountId:
+              isPayout && idx === 0 && l.method === 'Bank' && !l.investorBankAccountId && def
+                ? String(def.id)
+                : l.investorBankAccountId,
+          }))
+        );
       } catch (err) {
         console.error(err);
       }
@@ -449,7 +481,7 @@ export function PaymentModal({
     return () => {
       alive = false;
     };
-  }, [investorId]);
+  }, [investorId, isPayout]);
 
   useEffect(() => {
     if (!invId) return undefined;
@@ -502,6 +534,15 @@ export function PaymentModal({
       setError('Enter an amount for at least one payment.');
       return;
     }
+    const missingAccount = lines.find((l) => Number(l.amount) > 0 && !l.bankAccountId);
+    if (missingAccount) {
+      setError(
+        missingAccount.method === 'Cash'
+          ? 'Choose the Cash in Hand account for each cash payment.'
+          : 'Choose the bank account for each bank or cheque payment.'
+      );
+      return;
+    }
     if (blocker) {
       setError(blocker);
       return;
@@ -517,7 +558,10 @@ export function PaymentModal({
       fd.append('receiptDate', date);
     }
     fd.append('notes', notes);
-    fd.append('lines', JSON.stringify(lines.map(toPayload)));
+    fd.append('lines', JSON.stringify(lines.map((l) => toPayload({
+      ...l,
+      investorBankAccountId: l.investorBankAccountId === 'new' ? '' : l.investorBankAccountId,
+    }))));
     lines.forEach((l, i) => {
       if (l.file) fd.append(`file_${i}`, l.file);
     });
@@ -638,7 +682,7 @@ export function PaymentModal({
               {lines.length < 5 && (
                 <button
                   type="button"
-                  onClick={() => setLines((cur) => [...cur, newLine('Cash')])}
+                  onClick={() => setLines((cur) => [...cur, newLine('Cash', companyBanks)])}
                   className={btnGhost}
                 >
                   <span className="text-amber-500 font-bold">+</span> Add Method

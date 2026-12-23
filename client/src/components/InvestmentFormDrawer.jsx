@@ -5,10 +5,16 @@ import {
   getInvestors,
   createInvestment,
   recordInvestmentReceipt,
-  getInvestorBankAccounts,
   getCompanyBanks,
 } from '../api/investor';
 import { getProjects } from '../api/project';
+import {
+  accountOptionLabel,
+  accountsForMethod,
+  defaultAccountId,
+  findAccount,
+  formatAccountMoney,
+} from '../utils/companyAccounts';
 
 const formatBDT = (amount) => `৳ ${Number(amount || 0).toLocaleString('en-IN')}`;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -16,11 +22,6 @@ const toList = (res) => {
   const list = res?.data ?? res ?? [];
   return Array.isArray(list) ? list : [];
 };
-const maskAccount = (n) => {
-  const s = String(n || '');
-  return s.length > 4 ? `••${s.slice(-4)}` : s;
-};
-
 const RETURN_TYPES = [
   {
     key: 'fixed_return',
@@ -99,20 +100,14 @@ function Section({ title, theme, children }) {
 }
 
 let keySeq = 0;
-const newLine = (method = 'Cash') => ({
+const newLine = (method = 'Cash', companyBanks = []) => ({
   key: `line-${++keySeq}`,
   method,
   amount: '',
-  investorBankAccountId: '',
-  bankAccountId: '',
-  bankName: '',
-  accountName: '',
-  accountNumber: '',
-  branch: '',
+  bankAccountId: defaultAccountId(companyBanks, method),
   referenceNo: '',
   chequeNo: '',
   chequeDate: '',
-  saveBank: false,
   file: null,
 });
 
@@ -120,15 +115,9 @@ const toPayload = (l) => ({
   method: l.method,
   amount: l.amount,
   bankAccountId: l.bankAccountId,
-  investorBankAccountId: l.investorBankAccountId,
-  bankName: l.bankName,
-  accountName: l.accountName,
-  accountNumber: l.accountNumber,
-  branch: l.branch,
   referenceNo: l.referenceNo,
   chequeNo: l.chequeNo,
   chequeDate: l.chequeDate,
-  saveBank: l.saveBank,
 });
 
 function PayLineEditor({
@@ -137,39 +126,46 @@ function PayLineEditor({
   canRemove,
   single,
   principal,
-  investorBanks,
   companyBanks,
   theme,
   inputCls,
   onPatch,
   onRemove,
 }) {
-  const defaultBank = investorBanks.find((b) => b.isDefault) || investorBanks[0] || null;
-  const usingSaved = line.method === 'Bank' && !!line.investorBankAccountId;
-  const savedBank = usingSaved ? investorBanks.find((b) => String(b.id) === String(line.investorBankAccountId)) : null;
+  const methodAccounts = accountsForMethod(companyBanks, line.method);
+  const selected = findAccount(companyBanks, line.bankAccountId);
+  const receivedAmount = Number(line.amount) > 0 ? Number(line.amount) : (single ? principal : 0);
 
   const changeMethod = (method) =>
     onPatch({
       method,
-      investorBankAccountId: method === 'Bank' && defaultBank ? String(defaultBank.id) : '',
-      bankAccountId: '',
-      bankName: '',
-      accountName: '',
-      accountNumber: '',
-      branch: '',
+      bankAccountId: defaultAccountId(companyBanks, method),
       referenceNo: '',
       chequeNo: '',
       chequeDate: '',
-      saveBank: false,
     });
 
   const companySelect = (label) => (
-    <Field label={`${label} (optional)`}>
-      <select value={line.bankAccountId} onChange={(e) => onPatch({ bankAccountId: e.target.value })} className={inputCls}>
-        <option value="">Not specified</option>
-        {companyBanks.map((b) => (
-          <option key={b.id} value={b.id}>
-            {b.name}
+    <Field
+      label={label}
+      required
+      hint={
+        methodAccounts.length
+          ? undefined
+          : line.method === 'Cash'
+            ? 'Add a Cash in Hand account under Accounting → Bank & Cash Accounts.'
+            : 'Add a bank account under Accounting → Bank & Cash Accounts.'
+      }
+    >
+      <select
+        value={line.bankAccountId}
+        onChange={(e) => onPatch({ bankAccountId: e.target.value })}
+        className={inputCls}
+      >
+        <option value="">{line.method === 'Cash' ? 'Choose Cash in Hand' : 'Choose bank account'}</option>
+        {methodAccounts.map((account) => (
+          <option key={account.id} value={account.id}>
+            {accountOptionLabel(account)}
           </option>
         ))}
       </select>
@@ -221,82 +217,56 @@ function PayLineEditor({
 
       {line.method === 'Bank' && (
         <>
-          <Field label="Investor's bank account (paid from)">
-            <select
-              value={line.investorBankAccountId}
-              onChange={(e) => onPatch({ investorBankAccountId: e.target.value })}
-              className={inputCls}
-            >
-              {investorBanks.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.bankName} · {maskAccount(b.accountNumber)} · {b.accountName}
-                </option>
-              ))}
-              <option value="">+ Enter new bank details…</option>
-            </select>
-          </Field>
-
-          {savedBank && (
+          {companySelect('Receive into bank account')}
+          {selected && (
             <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900">
-              <strong>{savedBank.accountName}</strong> — {savedBank.bankName}
-              {savedBank.branch ? `, ${savedBank.branch}` : ''} (A/C: {savedBank.accountNumber})
+              Current balance: <strong>{formatAccountMoney(selected.currentBalance)}</strong>
+              {selected.bankName ? ` · ${selected.bankName}` : ''}
+              {selected.accountNumber ? ` · A/C ${selected.accountNumber}` : ''}
             </p>
           )}
-
-          {!usingSaved && (
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <Field label="Bank name" required>
-                <input type="text" value={line.bankName} onChange={(e) => onPatch({ bankName: e.target.value })} className={inputCls} placeholder="e.g. Dutch Bangla Bank" />
-              </Field>
-              <Field label="Account holder">
-                <input type="text" value={line.accountName} onChange={(e) => onPatch({ accountName: e.target.value })} className={inputCls} />
-              </Field>
-              <Field label="Account number" required>
-                <input type="text" value={line.accountNumber} onChange={(e) => onPatch({ accountNumber: e.target.value })} className={inputCls} />
-              </Field>
-              <Field label="Branch (optional)">
-                <input type="text" value={line.branch} onChange={(e) => onPatch({ branch: e.target.value })} className={inputCls} />
-              </Field>
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 sm:col-span-2">
-                <input
-                  type="checkbox"
-                  checked={line.saveBank}
-                  onChange={(e) => onPatch({ saveBank: e.target.checked })}
-                  className="h-4 w-4 rounded border-slate-300"
-                />
-                Save to the investor's bank accounts
-              </label>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            {companySelect('Received into (our bank)')}
-            <Field label="Reference / Tx ID (optional)">
-              <input type="text" value={line.referenceNo} onChange={(e) => onPatch({ referenceNo: e.target.value })} className={inputCls} />
-            </Field>
-          </div>
+          <Field label="Reference / Tx ID (optional)">
+            <input type="text" value={line.referenceNo} onChange={(e) => onPatch({ referenceNo: e.target.value })} className={inputCls} />
+          </Field>
         </>
       )}
 
       {line.method === 'Cheque' && (
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <Field label="Cheque number" required>
+          <div className="sm:col-span-2">
+            {companySelect('Deposit cheque into bank account')}
+          </div>
+          {selected && (
+            <p className="rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-900 sm:col-span-2">
+              Current balance: <strong>{formatAccountMoney(selected.currentBalance)}</strong>
+              {selected.bankName ? ` · ${selected.bankName}` : ''}
+              {selected.accountNumber ? ` · A/C ${selected.accountNumber}` : ''}
+            </p>
+          )}
+          <Field label="Cheque number (optional)">
             <input type="text" value={line.chequeNo} onChange={(e) => onPatch({ chequeNo: e.target.value })} className={inputCls} placeholder="e.g. CHQ-99210" />
           </Field>
           <Field label="Cheque date (optional)">
             <input type="date" value={line.chequeDate} onChange={(e) => onPatch({ chequeDate: e.target.value })} className={inputCls} />
           </Field>
-          <Field label="Cheque bank name" required hint="Or pick our bank below to use its name.">
-            <input type="text" value={line.bankName} onChange={(e) => onPatch({ bankName: e.target.value })} className={inputCls} />
-          </Field>
-          {companySelect('Deposited into (our bank)')}
         </div>
       )}
 
       {line.method === 'Cash' && (
-        <Field label="Receipt / voucher no. (optional)">
-          <input type="text" value={line.referenceNo} onChange={(e) => onPatch({ referenceNo: e.target.value })} className={inputCls} placeholder="e.g. RCP-1029" />
-        </Field>
+        <>
+          {companySelect('Receive into Cash in Hand')}
+          <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+            Received cash amount: <strong>{formatAccountMoney(receivedAmount)}</strong>
+            {selected ? (
+              <>
+                {' '}· {selected.name} balance: <strong>{formatAccountMoney(selected.currentBalance)}</strong>
+              </>
+            ) : null}
+          </p>
+          <Field label="Receipt / voucher no. (optional)">
+            <input type="text" value={line.referenceNo} onChange={(e) => onPatch({ referenceNo: e.target.value })} className={inputCls} placeholder="e.g. RCP-1029" />
+          </Field>
+        </>
       )}
 
       <Field
@@ -343,7 +313,6 @@ export default function InvestmentFormDrawer({
   });
   const [investors, setInvestors] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [investorBanks, setInvestorBanks] = useState([]);
   const [companyBanks, setCompanyBanks] = useState([]);
   const [recordNow, setRecordNow] = useState(true);
   const [lines, setLines] = useState(() => [newLine('Cash')]);
@@ -384,39 +353,18 @@ export default function InvestmentFormDrawer({
       if (!alive) return;
       if (inv.status === 'fulfilled' && inv.value) setInvestors(toList(inv.value));
       if (prj.status === 'fulfilled') setProjects(toList(prj.value));
-      if (cb.status === 'fulfilled') setCompanyBanks(toList(cb.value));
+      if (cb.status === 'fulfilled') {
+        const list = toList(cb.value);
+        setCompanyBanks(list);
+        setLines((cur) =>
+          cur.map((l) => (l.bankAccountId ? l : { ...l, bankAccountId: defaultAccountId(list, l.method) }))
+        );
+      }
     })();
     return () => {
       alive = false;
     };
   }, [fixedInvestor]);
-
-  // Load the chosen investor's saved bank accounts
-  useEffect(() => {
-    if (!form.investorId) {
-      setInvestorBanks([]);
-      return undefined;
-    }
-    let alive = true;
-    getInvestorBankAccounts(form.investorId)
-      .then((res) => {
-        if (!alive) return;
-        const list = toList(res);
-        setInvestorBanks(list);
-        const def = list.find((b) => b.isDefault) || list[0];
-        setLines((cur) =>
-          cur.map((l) =>
-            l.method === 'Bank' && !l.bankName && !l.accountNumber
-              ? { ...l, investorBankAccountId: def ? String(def.id) : '' }
-              : l
-          )
-        );
-      })
-      .catch(() => alive && setInvestorBanks([]));
-    return () => {
-      alive = false;
-    };
-  }, [form.investorId]);
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const patchLine = (key, changes) => setLines((cur) => cur.map((l) => (l.key === key ? { ...l, ...changes } : l)));
@@ -470,14 +418,12 @@ export default function InvestmentFormDrawer({
       const l = prepared[i];
       const n = `Payment ${i + 1}`;
       if (!(Number(l.amount) > 0)) return { error: `${n}: enter an amount.` };
-      if (l.method === 'Bank') {
-        if (!l.investorBankAccountId && (!l.bankName.trim() || !l.accountNumber.trim())) {
-          return { error: `${n}: enter the investor's bank name and account number.` };
-        }
-      }
-      if (l.method === 'Cheque') {
-        if (!l.chequeNo.trim()) return { error: `${n}: enter the cheque number.` };
-        if (!l.bankName.trim() && !l.bankAccountId) return { error: `${n}: enter the cheque's bank name.` };
+      if (!l.bankAccountId) {
+        return {
+          error: l.method === 'Cash'
+            ? `${n}: choose the Cash in Hand account that received this payment.`
+            : `${n}: choose the bank account that received this payment.`,
+        };
       }
     }
     const total = prepared.reduce((s, l) => s + Number(l.amount), 0);
@@ -725,7 +671,6 @@ export default function InvestmentFormDrawer({
                       canRemove={lines.length > 1}
                       single={lines.length === 1}
                       principal={principal}
-                      investorBanks={investorBanks}
                       companyBanks={companyBanks}
                       theme={t}
                       inputCls={inputCls}
@@ -738,7 +683,7 @@ export default function InvestmentFormDrawer({
                     {lines.length < 5 ? (
                       <button
                         type="button"
-                        onClick={() => setLines((cur) => [...cur, newLine('Cash')])}
+                        onClick={() => setLines((cur) => [...cur, newLine('Cash', companyBanks)])}
                         className="text-sm font-semibold text-slate-700 hover:text-slate-900"
                       >
                         + Split across another method

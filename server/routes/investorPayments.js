@@ -17,6 +17,8 @@ const InvestorPaymentLine = require('../models/InvestorPaymentLine');
 const InvestmentReceipt = require('../models/InvestmentReceipt');
 const logActivity = require('../utils/activityLog');
 const { postParentLines } = require('../utils/investorLedger');
+const { validateCompanyAccount } = require('../utils/investorPaymentAccounts');
+const { listCompanyAccountsWithBalances } = require('../utils/companyBankAccounts');
 
 const sequelize = db.sequelize || db;
 
@@ -127,7 +129,7 @@ const handle = (label, fn) => async (req, res) => {
  * Reads and validates the `lines` JSON (+ file_<index> uploads) from a multipart request.
  * Returns clean line objects plus any new investor bank accounts to save.
  */
-async function buildLines(req, investorId, investorName) {
+async function buildLines(req, investorId, investorName, purpose = 'receipt') {
   let raw;
   try {
     raw = JSON.parse(req.body.lines || '[]');
@@ -182,15 +184,17 @@ async function buildLines(req, investorId, investorName) {
       attachmentName: null,
     };
 
-    let companyBank = null;
-    if (method !== 'Cash') {
-      const bankId = Number(l.bankAccountId) || null;
-      if (bankId) {
-        companyBank = companyMap[bankId];
-        if (!companyBank) throw bad(`Line ${n}: the selected company bank account was not found.`);
-        line.bankAccountId = bankId;
-      }
-    }
+    const bankId = Number(l.bankAccountId) || null;
+    const companyBank = bankId ? companyMap[bankId] : null;
+    if (bankId && !companyBank) throw bad(`Line ${n}: the selected company account was not found.`);
+    const accountProblem = validateCompanyAccount({
+      method,
+      account: companyBank,
+      lineNo: n,
+      purpose,
+    });
+    if (accountProblem) throw bad(accountProblem);
+    line.bankAccountId = companyBank.id;
 
     if (method === 'Bank') {
       const savedId = Number(l.investorBankAccountId) || null;
@@ -203,7 +207,7 @@ async function buildLines(req, investorId, investorName) {
         line.accountNumber = acc.accountNumber;
         line.branch = acc.branch;
       } else {
-        line.bankName = clean(l.bankName);
+        line.bankName = clean(l.bankName) || companyBank.bankName || companyBank.name || null;
         line.accountName = clean(l.accountName);
         line.accountNumber = clean(l.accountNumber, 80);
         line.branch = clean(l.branch);
@@ -217,17 +221,16 @@ async function buildLines(req, investorId, investorName) {
           });
         }
       }
-      if (!line.bankName || !line.accountNumber) {
-        throw bad(`Line ${n}: enter the investor's bank name and account number.`);
-      }
     }
 
     if (method === 'Cheque') {
       line.chequeNo = clean(l.chequeNo, 60);
-      if (!line.chequeNo) throw bad(`Line ${n}: enter the cheque number.`);
       line.chequeDate = validDate(l.chequeDate);
-      line.bankName = clean(l.bankName) || companyBank?.name || null;
-      if (!line.bankName) throw bad(`Line ${n}: enter the cheque's bank name.`);
+      line.bankName = clean(l.bankName) || companyBank.bankName || companyBank.name || null;
+    }
+
+    if (method === 'Cash') {
+      line.bankName = companyBank.name || 'Cash in Hand';
     }
 
     const file = fileMap[`file_${i}`];
@@ -407,7 +410,7 @@ router.post(
     if (investment.status === 'cancelled') throw bad('This investment is cancelled.');
 
     const investor = await Investor.findByPk(investment.investorId);
-    const { lines, newBanks } = await buildLines(req, investment.investorId, investor?.name);
+    const { lines, newBanks } = await buildLines(req, investment.investorId, investor?.name, 'payout');
     const total = sumLines(lines);
 
     const type = PAYMENT_TYPES.includes(req.body.paymentType) ? req.body.paymentType : 'profit_distribution';
@@ -512,7 +515,7 @@ router.post(
     if (investment.status === 'cancelled') throw bad('This investment is cancelled.');
 
     const investor = await Investor.findByPk(investment.investorId);
-    const { lines, newBanks } = await buildLines(req, investment.investorId, investor?.name);
+    const { lines, newBanks } = await buildLines(req, investment.investorId, investor?.name, 'receipt');
     const total = sumLines(lines);
 
     const principal = Number(investment.principalAmount) || 0;
@@ -694,7 +697,7 @@ router.delete('/bank-accounts/:accId', ...staffOnly, async (req, res) => {
 
 router.get('/company-banks', ...staffOnly, async (req, res) => {
   try {
-    const rows = await BankAccount.findAll({ attributes: ['id', 'name'], order: [['name', 'ASC']] });
+    const rows = await listCompanyAccountsWithBalances();
     res.json(rows);
   } catch (err) {
     console.error('Company banks error:', err);
