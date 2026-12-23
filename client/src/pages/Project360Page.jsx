@@ -13,6 +13,7 @@ import {
   Pencil,
   Plus,
   Scale,
+  Trash2,
   Wallet,
 } from 'lucide-react';
 import {
@@ -38,6 +39,7 @@ import {
   inputClass,
   shortDate,
 } from '../components/inventory/AdjustmentKit';
+import DeleteProjectModal from '../components/DeleteProjectModal';
 import ProjectCostingView from './ProjectCostingView';
 
 const money = (v) => `${Number(v) < 0 ? '-' : ''}\u09f3${Math.abs(Number(v) || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
@@ -167,6 +169,7 @@ export default function Project360Page() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [pendingDelete, setPendingDelete] = useState(false);
 
   const setParam = (key, value) => {
     const next = new URLSearchParams(params);
@@ -232,6 +235,16 @@ export default function Project360Page() {
             <Scale className="size-4" />
             Project P&L
           </Link>
+        )}
+        {project.id && (
+          <button
+            type="button"
+            className={`${btnOutline} text-rose-700 hover:bg-rose-50`}
+            onClick={() => setPendingDelete(true)}
+          >
+            <Trash2 className="size-4" />
+            Delete project
+          </button>
         )}
       </PageHeader>
 
@@ -696,6 +709,17 @@ export default function Project360Page() {
           )}
         </>
       )}
+
+      <DeleteProjectModal
+        project={pendingDelete ? { id: Number(id), name: project.name, code: project.code } : null}
+        onClose={() => setPendingDelete(false)}
+        onDeleted={(result) => {
+          setPendingDelete(false);
+          navigate('/project-module/projects', {
+            state: { toast: `${result?.name || project.name || 'Project'} deleted.` },
+          });
+        }}
+      />
     </PageShell>
   );
 }

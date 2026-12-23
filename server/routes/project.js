@@ -9,6 +9,7 @@ const Sale = require('../models/Sale');
 const ProjectManager = require('../models/ProjectManager');
 const Area = require('../models/Area');
 const { saveDeal, validateDeal } = require('../utils/landDeal');
+const { getDeletePreview, deleteProject } = require('../utils/projectDelete');
 const { autoGenerateUnitsForProject } = require('../utils/flatInventoryBoard');
 
 const CATEGORIES = ['Building', 'Land'];
@@ -189,6 +190,16 @@ router.post('/', auth, async (req, res) => {
   }
 });
 
+router.get('/:id/delete-preview', auth, async (req, res) => {
+  try {
+    res.json(await getDeletePreview(req.params.id));
+  } catch (err) {
+    const status = err.status || 500;
+    if (status >= 500) console.error('GET /api/projects/:id/delete-preview failed:', err);
+    res.status(status).json(err.payload || { message: err.message });
+  }
+});
+
 router.get('/:id', auth, async (req, res) => {
   try {
     const item = await Project.findByPk(req.params.id);
@@ -223,11 +234,12 @@ router.put('/:id', auth, async (req, res) => {
 
 router.delete('/:id', auth, async (req, res) => {
   try {
-    const deleted = await Project.destroy({ where: { id: req.params.id } });
-    if (!deleted) return res.status(404).json({ message: 'Not found' });
-    res.json({ deleted: true });
+    const force = String(req.query.force || '').toLowerCase() === 'true';
+    res.json(await deleteProject(req.params.id, { force }));
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    const status = err.status || 500;
+    if (status >= 500) console.error('DELETE /api/projects/:id failed:', err);
+    res.status(status).json(err.payload || { message: err.message });
   }
 });
 
