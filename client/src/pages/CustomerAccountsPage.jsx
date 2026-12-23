@@ -3,7 +3,6 @@ import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
 import Modal from '../components/Modal';
 import SelectColumnsDropdown from '../components/SelectColumnsDropdown';
-import { getChartOfGroupOptions } from '../api/chartOfGroup';
 import { resolveFileUrl } from '../api/axios';
 import {
   getContacts,
@@ -58,10 +57,7 @@ const EMPTY_FORM = {
   email: '',
   nid: '',
   address: '',
-  buyerReference: '',
-  creditLimit: '',
   businessName: '',
-  chartOfGroup: '',
 };
 
 const FIELD_INFO = {
@@ -162,7 +158,6 @@ function SummaryCard({ label, value, icon, tone, onClick, active }) {
 
 export default function CustomerAccountsPage() {
   const [items, setItems] = useState([]);
-  const [groupOptions, setGroupOptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -209,14 +204,6 @@ export default function CustomerAccountsPage() {
     load();
   }, [load]);
 
-  useEffect(() => {
-    getChartOfGroupOptions()
-      .then((data) => {
-        setGroupOptions(Array.isArray(data) ? data : []);
-      })
-      .catch(console.error);
-  }, []);
-
   async function openCreateModal() {
     setEditingId(null);
     setImageFile(null);
@@ -251,11 +238,7 @@ export default function CustomerAccountsPage() {
       email: item.email || '',
       nid: item.nid || '',
       address: item.address || '',
-      buyerReference: item.buyerReference || '',
-      creditLimit: item.creditLimit ?? '',
       businessName: item.businessName || '',
-      chartOfGroup:
-        item.chartOfGroup?.id || item.chartOfGroup || '',
     });
 
     setModalOpen(true);
@@ -268,7 +251,10 @@ export default function CustomerAccountsPage() {
   async function handleSubmit(e) {
     e.preventDefault();
 
-    if (!form.name || !form.mobile || !form.chartOfGroup) return;
+    if (!form.name.trim() || !form.mobile.trim()) {
+      setFormError('Full name and mobile number are required.');
+      return;
+    }
 
     setSubmitting(true);
     setFormError('');
@@ -826,40 +812,26 @@ export default function CustomerAccountsPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-            <div>
-              <FieldLabel infoKey="code">
-                Code
-              </FieldLabel>
-
-              <input
-                value={form.code}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    code: e.target.value,
-                  }))
-                }
-                readOnly={!!editingId}
-                placeholder="Code"
-                className={`w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm font-mono transition ${
-                  editingId
-                    ? 'bg-slate-50 text-slate-500'
-                    : 'bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400'
-                }`}
-              />
+          {form.code ? (
+            <div className="mb-4">
+              <span className="inline-flex items-center rounded-full bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium tracking-wide text-slate-600 ring-1 ring-inset ring-slate-200">
+                {form.code}
+              </span>
             </div>
+          ) : null}
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <div>
               <FieldLabel
                 infoKey="name"
                 required
               >
-                Name
+                Full Name
               </FieldLabel>
 
               <input
                 required
+                autoFocus={!editingId}
                 value={form.name}
                 onChange={(e) =>
                   setForm((f) => ({
@@ -867,7 +839,7 @@ export default function CustomerAccountsPage() {
                     name: e.target.value,
                   }))
                 }
-                placeholder="Customer name"
+                placeholder="e.g. Sajjad Hossain"
                 className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
               />
             </div>
@@ -877,7 +849,7 @@ export default function CustomerAccountsPage() {
                 infoKey="mobile"
                 required
               >
-                Mobile
+                Mobile Number
               </FieldLabel>
 
               <input
@@ -889,13 +861,13 @@ export default function CustomerAccountsPage() {
                     mobile: e.target.value,
                   }))
                 }
-                placeholder="Mobile"
+                placeholder="017XXXXXXXX"
                 className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <div>
               <FieldLabel infoKey="email">
                 E-mail
@@ -932,7 +904,7 @@ export default function CustomerAccountsPage() {
               />
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <FieldLabel infoKey="address">
                 Address
               </FieldLabel>
@@ -945,50 +917,13 @@ export default function CustomerAccountsPage() {
                     address: e.target.value,
                   }))
                 }
-                placeholder="Address"
+                placeholder="House, road, area"
                 className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-            <div>
-              <FieldLabel infoKey="buyerReference">
-                Buyer Reference
-              </FieldLabel>
-
-              <input
-                value={form.buyerReference}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    buyerReference: e.target.value,
-                  }))
-                }
-                placeholder="Buyer reference"
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
-              />
-            </div>
-
-            <div>
-              <FieldLabel infoKey="creditLimit">
-                Credit Limit
-              </FieldLabel>
-
-              <input
-                type="number"
-                value={form.creditLimit}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    creditLimit: e.target.value,
-                  }))
-                }
-                placeholder="Credit limit"
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
-              />
-            </div>
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
             <div>
               <FieldLabel infoKey="businessName">
                 Business/Organization
@@ -1002,42 +937,9 @@ export default function CustomerAccountsPage() {
                     businessName: e.target.value,
                   }))
                 }
-                placeholder="Business name"
+                placeholder="Optional"
                 className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
               />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
-            <div>
-              <FieldLabel
-                infoKey="chartOfGroup"
-                required
-              >
-                Chart Of Group
-              </FieldLabel>
-
-              <select
-                required
-                value={form.chartOfGroup}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    chartOfGroup: e.target.value,
-                  }))
-                }
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
-              >
-                <option value="">
-                  Select one option
-                </option>
-
-                {groupOptions.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div>

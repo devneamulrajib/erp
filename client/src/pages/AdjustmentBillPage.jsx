@@ -4,7 +4,6 @@ import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../api/axios';
 import { getChartOfAccounts } from '../api/chartOfAccounts';
-import { getChartOfGroups } from '../api/chartOfGroup';
 import { getCategories } from '../api/category';
 import { getBrands, createBrand } from '../api/brand';
 import { getUnits } from '../api/unit';
@@ -15,6 +14,7 @@ import {
 } from '../api/adjustmentBill';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
+import CustomerAddModal from '../components/CustomerAddModal';
 import { Plus, Trash2, X, PackagePlus, UserPlus, ListChecks, Upload } from 'lucide-react';
 
 function num(v) {
@@ -43,7 +43,6 @@ export default function AdjustmentBillPage() {
 
   const [customers, setCustomers] = useState([]);
   const [ledgers, setLedgers] = useState([]);
-  const [chartGroups, setChartGroups] = useState([]);
   const [projects, setProjects] = useState([]);
   const [categories, setCategories] = useState([]);
   const [brands, setBrands] = useState([]);
@@ -85,7 +84,6 @@ export default function AdjustmentBillPage() {
       .then((res) => setCustomers(res.data))
       .catch(() => {});
     getChartOfAccounts().then((res) => setLedgers(res.data || res)).catch(() => {});
-    getChartOfGroups().then((res) => setChartGroups(res.data || res)).catch(() => {});
     api.get('/projects').then((res) => setProjects(res.data)).catch(() => {});
     getCategories().then(setCategories).catch(() => {});
     getBrands().then((res) => setBrands(res.data || res)).catch(() => {});
@@ -487,7 +485,8 @@ export default function AdjustmentBillPage() {
       )}
       {showCustomerModal && (
         <CustomerAddModal
-          chartGroups={chartGroups}
+          open
+          source="contact"
           onClose={() => setShowCustomerModal(false)}
           onCreated={(c) => { setCustomers((prev) => [...prev, c]); setCustomer(rid(c)); setShowCustomerModal(false); }}
         />
@@ -651,92 +650,6 @@ function ItemAddModal({ categories, brands, units, onBrandCreated, onClose, onCr
           </Field>
           <Field label="Sale Price">
             <input type="number" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} placeholder="Sale Price" className={inputCls} />
-          </Field>
-        </div>
-        <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
-          <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-lg text-sm font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors">Close</button>
-          <button type="submit" disabled={saving} className="px-4 py-2.5 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 shadow-sm shadow-indigo-600/20 transition-colors">
-            {saving ? 'Saving...' : 'Submit'}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function CustomerAddModal({ chartGroups, onClose, onCreated }) {
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
-  const [mobile, setMobile] = useState('');
-  const [buyerReference, setBuyerReference] = useState('');
-  const [address, setAddress] = useState('');
-  const [creditLimit, setCreditLimit] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [openingBalance, setOpeningBalance] = useState('');
-  const [chartGroup, setChartGroup] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    api.get('/chart-of-accounts/next-code', { params: { contactType: 'Customer' } })
-      .then((res) => setCode(res.data.code))
-      .catch(() => {});
-  }, []);
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError('');
-    if (!name.trim()) {
-      setError('Name is required');
-      return;
-    }
-    if (!chartGroup) {
-      setError('Chart Of Groups is required');
-      return;
-    }
-    setSaving(true);
-    try {
-      const fd = new FormData();
-      fd.append('code', code);
-      fd.append('name', name.trim());
-      fd.append('mobile', mobile);
-      fd.append('buyerReference', buyerReference);
-      fd.append('address', address);
-      fd.append('creditLimit', creditLimit);
-      fd.append('dueDate', dueDate);
-      fd.append('openingBalance', openingBalance);
-      fd.append('chartOfGroup', chartGroup);
-      fd.append('contactType', 'Customer');
-
-      const res = await api.post('/chart-of-accounts', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      onCreated(res.data);
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to add customer');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Modal title="Customer Add" onClose={onClose}>
-      <form onSubmit={handleSubmit}>
-        {error && <div className="bg-red-50 border border-red-100 text-red-700 rounded-xl px-4 py-3 mb-4 text-sm">{error}</div>}
-        <div className="grid grid-cols-2 gap-4 mb-5">
-          <Field label="Code"><input value={code} readOnly className={`${inputCls} bg-slate-50 text-slate-500 font-mono`} /></Field>
-          <Field label="Name" required><input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></Field>
-          <Field label="Mobile Number"><input value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputCls} /></Field>
-          <Field label="Buyer Reference"><input value={buyerReference} onChange={(e) => setBuyerReference(e.target.value)} className={inputCls} /></Field>
-          <Field label="Address"><input value={address} onChange={(e) => setAddress(e.target.value)} className={inputCls} /></Field>
-          <Field label="Credit Limit"><input type="number" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} className={inputCls} /></Field>
-          <Field label="Due Date"><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputCls} /></Field>
-          <Field label="Opening Balance"><input type="number" value={openingBalance} onChange={(e) => setOpeningBalance(e.target.value)} className={inputCls} /></Field>
-          <Field label="Chart Of Groups" required>
-            <select value={chartGroup} onChange={(e) => setChartGroup(e.target.value)} className={inputCls}>
-              <option value="">Select One Option</option>
-              {chartGroups.map((g) => <option key={rid(g)} value={rid(g)}>{g.name}</option>)}
-            </select>
           </Field>
         </div>
         <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
