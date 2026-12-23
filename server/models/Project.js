@@ -46,6 +46,17 @@ const Project = sequelize.define('Project', {
   parkingSpaces: { type: DataTypes.INTEGER, allowNull: true },
   totalUnits: { type: DataTypes.INTEGER, allowNull: true },
   landownerShareUnits: { type: DataTypes.INTEGER, allowNull: true },
+
+  // Inventory structure used to auto-create flats/plots. Added by migrate-flat-inventory-board.js.
+  unitsPerFloor: { type: DataTypes.INTEGER, allowNull: true },
+  blocks: { type: DataTypes.STRING(128), allowNull: true },
+  totalPlots: { type: DataTypes.INTEGER, allowNull: true },
+  roads: { type: DataTypes.INTEGER, allowNull: true },
+  defaultSize: { type: DataTypes.FLOAT, allowNull: true },
+  defaultRate: { type: DataTypes.FLOAT, allowNull: true },
+  defaultParkingCharge: { type: DataTypes.FLOAT, allowNull: true },
+  defaultUtilityCharge: { type: DataTypes.FLOAT, allowNull: true },
+  plotSizeUnit: { type: DataTypes.STRING(16), allowNull: true },
 }, { timestamps: true });
 
 module.exports = Project;

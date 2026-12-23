@@ -50,8 +50,8 @@ export default function FlatSaleForm() {
   const [date, setDate] = useState(todayISO());
   const [code, setCode] = useState('');
   const [bookingNo, setBookingNo] = useState('');
-  const [project, setProject] = useState(() => (id ? '' : (searchParams.get('project') || '')));
-  const [flatId, setFlatId] = useState('');
+  const [project, setProject] = useState(() => (id ? '' : (searchParams.get('projectId') || searchParams.get('project') || '')));
+  const [flatId, setFlatId] = useState(() => (id ? '' : (searchParams.get('flatId') || searchParams.get('flat') || '')));
   const [collectionOfficer, setCollectionOfficer] = useState('');
   const [attachmentName, setAttachmentName] = useState('');
   const [customerId, setCustomerId] = useState('');
@@ -98,6 +98,16 @@ export default function FlatSaleForm() {
   }, []);
 
   useEffect(() => { loadFlats(); }, [loadFlats]);
+
+  useEffect(() => {
+    if (isEdit || !flatId || !flats.length) return;
+    const match = flats.find((f) => String(eid(f)) === String(flatId));
+    if (!match) return;
+    setProject(String(match.projectId || eid(match.project) || ''));
+    setRate((prev) => (prev === '' ? (match.price ?? '') : prev));
+    setParking((prev) => (prev === '' ? (match.parkingCost ?? '') : prev));
+    setUtilityCharge((prev) => (prev === '' ? (match.utilityCharge ?? '') : prev));
+  }, [flats, flatId, isEdit]);
 
   useEffect(() => {
     if (isEdit) return;

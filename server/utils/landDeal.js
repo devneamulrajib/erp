@@ -217,6 +217,17 @@ async function saveDeal(project, body, user) {
     setOpt(project, 'deedStatus', body.deedStatus);
     if (body.deedDate !== undefined) project.deedDate = ymd(body.deedDate) || null;
     setOpt(project, 'dealNote', body.dealNote);
+    setOpt(project, 'blocks', body.blocks || body.sector);
+    setInt(project, 'roads', body.roads);
+    setInt(project, 'totalPlots', body.totalPlots);
+    if (body.defaultPlotSize !== undefined || body.defaultSize !== undefined) {
+      const size = body.defaultPlotSize !== undefined ? body.defaultPlotSize : body.defaultSize;
+      project.defaultSize = size === '' || size == null ? null : Number(size);
+    }
+    if (body.defaultRate !== undefined) {
+      project.defaultRate = body.defaultRate === '' || body.defaultRate == null ? null : Number(body.defaultRate);
+    }
+    setOpt(project, 'plotSizeUnit', body.plotSizeUnit);
     project.landSource = null;
     project.linkedLandId = null;
   }
@@ -238,6 +249,21 @@ async function saveDeal(project, body, user) {
     setOpt(project, 'parkingNote', body.parkingNote);
     setInt(project, 'parkingSpaces', body.parkingSpaces);
     setInt(project, 'totalUnits', body.totalUnits);
+    setInt(project, 'unitsPerFloor', body.unitsPerFloor);
+    setOpt(project, 'blocks', body.blocks);
+    if (body.defaultFlatSize !== undefined || body.defaultSize !== undefined) {
+      const size = body.defaultFlatSize !== undefined ? body.defaultFlatSize : body.defaultSize;
+      project.defaultSize = size === '' || size == null ? null : Number(size);
+    }
+    if (body.defaultRate !== undefined) {
+      project.defaultRate = body.defaultRate === '' || body.defaultRate == null ? null : Number(body.defaultRate);
+    }
+    if (body.defaultParkingCharge !== undefined) {
+      project.defaultParkingCharge = body.defaultParkingCharge === '' || body.defaultParkingCharge == null ? null : Number(body.defaultParkingCharge);
+    }
+    if (body.defaultUtilityCharge !== undefined) {
+      project.defaultUtilityCharge = body.defaultUtilityCharge === '' || body.defaultUtilityCharge == null ? null : Number(body.defaultUtilityCharge);
+    }
     setOpt(project, 'dealNote', body.dealNote);
     if (body.budget !== undefined) {
       project.budget = blank(body.budget) ? null : num(body.budget);
