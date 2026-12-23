@@ -229,6 +229,7 @@ function ProjectCard({ row, onOpen, onDelete }) {
             warn={payLate}
           />
           <Fact label="Sale status" value={row.soldStatus || 'Not sold'} />
+          <Fact label="Investor funding" value={money(row.investorReceived ?? row.investorFunding ?? row.funds)} />
           <Fact label="Sales received" value={money(row.collected)} />
         </dl>
       ) : (
@@ -251,6 +252,10 @@ function ProjectCard({ row, onOpen, onDelete }) {
           <Fact
             label="Total invested"
             value={money(row.invested)}
+          />
+          <Fact
+            label="Investor funding"
+            value={money(row.investorReceived ?? row.investorFunding ?? row.funds)}
           />
           <Fact label="Sales received" value={`${money(row.collected)}`} />
           <Fact
@@ -355,7 +360,7 @@ export default function ProjectHome() {
 
       {error && <ErrorBanner message={error} onRetry={load} />}
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <KpiLink
           to="/project-module/project-financials"
           label="Total invested"
@@ -365,6 +370,16 @@ export default function ProjectHome() {
           tone="forest"
           loading={loading}
           bar={<MiniBar value={Number(totals.invested) - Number(totals.unsoldInvestment || 0)} total={totals.invested} color={KPI_TONE.forest.bar} />}
+        />
+        <KpiLink
+          to="/project-module/project-financials"
+          label="Investor funding"
+          value={loading ? '—' : money(totals.investorReceived ?? totals.investorFunding ?? totals.funds)}
+          hint={loading ? '' : `Committed ${money(totals.investorCommitted ?? totals.investorReceived ?? totals.funds)}`}
+          icon={Landmark}
+          tone="lime"
+          loading={loading}
+          bar={<MiniBar value={totals.investorReceived ?? totals.funds} total={totals.investorCommitted ?? totals.investorReceived ?? totals.funds} color={KPI_TONE.lime.bar} />}
         />
         <KpiLink
           to="/sell"
@@ -439,7 +454,7 @@ export default function ProjectHome() {
       </div>
 
       <p className="text-xs leading-relaxed text-slate-500">
-        Total invested is money already paid, and it matches Project P&L. Profit and loss count only what is already sold: the sale price of that part, minus its share of the cost. Unsold land and unsold flats are not a loss. Unsold investment is the money still waiting for a sale — sell above it to make a profit. A part sale uses the land area, or an equal share of the cost per flat. A building on our own land includes that land’s cost once.
+        Total invested is money already paid on land, materials, labour and other project costs, and it matches Project P&L. Investor funding is capital received from investors on each project. Profit and loss count only what is already sold: the sale price of that part, minus its share of the cost. Unsold land and unsold flats are not a loss. Unsold investment is the money still waiting for a sale — sell above it to make a profit. A part sale uses the land area, or an equal share of the cost per flat. A building on our own land includes that land’s cost once.
       </p>
 
       {payments.length > 0 && (
@@ -548,6 +563,7 @@ export default function ProjectHome() {
                 <th className="px-4 py-3">Project</th>
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3 text-right">Total invested</th>
+                <th className="px-4 py-3 text-right">Investor funding</th>
                 <th className="px-4 py-3 text-right">Sales received</th>
                 <th className="px-4 py-3 text-right">Still owed / overdue</th>
                   <th className="px-4 py-3 text-right">Result</th>
@@ -565,6 +581,7 @@ export default function ProjectHome() {
                   </td>
                   <td className="px-4 py-3"><CategoryPill category={row.category} /></td>
                   <td className="px-4 py-3 text-right tabular-nums">{money(row.invested)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{money(row.investorReceived ?? row.investorFunding ?? row.funds)}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{money(row.collected)}</td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {row.category === 'Land' ? money(row.stillOwed) : money(row.overdueAmount)}

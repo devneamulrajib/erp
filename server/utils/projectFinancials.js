@@ -44,6 +44,8 @@ const Project = load('Project');
 const Investment = load('Investment');
 const InvestmentReceipt = load('InvestmentReceipt');
 const InvestorPayment = load('InvestorPayment');
+const InvestorPaymentLine = load('InvestorPaymentLine');
+const BankAccount = load('BankAccount');
 const Investor = load('Investor');
 const AssignShare = load('AssignShare');
 const Purchase = load('Purchase');
@@ -369,6 +371,25 @@ function monthlyOf(tx) {
   return out.slice(-24);
 }
 
+const TYPE_LABELS = {
+  project_based: 'Project profit share',
+  fixed_return: 'Fixed return',
+  equity: 'Equity',
+};
+
+function returnRateLabel(inv) {
+  const share = num(inv.profitSharePercent);
+  const roi = num(inv.expectedRoiPercent);
+  if (inv.investmentType === 'fixed_return') return roi ? `${roi}% fixed` : '';
+  if (inv.investmentType === 'project_based') return share ? `${share}% of project profit` : '';
+  return [share ? `${share}% share` : '', roi ? `${roi}% floor` : ''].filter(Boolean).join(' · ');
+}
+
+function receiptAccountLabel(line, accountMap) {
+  const account = line.bankAccountId ? accountMap[line.bankAccountId] : null;
+  return account?.name || line.accountName || line.bankName || '';
+}
+
 async function fundingFor(project, range) {
   const investments = (await rows(Investment, { projectId: project.id })).filter((r) => !dead(r.status));
   const ids = investments.map((r) => r.id);
@@ -378,6 +399,20 @@ async function fundingFor(project, range) {
     ids.length && InvestorPayment ? rows(InvestorPayment, { investmentId: { [Op.in]: ids } }) : Promise.resolve([]),
     investorIds.length && Investor ? rows(Investor, { id: { [Op.in]: investorIds } }) : Promise.resolve([]),
   ]);
+  const receiptIds = receipts.map((r) => r.id);
+  const lines = receiptIds.length && InvestorPaymentLine
+    ? await rows(InvestorPaymentLine, { parentType: 'receipt', parentId: { [Op.in]: receiptIds } })
+    : [];
+  const accountIds = [...new Set(lines.map((l) => l.bankAccountId).filter(Boolean))];
+  const accounts = accountIds.length && BankAccount
+    ? await rows(BankAccount, { id: { [Op.in]: accountIds } })
+    : [];
+  const accountMap = Object.fromEntries(accounts.map((a) => [a.id, a]));
+  const linesByReceipt = {};
+  lines.forEach((line) => {
+    if (!linesByReceipt[line.parentId]) linesByReceipt[line.parentId] = [];
+    linesByReceipt[line.parentId].push(line);
+  });
   const investorMap = Object.fromEntries(investors.map((i) => [i.id, i]));
   const rowsOut = investments.map((inv) => {
     const recs = receipts.filter((r) => r.investmentId === inv.id && inRange(toDate(r.receiptDate), range));
@@ -390,17 +425,32 @@ async function fundingFor(project, range) {
       : committed;
     const paidOut = pays.reduce((s, p) => s + num(p.amount), 0);
     const investor = investorMap[inv.investorId];
+    const recLines = recs.flatMap((r) => linesByReceipt[r.id] || []);
+    const methods = [...new Set(
+      recLines.length
+        ? recLines.map((l) => l.method).filter(Boolean)
+        : recs.map((r) => r.paymentMethod).filter(Boolean),
+    )];
+    const accountsUsed = [...new Set(recLines.map((l) => receiptAccountLabel(l, accountMap)).filter(Boolean))];
     return {
       id: inv.id,
       investmentCode: inv.investmentCode,
       investorId: inv.investorId,
       investorName: investor?.name || `Investor #${inv.investorId}`,
       type: inv.investmentType,
+      typeLabel: TYPE_LABELS[inv.investmentType] || String(inv.investmentType || '').replace(/_/g, ' '),
+      returnRate: returnRateLabel(inv),
+      profitSharePercent: num(inv.profitSharePercent),
+      expectedRoiPercent: num(inv.expectedRoiPercent),
       status: inv.status,
+      investmentDate: inv.investmentDate || null,
       committed,
       received,
+      due: Math.max(0, committed - received),
       paidOut,
       net: received - paidOut,
+      paymentMethod: methods.join(', ') || (recs.length ? '' : null),
+      paymentAccount: accountsUsed.join(', ') || null,
     };
   });
   const sum = (key) => rowsOut.reduce((s, r) => s + num(r[key]), 0);
@@ -408,6 +458,7 @@ async function fundingFor(project, range) {
     investors: rowsOut,
     committed: sum('committed'),
     received: sum('received'),
+    due: sum('due'),
     paidOut: sum('paidOut'),
     net: sum('net'),
   };
@@ -540,12 +591,18 @@ async function projectsFinancialOverview(query = {}) {
   const range = parseRange(query);
   const list = [];
   for (const p of projects) {
-    const t = totalsOf(await collect(p, range));
+    const [tx, funding] = await Promise.all([collect(p, range), fundingFor(p, range)]);
+    const t = totalsOf(tx);
     list.push({
       id: p.id, code: p.code, name: p.name, category: p.category === 'Land' ? 'Land' : 'Building',
       location: p.location, status: p.status, budget: num(p.budget),
       funds: t.funds.total, cost: t.cost.total, costPaid: t.cost.paid, revenue: t.revenue.total,
       collected: t.revenue.collected, profit: t.profit, margin: t.margin,
+      investorCommitted: funding.committed,
+      investorReceived: funding.received,
+      investorDue: funding.due,
+      investorFunding: funding.net,
+      investorCount: funding.investors.length,
       areaValue: p.areaValue == null ? null : num(p.areaValue),
       areaUnit: p.areaUnit || '',
       sellerId: p.sellerId || null,
@@ -566,7 +623,11 @@ async function projectsFinancialOverview(query = {}) {
     });
   }
   const sum = (k) => list.reduce((s, r) => s + num(r[k]), 0);
-  const totals = { funds: sum('funds'), cost: sum('cost'), revenue: sum('revenue'), collected: sum('collected'), costPaid: sum('costPaid') };
+  const totals = {
+    funds: sum('funds'), cost: sum('cost'), revenue: sum('revenue'), collected: sum('collected'), costPaid: sum('costPaid'),
+    investorCommitted: sum('investorCommitted'), investorReceived: sum('investorReceived'),
+    investorDue: sum('investorDue'), investorFunding: sum('investorFunding'),
+  };
   totals.profit = totals.revenue - totals.cost;
   const realised = await require('./landDeal').applyRealised(list);
   totals.realisedProfit = realised.profitAmount;
@@ -576,4 +637,4 @@ async function projectsFinancialOverview(query = {}) {
   return { projects: list, totals, unlinked: await unlinkedRecords(projects.map((p) => p.id)) };
 }
 
-module.exports = { projectFinancials, projectsFinancialOverview };
+module.exports = { projectFinancials, projectsFinancialOverview, fundingFor };
