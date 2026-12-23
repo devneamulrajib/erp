@@ -10,6 +10,9 @@ const nodemailer = require('nodemailer');
 const { Bill, BillLineItem, BillPayment, BillApproval, ChartOfAccount, Project } = require('../models/associations');
 const { syncBill, unpost, safeSync } = require('../utils/operationalPosting');
 const { buildBillPdf } = require('../utils/billPdf');
+const { listCompanyAccountsWithBalances } = require('../utils/companyBankAccounts');
+const { prepareBillPayments, attachPaymentAccounts } = require('../utils/billPaymentAccounts');
+const { ensureBillPaymentAccountColumn } = require('../utils/ensureBillPaymentAccount');
 
 function generateCode() {
   return 'Bill' + Math.floor(1000000 + Math.random() * 9000000);
@@ -121,6 +124,18 @@ router.get('/next-code', auth, async (req, res) => {
   res.json({ code: generateCode() });
 });
 
+// Listed Bank / Cash in Hand accounts with live balances, for Invoice & Payment.
+// Inventory users can pay PO bills without access to /bank-accounts.
+router.get('/company-accounts', auth, async (req, res) => {
+  try {
+    await ensureBillPaymentAccountColumn();
+    const rows = await listCompanyAccountsWithBalances();
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 router.get('/', auth, async (req, res) => {
   try {
     const { from, to, customer, project } = req.query;
@@ -159,7 +174,9 @@ router.get('/:id', auth, async (req, res) => {
       ],
     });
     if (!bill) return res.status(404).json({ message: 'Not found' });
-    res.json(bill);
+    const plain = bill.get({ plain: true });
+    plain.BillPayments = await attachPaymentAccounts(plain.BillPayments || []);
+    res.json(plain);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -278,7 +295,12 @@ router.post('/', auth, async (req, res) => {
       await BillLineItem.create({ ...it, billId: bill.id });
     }
     if (Array.isArray(req.body.payments)) {
-      for (const p of req.body.payments) {
+      const prepared = await prepareBillPayments({
+        incoming: req.body.payments,
+        existing: [],
+        requireCompanyAccount: !!req.body.requireCompanyAccount,
+      });
+      for (const p of prepared) {
         await BillPayment.create({ ...p, billId: bill.id });
       }
     }
@@ -290,9 +312,11 @@ router.post('/', auth, async (req, res) => {
       include: [{ model: ChartOfAccount, attributes: ['name'] }, { model: Project, attributes: ['name'] }, ...includeAll],
     });
 
-    res.status(201).json(populated);
+    const plain = populated.get({ plain: true });
+    plain.BillPayments = await attachPaymentAccounts(plain.BillPayments || []);
+    res.status(201).json(plain);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 
@@ -302,6 +326,7 @@ router.put('/:id', auth, async (req, res) => {
     if (!bill) return res.status(404).json({ message: 'Not found' });
 
     // Reject overpayment before anything is changed in the database.
+    let preparedPayments;
     if (req.body.payments !== undefined) {
       const preItems = req.body.items !== undefined
         ? cleanItems(req.body.items)
@@ -312,6 +337,13 @@ router.put('/:id', auth, async (req, res) => {
           message: `Total payments (${pre.paid.toLocaleString()}) can't exceed the bill total (${pre.grandTotal.toLocaleString()})`,
         });
       }
+      await ensureBillPaymentAccountColumn();
+      const existingPayments = await BillPayment.findAll({ where: { billId: bill.id } });
+      preparedPayments = await prepareBillPayments({
+        incoming: req.body.payments,
+        existing: existingPayments,
+        requireCompanyAccount: !!req.body.requireCompanyAccount,
+      });
     }
 
     const directFields = {
@@ -347,7 +379,7 @@ router.put('/:id', auth, async (req, res) => {
 
     if (req.body.payments !== undefined) {
       await BillPayment.destroy({ where: { billId: bill.id } });
-      for (const p of req.body.payments) {
+      for (const p of preparedPayments) {
         await BillPayment.create({ ...p, billId: bill.id });
       }
     }
@@ -361,14 +393,19 @@ router.put('/:id', auth, async (req, res) => {
 
     await bill.save();
     await syncPurchaseOrderPaymentStatus(bill);
-    await safeSync('bill', () => syncBill(bill, { addedBy: req.user?.name }));
+    if (req.body.payments !== undefined) {
+      await syncBill(bill, { addedBy: req.user?.name });
+    } else {
+      await safeSync('bill', () => syncBill(bill, { addedBy: req.user?.name }));
+    }
     const populated = await Bill.findByPk(bill.id, {
       include: [{ model: ChartOfAccount, attributes: ['name'] }, { model: Project, attributes: ['name'] }, ...includeAll],
     });
-
-    res.json(populated);
+    const plain = populated.get({ plain: true });
+    plain.BillPayments = await attachPaymentAccounts(plain.BillPayments || []);
+    res.json(plain);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 
