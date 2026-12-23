@@ -40,6 +40,7 @@ import {
   deleteOfficeExpense,
 } from '../api/officeExpense';
 import { getChartOfAccounts } from '../api/chartOfAccounts';
+import { getContacts } from '../api/contactAccounts';
 import { getBudgetCategories, getAccountDefaults } from '../api/budgetCategory';
 
 const METHODS = [
@@ -162,6 +163,25 @@ function chartName(list, name) {
   return hits.length === 1 ? hits[0].name : '';
 }
 
+function normalizeName(value) {
+  return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function unwrapList(res) {
+  if (Array.isArray(res)) return res;
+  if (res && Array.isArray(res.data)) return res.data;
+  return [];
+}
+
+// Listed vendors are Supplier contacts in Chart of Accounts. Match a typed
+// Paid to value to one of those names so the side dropdown can stay in sync.
+function vendorIdForPaidTo(vendors, paidTo) {
+  const want = normalizeName(paidTo);
+  if (!want || !Array.isArray(vendors)) return '';
+  const hits = vendors.filter((v) => normalizeName(v.name) === want);
+  return hits.length ? String(hits[0].id ?? hits[0]._id ?? '') : '';
+}
+
 // Server-saved default credit account for a payment channel
 function defaultCreditFor(method, defs) {
   if (!defs) return '';
@@ -234,6 +254,7 @@ export default function OfficeExpensePage() {
   const isAccountant = currentUser?.role === 'accountant';
 
   const [accounts, setAccounts] = useState([]);
+  const [vendors, setVendors] = useState([]);
   const [budgetCategories, setBudgetCategories] = useState([]);
   const [lastDrByCategory, setLastDrByCategory] = useState({});
   const [accountDefaults, setAccountDefaults] = useState({
@@ -292,6 +313,15 @@ export default function OfficeExpensePage() {
   // Load accounts, categories and the saved credit defaults
   useEffect(() => {
     getChartOfAccounts().then((res) => setAccounts(res?.data ?? res ?? [])).catch(() => {});
+    // Listed vendors are Supplier contacts, the same source Purchase uses.
+    getContacts('Supplier')
+      .then((res) => {
+        const rows = unwrapList(res)
+          .filter((v) => v?.name)
+          .sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' }));
+        setVendors(rows);
+      })
+      .catch(() => setVendors([]));
     getBudgetCategories().then(setBudgetCategories).catch(() => {});
     getAccountDefaults()
       .then(setAccountDefaults)
@@ -509,6 +539,15 @@ export default function OfficeExpensePage() {
     () => accounts.map((a) => ({ value: a.name, label: a.name })),
     [accounts],
   );
+
+  const vendorOptions = useMemo(
+    () => vendors.map((v) => ({
+      value: String(v.id ?? v._id),
+      label: v.name,
+    })),
+    [vendors],
+  );
+  const selectedVendorId = vendorIdForPaidTo(vendors, paidTo);
 
   const creditPickerOptions = useMemo(() => {
     const opts = creditOptions.map((a) => ({ value: a.name, label: a.name }));
@@ -907,14 +946,6 @@ export default function OfficeExpensePage() {
                           invalid={!!fieldErrors.head}
                         />
                       </Field>
-                      <Field label="Paid to">
-                        <input
-                          value={paidTo}
-                          onChange={(e) => setPaidTo(e.target.value)}
-                          className={inputClass}
-                          placeholder="Vendor, contractor, or person"
-                        />
-                      </Field>
                       <Field label="Date">
                         <input
                           type="date"
@@ -922,6 +953,25 @@ export default function OfficeExpensePage() {
                           onChange={(e) => setDate(e.target.value)}
                           className={inputClass}
                         />
+                      </Field>
+                      <Field label="Paid to" className="md:col-span-2">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                          <input
+                            value={paidTo}
+                            onChange={(e) => setPaidTo(e.target.value)}
+                            className={`${inputClass} min-w-0 flex-1`}
+                            placeholder="Vendor, contractor, or person"
+                            autoComplete="off"
+                          />
+                          <VendorSideDropdown
+                            value={selectedVendorId}
+                            options={vendorOptions}
+                            onSelect={(vendorId) => {
+                              const vendor = vendors.find((v) => String(v.id ?? v._id) === String(vendorId));
+                              if (vendor?.name) setPaidTo(vendor.name);
+                            }}
+                          />
+                        </div>
                       </Field>
                       <div>
                         <p className={labelClass}>Voucher no.</p>
@@ -1502,6 +1552,153 @@ export default function OfficeExpensePage() {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function VendorSideDropdown({ value, options, onSelect }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const rootRef = useRef(null);
+  const inputRef = useRef(null);
+  const listRef = useRef(null);
+
+  const selected = options.find((o) => String(o.value) === String(value ?? '') && String(value ?? '') !== '');
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((o) => String(o.label || '').toLowerCase().includes(q));
+  }, [options, query]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function onDoc(e) {
+      if (rootRef.current && !rootRef.current.contains(e.target)) {
+        setOpen(false);
+        setQuery('');
+      }
+    }
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !listRef.current) return;
+    listRef.current.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [active, open, filtered]);
+
+  function close() {
+    setOpen(false);
+    setQuery('');
+  }
+
+  function choose(opt) {
+    onSelect(opt.value);
+    close();
+  }
+
+  function openMenu() {
+    const idx = options.findIndex((o) => String(o.value) === String(value ?? ''));
+    setActive(idx >= 0 ? idx : 0);
+    setOpen(true);
+  }
+
+  function onKey(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive((i) => Math.min(i + 1, Math.max(filtered.length - 1, 0)));
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((i) => Math.max(i - 1, 0));
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (filtered[active]) choose(filtered[active]);
+    }
+  }
+
+  return (
+    <div ref={rootRef} className={`relative w-full shrink-0 sm:w-56 ${open ? 'z-40' : ''}`}>
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Listed vendor"
+        onClick={() => (open ? close() : openMenu())}
+        className={`flex h-10 w-full items-center gap-1.5 rounded-lg border bg-white px-3 text-left text-sm transition ${
+          open ? 'border-forest/40 ring-4 ring-forest/10' : 'border-stone-200 hover:border-forest/30'
+        }`}
+      >
+        <span className={`min-w-0 flex-1 truncate ${selected ? 'text-slate-800' : 'text-slate-400'}`}>
+          {selected ? selected.label : 'Listed vendor'}
+        </span>
+        <ChevronDown size={15} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full z-40 mt-1 w-[min(18rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-stone-200 bg-white shadow-lg sm:w-64">
+          <div className="relative border-b border-stone-100">
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setActive(0); }}
+              onKeyDown={onKey}
+              placeholder="Search vendors"
+              autoComplete="off"
+              className="h-10 w-full bg-transparent pl-9 pr-3 text-sm outline-none placeholder:text-slate-400"
+            />
+          </div>
+          <div ref={listRef} role="listbox" aria-label="Listed vendors" className="max-h-56 overflow-y-auto overscroll-contain py-1">
+            {filtered.length === 0 ? (
+              <p className="px-3 py-6 text-center text-sm text-slate-400">
+                {options.length === 0 ? 'No listed vendors' : 'No matches'}
+              </p>
+            ) : (
+              filtered.map((opt, i) => {
+                const isSelected = String(opt.value) === String(value ?? '');
+                const isActive = i === active;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    data-active={isActive ? 'true' : 'false'}
+                    onMouseEnter={() => setActive(i)}
+                    onClick={() => choose(opt)}
+                    className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm ${
+                      isSelected
+                        ? 'bg-forest-50 font-medium text-forest'
+                        : isActive
+                        ? 'bg-stone-50 text-slate-800'
+                        : 'text-slate-700'
+                    }`}
+                  >
+                    <span className="truncate">{opt.label}</span>
+                    {isSelected && <Check size={14} className="shrink-0 text-forest" />}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
