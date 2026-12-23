@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Building2,
   CalendarClock,
+  Eye,
   HandCoins,
   Landmark,
   LayoutGrid,
@@ -144,6 +145,41 @@ function Fact({ label, value, warn }) {
   );
 }
 
+const viewBtnClass =
+  'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-petrol-200 bg-white px-2.5 text-xs font-semibold text-petrol-700 transition-all duration-150 hover:border-petrol-500 hover:bg-petrol-50 hover:text-petrol-800 hover:shadow-sm';
+const deleteBtnClass =
+  'inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-stone-200 bg-white text-slate-400 transition-all duration-150 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 hover:shadow-sm';
+
+function ProjectRowActions({ row, onView, onDelete }) {
+  return (
+    <div
+      className="flex items-center gap-1.5"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        title="View project"
+        aria-label={`View project ${row.name}`}
+        onClick={(e) => { e.stopPropagation(); onView(row.id); }}
+        className={viewBtnClass}
+      >
+        <Eye className="size-3.5" />
+        View
+      </button>
+      <button
+        type="button"
+        title="Delete project"
+        aria-label={`Delete ${row.name}`}
+        onClick={(e) => { e.stopPropagation(); onDelete(row); }}
+        className={deleteBtnClass}
+      >
+        <Trash2 className="size-4" />
+      </button>
+    </div>
+  );
+}
+
 function ProjectCard({ row, onOpen, onDelete }) {
   const land = row.category === 'Land';
   const payLate = row.nextPayDate && row.stillOwed > 0 && row.nextPayDate < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
@@ -153,29 +189,21 @@ function ProjectCard({ row, onOpen, onDelete }) {
       tabIndex={0}
       onClick={() => onOpen(row.id)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(row.id); } }}
-      className={`${cardClass} cursor-pointer p-5 text-left transition-shadow hover:shadow-[0_8px_24px_rgba(15,61,51,0.08)]`}
+      className={`${cardClass} cursor-pointer p-5 text-left transition-all duration-150 hover:border-petrol-200 hover:shadow-[0_8px_24px_rgba(15,61,51,0.08)]`}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <p className="truncate text-base font-semibold text-slate-900">{row.name}</p>
-          <p className="mt-0.5 truncate text-xs text-slate-500">
+          <p className="text-base font-semibold text-slate-900 sm:truncate">{row.name}</p>
+          <p className="mt-0.5 text-xs text-slate-500 sm:truncate">
             {[row.code, land ? row.areaLabel : null, row.location].filter(Boolean).join(' · ')}
           </p>
         </div>
-        <div className="flex shrink-0 items-start gap-2">
-          <div className="flex flex-col items-end gap-1">
+        <div className="flex shrink-0 items-center justify-between gap-2 sm:items-start sm:justify-end">
+          <div className="flex flex-wrap items-center gap-1 sm:flex-col sm:items-end">
             <CategoryPill category={row.category} />
             <StatusPill status={row.status} />
           </div>
-          <button
-            type="button"
-            title="Delete"
-            aria-label={`Delete ${row.name}`}
-            onClick={(e) => { e.stopPropagation(); onDelete(row); }}
-            className="flex size-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-          >
-            <Trash2 className="size-4" />
-          </button>
+          <ProjectRowActions row={row} onView={onOpen} onDelete={onDelete} />
         </div>
       </div>
 
@@ -523,12 +551,12 @@ export default function ProjectHome() {
                 <th className="px-4 py-3 text-right">Sales received</th>
                 <th className="px-4 py-3 text-right">Still owed / overdue</th>
                   <th className="px-4 py-3 text-right">Result</th>
-                  <th className="px-4 py-3 text-right"> </th>
+                  <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.id} onClick={() => openProject(row.id)} className="cursor-pointer border-b border-stone-100 last:border-0 hover:bg-stone-50/80">
+                <tr key={row.id} onClick={() => openProject(row.id)} className="cursor-pointer border-b border-stone-100 last:border-0 transition-colors duration-150 hover:bg-petrol-50/70">
                   <td className="px-4 py-3">
                     <p className="font-medium text-slate-900">{row.name}</p>
                     <p className="text-xs text-slate-500">
@@ -544,15 +572,9 @@ export default function ProjectHome() {
                   </td>
                   <td className={`px-4 py-3 text-right text-xs ${resultCopy(row).tone}`}>{resultCopy(row).text}</td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      title="Delete"
-                      aria-label={`Delete ${row.name}`}
-                      onClick={(e) => { e.stopPropagation(); setPendingDelete(row); }}
-                      className="inline-flex size-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
+                    <div className="flex justify-end">
+                      <ProjectRowActions row={row} onView={openProject} onDelete={setPendingDelete} />
+                    </div>
                   </td>
                 </tr>
               ))}
