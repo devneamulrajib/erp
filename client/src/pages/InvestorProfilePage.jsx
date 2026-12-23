@@ -256,6 +256,10 @@ export default function InvestorProfilePage() {
   const params = useParams();
   const investorId = params.id ?? params.investorId;
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [investorId]);
+
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [investors, setInvestors] = useState([]);

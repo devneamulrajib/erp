@@ -14,6 +14,10 @@ const TYPE_LABELS = {
 
 export default function InvestmentDetailPage() {
   const { id } = useParams();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [id]);
   const [data, setData] = useState(null);
   const [money, setMoney] = useState({ receipts: [], payouts: [], receivedTotal: 0, receivedDue: 0 });
   const [loading, setLoading] = useState(true);
@@ -72,7 +76,7 @@ export default function InvestmentDetailPage() {
               Investment {data.investmentCode} — {data.investor?.name}
             </h1>
             <p className="text-sm text-slate-500">
-              Project: <span className="font-semibold">{data.project?.name || 'General Operations'}</span> | Date: {data.investmentDate}
+              Project: <span className="font-semibold">{data.project?.name || 'General business'}</span> | Date: {data.investmentDate}
             </p>
           </div>
           {!cancelled && (

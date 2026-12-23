@@ -14,8 +14,9 @@ export default function InvestmentListPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    window.scrollTo(0, 0);
     getInvestments()
-      .then((res) => setInvestments(res.data || []))
+      .then((res) => setInvestments(Array.isArray(res.data) ? res.data : []))
       .catch(console.error)
       .finally(() => setLoading(false));
   }, []);
@@ -67,10 +68,14 @@ export default function InvestmentListPage() {
               {investments.map((inv) => {
                 const m = inv.metrics || {};
                 return (
-                  <tr key={inv.id} className="hover:bg-slate-50">
+                  <tr
+                    key={inv.id}
+                    onClick={() => navigate(`/investments/${inv.id}`)}
+                    className="hover:bg-slate-50 cursor-pointer"
+                  >
                     <td className="p-3.5 font-bold text-slate-900">{inv.investmentCode}</td>
                     <td className="p-3.5 font-semibold text-slate-800">{inv.investor?.name}</td>
-                    <td className="p-3.5">{inv.project?.name || 'General Business'}</td>
+                    <td className="p-3.5">{inv.project?.name || 'General business'}</td>
                     <td className="p-3.5 text-slate-500">{inv.investmentDate}</td>
                     <td className="p-3.5 font-bold text-slate-800">{formatBDT(m.principal)}</td>
                     <td className="p-3.5 font-semibold text-emerald-600">{formatBDT(m.profitGenerated)}</td>

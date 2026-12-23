@@ -47,7 +47,7 @@ export default function InvestorListPage() {
     setLoading(true);
     try {
       const res = await getInvestors();
-      setInvestors(res.data || []);
+      setInvestors(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -56,6 +56,7 @@ export default function InvestorListPage() {
   };
 
   useEffect(() => {
+    window.scrollTo(0, 0);
     loadData();
   }, []);
 
@@ -195,6 +196,9 @@ export default function InvestorListPage() {
                 <th className="p-3.5">Phone / Email</th>
                 <th className="p-3.5">Type</th>
                 <th className="p-3.5">Total Invested</th>
+                <th className="p-3.5">Profit</th>
+                <th className="p-3.5">Paid out</th>
+                <th className="p-3.5">Balance owed</th>
                 <th className="p-3.5">Investments</th>
                 <th className="p-3.5">Status</th>
                 <th className="p-3.5 text-right">Actions</th>
@@ -232,6 +236,9 @@ export default function InvestorListPage() {
                   <td className="p-3.5 font-bold text-emerald-700">
                     {formatBDT(inv.totalInvestedAmount)}
                   </td>
+                  <td className="p-3.5 font-medium text-slate-800">{formatBDT(inv.profitGenerated)}</td>
+                  <td className="p-3.5 font-medium">{formatBDT(inv.totalPaid)}</td>
+                  <td className="p-3.5 font-semibold text-slate-900">{formatBDT(inv.outstandingLiability)}</td>
                   <td className="p-3.5 font-medium">{inv.investmentsCount || 0}</td>
                   <td className="p-3.5" onClick={(e) => e.stopPropagation()}>
                     <button
@@ -295,7 +302,7 @@ export default function InvestorListPage() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan="8" className="p-6 text-center text-slate-400">
+                  <td colSpan="11" className="p-6 text-center text-slate-400">
                     {loading ? 'Loading...' : 'No investors found.'}
                   </td>
                 </tr>
