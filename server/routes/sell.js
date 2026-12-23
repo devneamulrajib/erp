@@ -5,7 +5,7 @@ const router = require('express').Router();
 const { Op } = require('sequelize');
 const auth = require('../middleware/auth');
 const T = require('../utils/dhakaTime');
-const { buildAvailableInventory } = require('../utils/sellAvailability');
+const { buildAvailableInventory, nextHoldStatus } = require('../utils/sellAvailability');
 const { isFlatAvailable } = require('../utils/saleSafety');
 
 const num = (v) => Number(v) || 0;
@@ -26,14 +26,18 @@ router.get('/available', auth, async (req, res) => {
     const Project = load('Project');
     const [projects, flats, landSales] = await Promise.all([
       Project ? Project.findAll({
-        attributes: ['id', 'name', 'code', 'category', 'location', 'areaValue', 'areaUnit', 'purchasePrice', 'status'],
+        attributes: [
+          'id', 'name', 'code', 'category', 'location', 'areaValue', 'areaUnit',
+          'purchasePrice', 'status', 'description', 'dealNote', 'floors', 'blocks',
+        ],
         raw: true,
       }).catch(() => []) : [],
       Flat ? Flat.findAll({
         attributes: [
           'id', 'projectId', 'code', 'flatLandNo', 'unit', 'size', 'price', 'parkingCost',
           'utilityCharge', 'grandTotal', 'status', 'block', 'floorNumber', 'unitPosition',
-          'roadNo', 'plotSize', 'plotSizeUnit',
+          'roadNo', 'plotSize', 'plotSizeUnit', 'bedroom', 'bathroom', 'drawing', 'dining',
+          'kitchen', 'balcony', 'parking', 'basement', 'facing', 'amenities', 'isCorner',
         ],
         raw: true,
       }).catch(() => []) : [],
@@ -43,6 +47,29 @@ router.get('/available', auth, async (req, res) => {
       }).catch(() => []) : [],
     ]);
     res.json(buildAvailableInventory({ projects, flats, landSales }));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.put('/units/:id/hold', auth, async (req, res) => {
+  try {
+    const Flat = load('Flat');
+    if (!Flat) return res.status(500).json({ message: 'Units are not available.' });
+    const flat = await Flat.findByPk(req.params.id);
+    if (!flat) return res.status(404).json({ message: 'Unit not found.' });
+    const release = req.body?.hold === false || req.body?.hold === 'false' || req.body?.release === true;
+    const next = nextHoldStatus(flat.status, !release);
+    if (!next.ok) return res.status(400).json({ message: next.message });
+    flat.status = next.status;
+    await flat.save();
+    res.json({
+      id: flat.id,
+      status: flat.status,
+      held: flat.status === 'Hold',
+      message: flat.status === 'Hold' ? 'Unit placed on hold.' : 'Hold released.',
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: err.message });
