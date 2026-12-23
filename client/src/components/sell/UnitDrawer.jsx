@@ -1,15 +1,8 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Check, Copy, X } from 'lucide-react';
 import { amountLabel, copyQuote, money, rateLabel } from '../../utils/sellInventory';
-
-function appHeaderOffset() {
-  if (typeof document === 'undefined') return 0;
-  const header = document.querySelector('[data-app-header]');
-  if (!header) return 0;
-  const bottom = header.getBoundingClientRect().bottom;
-  return bottom > 0 ? Math.round(bottom) : 0;
-}
 
 function Spec({ label, value }) {
   if (value == null || value === '' || value === false) return null;
@@ -23,7 +16,6 @@ function Spec({ label, value }) {
 
 export default function UnitDrawer({ item, onClose, onHold, holding }) {
   const [copied, setCopied] = useState(false);
-  const [top, setTop] = useState(0);
   const land = item?.type === 'land';
 
   useEffect(() => {
@@ -32,17 +24,9 @@ export default function UnitDrawer({ item, onClose, onHold, holding }) {
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const measure = () => setTop(appHeaderOffset());
-    measure();
-    const header = document.querySelector('[data-app-header]');
-    const observer = header && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    if (header && observer) observer.observe(header);
-    window.addEventListener('resize', measure);
     return () => {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
     };
   }, [item, onClose]);
 
@@ -68,8 +52,8 @@ export default function UnitDrawer({ item, onClose, onHold, holding }) {
 
   const subtitle = [item.projectName, item.projectCode, item.location].filter(Boolean).join(' · ');
 
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-50 flex justify-end" style={{ top }}>
+  return createPortal(
+    <div className="fixed inset-0 z-[1000000] flex justify-end">
       <button
         type="button"
         className="absolute inset-0 bg-[#0F172A]/25 backdrop-blur-[2px]"
@@ -176,6 +160,7 @@ export default function UnitDrawer({ item, onClose, onHold, holding }) {
           </div>
         </footer>
       </aside>
-    </div>
+    </div>,
+    document.body
   );
 }

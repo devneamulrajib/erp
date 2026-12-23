@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Loader2, Trash2 } from 'lucide-react';
 import { deleteProject, getProjectDeletePreview } from '../api/project';
 import { btnDanger, btnOutline, cardClass } from './inventory/AdjustmentKit';
@@ -81,15 +82,15 @@ export default function DeleteProjectModal({ project, onClose, onDeleted }) {
   const name = preview?.project?.name || project.name || 'this project';
   const code = preview?.project?.code || project.code;
 
-  return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[1000000] flex items-start justify-center overflow-y-auto p-4">
       <button
         type="button"
         className="absolute inset-0 bg-slate-900/40"
         aria-label="Close"
         onClick={busy ? undefined : onClose}
       />
-      <div role="dialog" aria-modal="true" aria-labelledby="delete-project-title" className={`${cardClass} relative z-10 w-full max-w-lg p-6`}>
+      <div role="dialog" aria-modal="true" aria-labelledby="delete-project-title" className={`${cardClass} relative z-10 my-auto w-full max-w-lg max-h-[90vh] overflow-y-auto p-6`}>
         <div className="flex items-start gap-3">
           <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-700">
             <Trash2 className="size-4" />
@@ -139,6 +140,7 @@ export default function DeleteProjectModal({ project, onClose, onDeleted }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

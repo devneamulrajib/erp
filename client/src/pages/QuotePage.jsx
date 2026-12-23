@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../api/axios';
 import { getChartOfGroups } from '../api/chartOfGroup';
@@ -578,16 +579,19 @@ function CustomerAddModal({ chartGroups, onClose, onCreated }) {
 }
 
 function Modal({ title, onClose, children }) {
-  return (
-    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl p-6 relative max-h-[90vh] overflow-y-auto">
-        <button onClick={onClose} className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors">
-          <X size={18} />
-        </button>
-        <h2 className="text-lg font-semibold text-slate-900 mb-5 tracking-tight">{title}</h2>
-        {children}
+  return createPortal(
+    <div className="fixed inset-0 z-[1000000] flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 backdrop-blur-[2px]">
+      <div className="relative my-auto flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
+          <h2 className="text-lg font-semibold text-slate-900 tracking-tight">{title}</h2>
+          <button type="button" onClick={onClose} className="flex size-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors" aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

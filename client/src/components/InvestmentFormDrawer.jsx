@@ -507,7 +507,7 @@ export default function InvestmentFormDrawer({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100000] flex justify-end bg-slate-900/50 backdrop-blur-sm"
+      className="fixed inset-0 z-[1000000] flex justify-end bg-slate-900/50 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) close();
       }}
