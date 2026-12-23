@@ -104,12 +104,18 @@ async function loadInvestments(where) {
   for (const inv of investments) {
     const invPayments = paymentsByInvestment[inv.id] || [];
     const metrics = await computeInvestmentMetrics(inv, invPayments);
+    const committed = Number(metrics.committed || inv.principalAmount || 0);
+    const received = Number(metrics.received || 0);
     rows.push({
       ...inv.toJSON(),
       investor: publicInvestor(investorMap[inv.investorId]),
       project: projectMap[inv.projectId] ? projectMap[inv.projectId].toJSON() : null,
       payments: invPayments.map((p) => p.toJSON()),
       metrics,
+      committedAmount: committed,
+      receivedAmount: received,
+      paidAmount: received,
+      dueAmount: Math.max(0, committed - received),
     });
   }
   return rows;
@@ -144,6 +150,7 @@ router.get('/dashboard-summary', auth, async (req, res) => {
 
     const projectBreakdown = {};
     const monthlyTrend = {};
+    const scheduleByProject = {};
 
     for (const row of rows) {
       const m = row.metrics;
@@ -155,6 +162,25 @@ router.get('/dashboard-summary', auth, async (req, res) => {
 
       const pName = row.project ? row.project.name : 'General business';
       projectBreakdown[pName] = (projectBreakdown[pName] || 0) + m.principal;
+
+      const committed = Number(row.committedAmount ?? m.committed ?? row.principalAmount ?? 0);
+      const received = Number(row.receivedAmount ?? m.received ?? 0);
+      const due = Math.max(0, committed - received);
+      const slot = scheduleByProject[pName] || {
+        project: row.project || pName,
+        projectName: pName,
+        totalAmount: 0,
+        paidAmount: 0,
+        dueAmount: 0,
+        nextDueDate: null,
+      };
+      slot.totalAmount += committed;
+      slot.paidAmount += received;
+      slot.dueAmount += due;
+      if (due > 0 && row.maturityDate && (!slot.nextDueDate || row.maturityDate < slot.nextDueDate)) {
+        slot.nextDueDate = row.maturityDate;
+      }
+      scheduleByProject[pName] = slot;
 
       const month = String(row.investmentDate || '').slice(0, 7);
       if (month) {
@@ -194,6 +220,7 @@ router.get('/dashboard-summary', auth, async (req, res) => {
       monthlyTrend,
       recentInvestments: rows,
       investments: rows,
+      paymentSchedule: Object.values(scheduleByProject),
       totalCount: rows.length,
       activeInvestorsCount,
       investorsCount: investorRecords.length,

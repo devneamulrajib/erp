@@ -418,7 +418,7 @@ export default function InvestorProfilePage() {
     ? data.paymentSchedule.map((r) => ({
         project: r.project?.name || r.projectName || (typeof r.project === 'string' ? r.project : '') || 'General business',
         total: num(r.totalAmount ?? r.total),
-        paid: num(r.paidAmount ?? r.paid),
+        paid: num(r.paidAmount ?? r.paid ?? r.receivedAmount ?? r.received),
         due: num(r.dueAmount ?? r.due),
         nextDue: r.nextDueDate ?? r.nextDue ?? null,
       }))
@@ -426,11 +426,13 @@ export default function InvestorProfilePage() {
         recentInvestments.reduce((acc, inv) => {
           const name = inv.project?.name || inv.projectName || 'General business';
           const row = acc[name] || { project: name, total: 0, paidKnown: true, paid: 0, nextDue: null };
-          row.total += Number(inv.principalAmount || inv.principal || 0);
-          const paid = num(inv.paidAmount ?? inv.totalPaid);
+          const committed = Number(inv.committedAmount ?? inv.metrics?.committed ?? inv.principalAmount ?? inv.principal ?? 0);
+          row.total += committed;
+          const paid = num(inv.receivedAmount ?? inv.metrics?.received ?? inv.paidAmount);
           if (paid === null) row.paidKnown = false;
           else row.paid += paid;
-          const nd = inv.nextDueDate;
+          const dueLeft = Math.max(0, committed - (paid || 0));
+          const nd = inv.nextDueDate || (dueLeft > 0 ? inv.maturityDate : null);
           if (nd && (!row.nextDue || new Date(nd) < new Date(row.nextDue))) row.nextDue = nd;
           acc[name] = row;
           return acc;

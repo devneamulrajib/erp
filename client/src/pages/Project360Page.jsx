@@ -222,8 +222,14 @@ export default function Project360Page() {
         title={loading && !project.name ? 'Project' : (project.name || 'Project')}
         subtitle={[project.category === 'Land' ? 'Land' : (project.name ? 'Building' : ''), project.code, project.location].filter(Boolean).join(' · ')}
       >
-        <input type="date" className={inputClass} value={from} onChange={(e) => setParam('from', e.target.value)} aria-label="From date" />
-        <input type="date" className={inputClass} value={to} onChange={(e) => setParam('to', e.target.value)} aria-label="To date" />
+        <label className="flex items-center gap-1.5 text-xs text-slate-500">
+          From
+          <input type="date" className={`${inputClass} w-auto`} value={from} onChange={(e) => setParam('from', e.target.value)} aria-label="From date" />
+        </label>
+        <label className="flex items-center gap-1.5 text-xs text-slate-500">
+          To
+          <input type="date" className={`${inputClass} w-auto`} value={to} onChange={(e) => setParam('to', e.target.value)} aria-label="To date" />
+        </label>
         {links.edit && (
           <Link to={links.edit} className={btnOutline}>
             <Pencil className="size-4" />
@@ -322,8 +328,15 @@ export default function Project360Page() {
         <>
           {tab === 'overview' && (
             <section className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
                 <KpiCard label="Total invested" value={money(cost.total)} hint={`Paid ${money(cost.paid)} · payable ${money(cost.payable)}`} icon={Scale} />
+                <KpiCard
+                  label="Investor funding"
+                  value={money(data.funding?.received ?? data.funds?.investors)}
+                  hint={`Committed ${money(data.funding?.committed)} · due ${money(data.funding?.due)}`}
+                  icon={Landmark}
+                  tone="lime"
+                />
                 <KpiCard label="Sale price" value={money(revenue.total)} hint={`Sales received ${money(revenue.collected)} · due ${money(revenue.due)}`} icon={Wallet} tone="lime" />
                 <KpiCard
                   label={data.dealResult?.outcome === 'unsold' || data.dealResult?.outcome === 'partial' ? 'To break even' : 'Profit / loss'}
@@ -390,6 +403,35 @@ export default function Project360Page() {
                     ))}
                   </ul>
                 </div>
+              </div>
+
+              <div className={`${cardClass} p-5`}>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold text-slate-800">Investors on this project</h2>
+                  <button type="button" onClick={() => setParam('tab', 'funding')} className="inline-flex items-center gap-1 text-xs font-medium text-forest hover:underline">
+                    Open Investors & Funding <ArrowUpRight className="size-3.5" />
+                  </button>
+                </div>
+                {!(data.funding?.investors || []).length ? (
+                  <p className="mt-6 text-sm text-slate-500">No investor capital is recorded on this project yet.</p>
+                ) : (
+                  <ul className="mt-4 divide-y divide-stone-100">
+                    {(data.funding.investors || []).map((row) => (
+                      <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2.5 text-sm">
+                        <div className="min-w-0">
+                          <p className="font-medium text-slate-800">{row.investorName || 'Investor'}</p>
+                          <p className="text-xs text-slate-500">
+                            {[row.investmentCode, row.typeLabel || row.type, row.returnRate, row.status, fmtDate(row.investmentDate)].filter(Boolean).join(' · ')}
+                          </p>
+                        </div>
+                        <div className="text-right tabular-nums">
+                          <p className="font-medium text-slate-800">{money(row.received)}</p>
+                          <p className="text-xs text-slate-500">Committed {money(row.committed)} · due {money(row.due)}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div className={`${cardClass} p-5`}>
@@ -673,16 +715,20 @@ export default function Project360Page() {
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <KpiCard label="Committed" value={money(data.funding?.committed)} hint="Agreed investor capital" icon={Landmark} />
                 <KpiCard label="Received" value={money(data.funding?.received)} hint="Cash collected from investors" icon={Wallet} tone="lime" />
-                <KpiCard label="Payouts / returns" value={money(data.funding?.paidOut)} hint="Completed investor payments" icon={Scale} tone="amber" />
+                <KpiCard label="Still due" value={money(data.funding?.due)} hint="Committed minus received" icon={AlertTriangle} tone="amber" />
                 <KpiCard label="Net funding" value={money(data.funding?.net)} hint="Received minus payouts" icon={Building2} tone="forest" />
               </div>
               <MiniTable
                 columns={[
                   { key: 'investorName', label: 'Investor', render: (r) => r.investorName || '—' },
                   { key: 'investmentCode', label: 'Investment', render: (r) => r.investmentCode || '—' },
+                  { key: 'investmentDate', label: 'Date', render: (r) => fmtDate(r.investmentDate) },
+                  { key: 'typeLabel', label: 'Return', render: (r) => [r.typeLabel || r.type, r.returnRate].filter(Boolean).join(' · ') || '—' },
                   { key: 'status', label: 'Status', render: (r) => <Pill status={r.status} /> },
                   { key: 'committed', label: 'Committed', align: 'right', render: (r) => money(r.committed) },
                   { key: 'received', label: 'Received', align: 'right', render: (r) => money(r.received) },
+                  { key: 'due', label: 'Due', align: 'right', render: (r) => money(r.due) },
+                  { key: 'paymentMethod', label: 'Paid by', render: (r) => [r.paymentMethod, r.paymentAccount].filter(Boolean).join(' · ') || '—' },
                   { key: 'paidOut', label: 'Payouts', align: 'right', render: (r) => money(r.paidOut) },
                   { key: 'net', label: 'Net', align: 'right', render: (r) => money(r.net) },
                 ]}
