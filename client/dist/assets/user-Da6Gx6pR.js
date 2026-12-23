@@ -1,1 +1,0 @@
-import{jt as e}from"./index-CkSbkJX0.js";async function t(){return(await e.get(`/users`)).data}export{t};
