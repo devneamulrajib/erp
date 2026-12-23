@@ -95,7 +95,7 @@ export default function SupportModal({ open, onClose }) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/40 p-4"
+      className="fixed inset-0 z-[1000000] flex items-center justify-center bg-slate-900/40 p-4"
       onPaste={handlePaste}
       onMouseDown={(e) => e.target === e.currentTarget && handleClose()}
     >

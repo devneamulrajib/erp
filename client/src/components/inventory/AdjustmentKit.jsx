@@ -1,6 +1,7 @@
 // Shared UI for Inventory › Adjustment (Material Usage + Stock Transfer).
 // Forest / cream / lime, no dark mode, no indigo table headers.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -234,10 +235,10 @@ export function EmptyState({ icon: Icon, title, text, actionLabel, onAction, res
 
 export function ConfirmDialog({ open, title, text, confirmLabel = 'Delete', danger, busy, onConfirm, onCancel }) {
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[1000000] flex items-center justify-center p-4">
       <button type="button" className="absolute inset-0 bg-slate-900/30" aria-label="Close" onClick={busy ? undefined : onCancel} />
-      <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" className={`${cardClass} relative z-10 w-full max-w-md p-6`}>
+      <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" className={`${cardClass} relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto p-6`}>
         <h3 id="confirm-title" className="text-base font-semibold text-slate-900">{title}</h3>
         {text && <p className="mt-2 text-sm text-slate-500">{text}</p>}
         <div className="mt-5 flex justify-end gap-2">
@@ -248,7 +249,8 @@ export function ConfirmDialog({ open, title, text, confirmLabel = 'Delete', dang
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -280,36 +282,10 @@ export function useToast() {
   return [toast, setToast];
 }
 
-// Distance from the viewport top to the bottom of the sticky app header
-// (top bar + module menu). The header is z-[9999]; a full-screen drawer at
-// z-50 used to start at y=0, so the header painted over the drawer's title.
-function appHeaderOffset() {
-  if (typeof document === 'undefined') return 0;
-  const header = document.querySelector('[data-app-header]');
-  if (!header) return 0;
-  const bottom = header.getBoundingClientRect().bottom;
-  return bottom > 0 ? Math.round(bottom) : 0;
-}
-
 export function ViewDrawer({ open, title, onClose, children, footer }) {
-  const [, bump] = useState(0);
-  useEffect(() => {
-    if (!open) return undefined;
-    const header = document.querySelector('[data-app-header]');
-    const measure = () => bump((n) => n + 1);
-    const observer = header && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    if (header && observer) observer.observe(header);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [open]);
-
   if (!open) return null;
-  const top = appHeaderOffset();
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-50 flex justify-end" style={{ top }}>
+  return createPortal(
+    <div className="fixed inset-0 z-[1000000] flex justify-end">
       <button type="button" className="absolute inset-0 bg-slate-900/30" aria-label="Close" onClick={onClose} />
       <aside className="relative z-10 flex h-full w-full max-w-xl flex-col bg-cream shadow-2xl">
         <header className="flex items-center justify-between border-b border-stone-200 bg-white px-5 py-4">
@@ -321,7 +297,8 @@ export function ViewDrawer({ open, title, onClose, children, footer }) {
         <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
         {footer && <div className="border-t border-stone-200 bg-white px-5 py-3">{footer}</div>}
       </aside>
-    </div>
+    </div>,
+    document.body
   );
 }
 

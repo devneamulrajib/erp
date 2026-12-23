@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { X, MessageCircle, Phone, MessageSquare, Paperclip, Plus, Trash2 } from 'lucide-react';
 import {
   getLead, updateLeadStage, addRequirement, deleteRequirement,
@@ -36,10 +37,11 @@ export default function LeadDetailModal({ leadId, onClose, onChanged }) {
 
   if (!leadId) return null;
   if (!lead) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+    return createPortal(
+      <div className="fixed inset-0 z-[1000000] flex items-center justify-center bg-black/40 p-4">
         <div className="bg-white rounded-lg px-8 py-6 text-gray-500">Loading...</div>
-      </div>
+      </div>,
+      document.body
     );
   }
 
@@ -51,10 +53,10 @@ export default function LeadDetailModal({ leadId, onClose, onChanged }) {
 
   const initials = (lead.name || '?').slice(0, 2).toUpperCase();
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-6 overflow-y-auto">
+  return createPortal(
+    <div className="fixed inset-0 z-[1000000] flex items-start justify-center overflow-y-auto p-4">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-6xl mx-4 mb-6">
+      <div className="relative my-auto bg-white rounded-lg shadow-xl w-full max-w-6xl max-h-[90vh] overflow-y-auto">
         <button onClick={onClose} className="absolute top-3 right-3 text-gray-400 hover:text-gray-600">
           <X size={18} />
         </button>
@@ -159,7 +161,8 @@ export default function LeadDetailModal({ leadId, onClose, onChanged }) {
         </div>
       </div>
       <style>{`.input { width: 100%; border: 1px solid #d1d5db; border-radius: 6px; padding: 6px 8px; font-size: 13px; }`}</style>
-    </div>
+    </div>,
+    document.body
   );
 }
 

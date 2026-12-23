@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
 import { getItems } from '../api/item';
@@ -569,15 +570,16 @@ function CustomerQuickAdd({ open, onClose, onCreated }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-stone-100 px-6 py-4">
+    createPortal(
+    <div className="fixed inset-0 z-[1000000] flex items-start justify-center overflow-y-auto bg-black/40 p-4">
+      <div className="my-auto flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-stone-100 px-6 py-4">
           <h2 className="text-lg font-semibold text-[#0d5965]">New customer account</h2>
           <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-[#f6f7f9]" aria-label="Close">
             <X size={20} />
           </button>
         </div>
-        <div className="space-y-3 p-6">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-6">
           {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
           <Field label="Name" required>
             <input value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
@@ -593,11 +595,13 @@ function CustomerQuickAdd({ open, onClose, onCreated }) {
           </Field>
           {code ? <p className="text-xs text-slate-400">Code {code}</p> : null}
         </div>
-        <div className="flex justify-end gap-3 border-t border-stone-100 px-6 py-4">
+        <div className="flex shrink-0 justify-end gap-3 border-t border-stone-100 px-6 py-4">
           <button type="button" onClick={onClose} className={btnOutline}>Close</button>
           <button type="button" onClick={submit} disabled={saving} className={btnPrimary}>{saving ? 'Saving…' : 'Add customer'}</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
+    )
   );
 }

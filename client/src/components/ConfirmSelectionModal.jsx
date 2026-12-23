@@ -1,10 +1,11 @@
+import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
 
 export default function ConfirmSelectionModal({ open, onClose, message = 'Please select atleast one checkbox' }) {
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[60]">
-      <div className="bg-white rounded-lg w-full max-w-md mx-4 p-8 text-center">
+  return createPortal(
+    <div className="fixed inset-0 z-[1000000] flex items-center justify-center bg-black/40 p-4">
+      <div className="bg-white rounded-lg w-full max-w-md max-h-[90vh] overflow-y-auto p-8 text-center">
         <div className="flex justify-center mb-4">
           <AlertTriangle size={56} className="text-orange-400" strokeWidth={1.5} />
         </div>
@@ -16,6 +17,7 @@ export default function ConfirmSelectionModal({ open, onClose, message = 'Please
           OK
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

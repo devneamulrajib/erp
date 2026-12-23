@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { ShieldCheck, ShieldAlert, ShieldOff, KeyRound, X, Loader2 } from 'lucide-react';
 import axios from '../api/axios';
 import { passwordProblem } from '../utils/passwordPolicy';
@@ -129,8 +130,9 @@ export default function PortalAccessModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
+    createPortal(
+    <div className="fixed inset-0 z-[1000000] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="my-auto w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-100">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-4">
           <div>
@@ -297,6 +299,8 @@ export default function PortalAccessModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
+    )
   );
 }
