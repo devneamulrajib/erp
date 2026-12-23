@@ -1,5 +1,8 @@
 const router = require('express').Router();
 const { Op } = require('sequelize');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
 const auth = require('../middleware/auth');
 const {
   MaterialRequisition, MaterialRequisitionItem, MaterialRequisitionApproval,
@@ -9,8 +12,57 @@ const {
 } = require('../models/associations');
 const notifyAdmin = require('../utils/notify');
 
-function generateCode() {
-  return 'REQ-' + Math.floor(100 + Math.random() * 900);
+const uploadDir = path.join(__dirname, '..', 'uploads', 'material-requisitions');
+fs.mkdirSync(uploadDir, { recursive: true });
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, uploadDir),
+    filename: (req, file, cb) => {
+      const unique = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+      const original = path.basename(file.originalname || 'file')
+        .replace(/[^\w.\- ()]/g, '_')
+        .slice(0, 80);
+      cb(null, `${unique}-${original || 'file'}`);
+    },
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+function uploadAttachment(req, res, next) {
+  upload.single('attachment')(req, res, (err) => {
+    if (!err) return next();
+    const message = err.code === 'LIMIT_FILE_SIZE'
+      ? 'Attachment must be 10 MB or smaller.'
+      : (err.message || 'Could not upload the attachment.');
+    return res.status(400).json({ message });
+  });
+}
+
+async function generateCode() {
+  const rows = await MaterialRequisition.findAll({ attributes: ['code'] });
+  let max = 0;
+  const used = new Set();
+  rows.forEach((row) => {
+    const code = String(row.code || '');
+    used.add(code);
+    const match = code.match(/^REQ-(\d+)$/i);
+    if (match) max = Math.max(max, parseInt(match[1], 10) || 0);
+  });
+  for (let n = max + 1; n < max + 100000; n += 1) {
+    const code = `REQ-${String(n).padStart(3, '0')}`;
+    if (!used.has(code)) return code;
+  }
+  return `REQ-${Date.now().toString().slice(-6)}`;
+}
+
+async function resolveCode(requested) {
+  const wanted = String(requested || '').trim();
+  if (wanted) {
+    const exists = await MaterialRequisition.findOne({ where: { code: wanted } });
+    if (!exists) return wanted;
+  }
+  return generateCode();
 }
 
 function sendError(res, err) {
@@ -20,8 +72,21 @@ function sendError(res, err) {
   res.status(500).json({ message: detail });
 }
 
+function parseItems(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 function cleanItems(items) {
-  return (Array.isArray(items) ? items : []).map((it) => ({
+  return parseItems(items).map((it) => ({
     itemId: it.item || it.itemId || null,
     itemCode: it.itemCode,
     itemName: it.itemName,
@@ -33,6 +98,10 @@ function cleanItems(items) {
     rate: 0,
     amount: 0,
   }));
+}
+
+function itemsAreValid(items) {
+  return items.length > 0 && items.every((it) => Number(it.demandQty) > 0 && (it.itemId || it.itemName));
 }
 
 function computeSubtotal(items) {
@@ -65,12 +134,17 @@ const listInclude = [
 // Detail page: unchanged shape (light quotations + full items).
 const detailInclude = [
   ...baseInclude,
+  { model: Category, as: 'category', attributes: ['id', 'name'] },
   { model: MaterialRequisitionQuotation, as: 'quotations', attributes: ['id', 'status'] },
   { model: MaterialRequisitionItem, as: 'items' },
 ];
 
 router.get('/next-code', auth, async (req, res) => {
-  res.json({ code: generateCode() });
+  try {
+    res.json({ code: await generateCode() });
+  } catch (err) {
+    sendError(res, err);
+  }
 });
 
 router.get('/', auth, async (req, res) => {
@@ -259,7 +333,7 @@ router.post('/:id/quotations/:quotationId/request-correction', auth, async (req,
   }
 });
 
-router.post('/', auth, async (req, res) => {
+router.post('/', auth, uploadAttachment, async (req, res) => {
   try {
     const {
       code, date, demandDate, company, supplier, project,
@@ -267,10 +341,13 @@ router.post('/', auth, async (req, res) => {
     } = req.body;
 
     const reqItems = cleanItems(items);
+    if (!itemsAreValid(reqItems)) {
+      return res.status(400).json({ message: 'Add at least one item with a quantity greater than zero.' });
+    }
     const subtotal = computeSubtotal(reqItems);
 
     const requisition = await MaterialRequisition.create({
-      code: code || generateCode(),
+      code: await resolveCode(code),
       date,
       demandDate,
       company,
@@ -282,7 +359,7 @@ router.post('/', auth, async (req, res) => {
       categoryId: category || null,
       reference,
       subtotal,
-      attachment,
+      attachment: req.file ? `/uploads/material-requisitions/${req.file.filename}` : (attachment || ''),
       note,
       addedBy: req.user?.name || 'Admin',
     });
@@ -313,7 +390,7 @@ router.post('/', auth, async (req, res) => {
   }
 });
 
-router.put('/:id', auth, async (req, res) => {
+router.put('/:id', auth, uploadAttachment, async (req, res) => {
   try {
     const requisition = await MaterialRequisition.findByPk(req.params.id);
     if (!requisition) return res.status(404).json({ message: 'Not found' });
@@ -322,17 +399,25 @@ router.put('/:id', auth, async (req, res) => {
       supplier: 'supplierId', project: 'projectId', site: 'siteId', category: 'categoryId',
     };
     const fields = [
-      'date', 'demandDate', 'company', 'titleOfWork', 'task', 'reference', 'attachment', 'note',
+      'date', 'demandDate', 'company', 'titleOfWork', 'task', 'reference', 'note',
     ];
     fields.forEach((key) => {
       if (req.body[key] !== undefined) requisition[key] = req.body[key];
     });
     Object.entries(fkMap).forEach(([bodyKey, col]) => {
-      if (req.body[bodyKey] !== undefined) requisition[col] = req.body[bodyKey];
+      if (req.body[bodyKey] !== undefined) requisition[col] = req.body[bodyKey] || null;
     });
+    if (req.file) {
+      requisition.attachment = `/uploads/material-requisitions/${req.file.filename}`;
+    } else if (req.body.attachment !== undefined) {
+      requisition.attachment = req.body.attachment || '';
+    }
 
     if (req.body.items !== undefined) {
       const items = cleanItems(req.body.items);
+      if (!itemsAreValid(items)) {
+        return res.status(400).json({ message: 'Add at least one item with a quantity greater than zero.' });
+      }
       requisition.subtotal = computeSubtotal(items);
 
       await MaterialRequisitionItem.destroy({ where: { materialRequisitionId: requisition.id } });

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import api from '../api/axios';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import api, { resolveFileUrl } from '../api/axios';
 import { getContacts } from '../api/contactAccounts';
 import {
   getMaterialRequisitions,
@@ -270,7 +270,7 @@ function RequisitionOverviewModal({ requisitionId, initialRow, onClose, onEdit }
               <OverviewField label="Task" value={data?.task || '-'} />
               <OverviewField label="Attachment" value={
                 data?.attachment
-                  ? <a href={data.attachment} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-700 font-medium"><Paperclip size={12} /> View file</a>
+                  ? <a href={resolveFileUrl(data.attachment) || data.attachment} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-700 font-medium"><Paperclip size={12} /> View file</a>
                   : '-'
               } />
             </div>
@@ -533,7 +533,9 @@ function AmountCell({ row }) {
 
 export default function MaterialRequisitionList() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [toast, setToast] = useState('');
   const [rows, setRows] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -565,6 +567,15 @@ export default function MaterialRequisitionList() {
     setFilterSupplier('');
     setFilterProject('');
   }
+
+  useEffect(() => {
+    const message = location.state?.toast;
+    if (!message) return undefined;
+    setToast(message);
+    navigate(location.pathname + location.search, { replace: true, state: {} });
+    const timer = window.setTimeout(() => setToast(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [location.state, location.pathname, location.search, navigate]);
 
   const loadRows = useCallback(async () => {
     setLoading(true);
@@ -719,6 +730,9 @@ export default function MaterialRequisitionList() {
           </div>
         </div>
 
+        {toast && (
+          <div role="status" className="bg-emerald-50 border border-emerald-100 text-emerald-800 text-sm rounded-xl px-4 py-3 mb-5">{toast}</div>
+        )}
         {error && (
           <div className="bg-red-50 border border-red-100 text-red-700 text-sm rounded-xl px-4 py-3 mb-5">{error}</div>
         )}

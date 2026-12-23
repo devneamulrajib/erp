@@ -8,6 +8,7 @@ export default function SearchableSelect({
   placeholder = 'Select...',
   clearable = false,
   disabled = false,
+  invalid = false,
   className = '',
 }) {
   const [open, setOpen] = useState(false);
@@ -31,14 +32,15 @@ export default function SearchableSelect({
   }, []);
 
   const filtered = useMemo(
-    () => options.filter((opt) => opt.label.toLowerCase().includes(query.toLowerCase())),
+    () => options.filter((opt) => String(opt.label || '').toLowerCase().includes(query.toLowerCase())),
     [options, query]
   );
 
   // Defensive: only show a "selected" label if the value actually matches a
   // current option. A stale/removed value silently falls back to the placeholder
-  // instead of displaying a mismatched label.
-  const selectedOption = options.find((o) => o.value === value);
+  // instead of displaying a mismatched label. Compare as strings so numeric IDs
+  // still match when the form stores them as text.
+  const selectedOption = options.find((o) => String(o.value) === String(value ?? '') && String(value ?? '') !== '');
   const selectedLabel = selectedOption?.label;
 
   function openDropdown() {
@@ -103,6 +105,8 @@ export default function SearchableSelect({
         className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm text-left border transition-colors ${
           disabled
             ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+            : invalid
+            ? 'bg-white border-rose-300 ring-2 ring-rose-500/20'
             : open
             ? 'bg-white border-indigo-400 ring-2 ring-indigo-500/30'
             : 'bg-white border-slate-200 hover:border-slate-300'
@@ -148,7 +152,7 @@ export default function SearchableSelect({
               <div className="px-3 py-6 text-center text-sm text-slate-400">No results found</div>
             ) : (
               filtered.map((opt, i) => {
-                const isSelected = opt.value === value;
+                const isSelected = String(opt.value) === String(value ?? '') && String(value ?? '') !== '';
                 const isActive = i === activeIndex;
                 return (
                   <button

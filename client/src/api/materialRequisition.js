@@ -10,13 +10,25 @@ export async function getMaterialRequisition(id) {
   return res.data;
 }
 
+function toRequestBody(payload = {}) {
+  const { attachmentFile, ...fields } = payload;
+  if (!attachmentFile) return fields;
+  const fd = new FormData();
+  Object.entries(fields).forEach(([key, value]) => {
+    if (key === 'items') fd.append('items', JSON.stringify(value ?? []));
+    else fd.append(key, value ?? '');
+  });
+  fd.append('attachment', attachmentFile);
+  return fd;
+}
+
 export async function createMaterialRequisition(payload) {
-  const res = await api.post('/material-requisitions', payload);
+  const res = await api.post('/material-requisitions', toRequestBody(payload));
   return res.data;
 }
 
 export async function updateMaterialRequisition(id, payload) {
-  const res = await api.put(`/material-requisitions/${id}`, payload);
+  const res = await api.put(`/material-requisitions/${id}`, toRequestBody(payload));
   return res.data;
 }
 
