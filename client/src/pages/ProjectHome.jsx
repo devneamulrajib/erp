@@ -1,7 +1,7 @@
 // Projects — land deals and buildings in one list.
 // Money figures come from GET /api/projects/tracking/summary, which uses Project P&L.
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Building2,
@@ -13,6 +13,7 @@ import {
   Plus,
   Scale,
   Search,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -24,10 +25,13 @@ import {
   PageHeader,
   PageShell,
   TableSkeleton,
+  Toast,
   btnPrimary,
   cardClass,
   inputClass,
+  useToast,
 } from '../components/inventory/AdjustmentKit';
+import DeleteProjectModal from '../components/DeleteProjectModal';
 import KpiLink, { MiniBar, MiniRing, KPI_TONE } from '../components/KpiLink';
 
 const money = (v) => `${Number(v) < 0 ? '-' : ''}\u09f3${Math.abs(Number(v) || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
@@ -140,14 +144,16 @@ function Fact({ label, value, warn }) {
   );
 }
 
-function ProjectCard({ row, onOpen }) {
+function ProjectCard({ row, onOpen, onDelete }) {
   const land = row.category === 'Land';
   const payLate = row.nextPayDate && row.stillOwed > 0 && row.nextPayDate < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => onOpen(row.id)}
-      className={`${cardClass} p-5 text-left transition-shadow hover:shadow-[0_8px_24px_rgba(15,61,51,0.08)]`}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(row.id); } }}
+      className={`${cardClass} cursor-pointer p-5 text-left transition-shadow hover:shadow-[0_8px_24px_rgba(15,61,51,0.08)]`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -156,9 +162,20 @@ function ProjectCard({ row, onOpen }) {
             {[row.code, land ? row.areaLabel : null, row.location].filter(Boolean).join(' · ')}
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <CategoryPill category={row.category} />
-          <StatusPill status={row.status} />
+        <div className="flex shrink-0 items-start gap-2">
+          <div className="flex flex-col items-end gap-1">
+            <CategoryPill category={row.category} />
+            <StatusPill status={row.status} />
+          </div>
+          <button
+            type="button"
+            title="Delete"
+            aria-label={`Delete ${row.name}`}
+            onClick={(e) => { e.stopPropagation(); onDelete(row); }}
+            className="flex size-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+          >
+            <Trash2 className="size-4" />
+          </button>
         </div>
       </div>
 
@@ -227,13 +244,16 @@ function ProjectCard({ row, onOpen }) {
           {row.totalUnits ? ` · ${count(row.totalUnits)} flats planned` : ''}
         </p>
       )}
-    </button>
+    </div>
   );
 }
 
 export default function ProjectHome() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
+  const [toast, setToast] = useToast();
+  const [pendingDelete, setPendingDelete] = useState(null);
   const category = params.get('type') === 'Land' || params.get('type') === 'Building' ? params.get('type') : 'all';
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -269,6 +289,13 @@ export default function ProjectHome() {
   };
 
   useEffect(() => { load(); }, []);
+
+  useEffect(() => {
+    const message = location.state?.toast;
+    if (!message) return;
+    setToast({ type: 'ok', message });
+    navigate(location.pathname + location.search, { replace: true, state: {} });
+  }, [location.state, location.pathname, location.search, navigate, setToast]);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -481,7 +508,9 @@ export default function ProjectHome() {
         </div>
       ) : view === 'cards' ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {rows.map((row) => <ProjectCard key={row.id} row={row} onOpen={openProject} />)}
+          {rows.map((row) => (
+            <ProjectCard key={row.id} row={row} onOpen={openProject} onDelete={setPendingDelete} />
+          ))}
         </div>
       ) : (
         <div className={`${cardClass} overflow-x-auto`}>
@@ -494,6 +523,7 @@ export default function ProjectHome() {
                 <th className="px-4 py-3 text-right">Sales received</th>
                 <th className="px-4 py-3 text-right">Still owed / overdue</th>
                   <th className="px-4 py-3 text-right">Result</th>
+                  <th className="px-4 py-3 text-right"> </th>
               </tr>
             </thead>
             <tbody>
@@ -513,12 +543,34 @@ export default function ProjectHome() {
                     {row.nextPayDate && row.category === 'Land' ? <p className="text-[11px] text-slate-500">{fmtDate(row.nextPayDate)}</p> : null}
                   </td>
                   <td className={`px-4 py-3 text-right text-xs ${resultCopy(row).tone}`}>{resultCopy(row).text}</td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      title="Delete"
+                      aria-label={`Delete ${row.name}`}
+                      onClick={(e) => { e.stopPropagation(); setPendingDelete(row); }}
+                      className="inline-flex size-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+
+      <DeleteProjectModal
+        project={pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        onDeleted={(result) => {
+          setPendingDelete(null);
+          setToast({ type: 'ok', message: `${result?.name || 'Project'} deleted.` });
+          load();
+        }}
+      />
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </PageShell>
   );
 }
