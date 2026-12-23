@@ -44,7 +44,14 @@ import {
   RANGE_OPTIONS,
 } from './workspaceKit';
 
-const isCashAccount = (name) => /cash/i.test(String(name || ''));
+const isCashAccount = (book) => {
+  if (book && typeof book === 'object') {
+    if (String(book.accountType || '').toLowerCase() === 'cash') return true;
+    if (String(book.accountType || '').toLowerCase() === 'bank' || String(book.accountType || '').toLowerCase() === 'mfs') return false;
+    return /cash/i.test(String(book.bankName || book.name || ''));
+  }
+  return /cash/i.test(String(book || ''));
+};
 
 const STATUS_TONE = { approved: ['green', 'Posted'], pending: ['amber', 'Pending'], rejected: ['red', 'Rejected'] };
 
@@ -96,16 +103,16 @@ export default function AccountingWorkspace({ actionsEl = null }) {
   }, [loadRecent]);
 
   const keep = useCallback(
-    (b) => accountType === 'all' || (accountType === 'cash' ? isCashAccount(b.bankName) : !isCashAccount(b.bankName)),
+    (b) => accountType === 'all' || (accountType === 'cash' ? isCashAccount(b) : !isCashAccount(b)),
     [accountType],
   );
 
   const totals = useMemo(() => {
     const sum = (list, f) => list.filter(keep).reduce((s, b) => s + (Number(b[f]) || 0), 0);
-    const cash = books.now.filter((b) => isCashAccount(b.bankName)).reduce((s, b) => s + (Number(b.closing) || 0), 0);
-    const bank = books.now.filter((b) => !isCashAccount(b.bankName)).reduce((s, b) => s + (Number(b.closing) || 0), 0);
-    const cashPrev = books.prev.filter((b) => isCashAccount(b.bankName)).reduce((s, b) => s + (Number(b.closing) || 0), 0);
-    const bankPrev = books.prev.filter((b) => !isCashAccount(b.bankName)).reduce((s, b) => s + (Number(b.closing) || 0), 0);
+    const cash = books.now.filter((b) => isCashAccount(b)).reduce((s, b) => s + (Number(b.closing) || 0), 0);
+    const bank = books.now.filter((b) => !isCashAccount(b)).reduce((s, b) => s + (Number(b.closing) || 0), 0);
+    const cashPrev = books.prev.filter((b) => isCashAccount(b)).reduce((s, b) => s + (Number(b.closing) || 0), 0);
+    const bankPrev = books.prev.filter((b) => !isCashAccount(b)).reduce((s, b) => s + (Number(b.closing) || 0), 0);
     return {
       deposit: sum(books.now, 'periodDebit'),
       depositPrev: sum(books.prev, 'periodDebit'),
@@ -131,7 +138,7 @@ export default function AccountingWorkspace({ actionsEl = null }) {
       books.now.filter(keep).map((b) => ({
         id: b.bankId,
         name: b.bankName,
-        type: isCashAccount(b.bankName) ? 'Cash' : 'Bank',
+        type: isCashAccount(b) ? 'Cash' : 'Bank',
         balance: Number(b.closing) || 0,
         last: b.rows?.length ? b.rows[b.rows.length - 1].date : null,
       })),
@@ -247,7 +254,7 @@ export default function AccountingWorkspace({ actionsEl = null }) {
           tone="lime"
           hint="All banks"
           loading={books.loading}
-          to="/accounts-module/bank-accounts"
+          to="/accounts-module/bank-cash"
         />
       </div>
       {books.error && (
@@ -353,7 +360,7 @@ export default function AccountingWorkspace({ actionsEl = null }) {
           {books.loading ? (
             <TableSkeleton rows={4} />
           ) : balances.length === 0 ? (
-            <EmptyState icon={Landmark} title="No cash or bank accounts" description="Add them under Accounting → Configuration → Bank Accounts." />
+            <EmptyState icon={Landmark} title="No cash or bank accounts" description="Add them under Accounting → Bank & Cash Accounts." />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
@@ -402,6 +409,7 @@ export default function AccountingWorkspace({ actionsEl = null }) {
           <p className={`mb-3 ${eyebrowClass}`}>Shortcuts</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {[
+              { label: 'Bank & Cash Accounts', to: '/accounts-module/bank-cash', icon: Landmark },
               { label: 'Daily Expense Entry', to: '/accounts-module/office-expense-list', icon: Receipt },
               { label: 'General Ledger', to: '/accounts-module/reports/general-ledger', icon: FileBarChart2 },
               { label: 'Trial Balance', to: '/accounts-module/reports/trial-balance', icon: Scale },

@@ -218,6 +218,7 @@ const ACCOUNTING_SUBPAGES = [
   // Daily entry pages first (also the first items of the left sidebar's Accounting).
   { key: 'expense-entry', label: 'Expense Entry', icon: Banknote, route: '/accounts-module/expense-entry' },
   { key: 'deposit-withdrawal', label: 'Deposit & Withdrawal', icon: Landmark, route: '/accounts-module/deposit-withdrawal' },
+  { key: 'bank-cash', label: 'Bank & Cash Accounts', icon: Wallet, route: '/accounts-module/bank-cash' },
   {
     key: 'accountant-requests',
     label: 'My Financial Requests',
@@ -233,6 +234,7 @@ const ACCOUNTING_SUBPAGES = [
       { key: 'chart-of-group', label: 'Chart of Group', route: '/accounts-module/chart-group' },
       { key: 'chart-of-accounts', label: 'Chart of Accounts', route: '/accounts-module/chart-accounts' },
       { key: 'bank-accounts', label: 'Bank Accounts', route: '/accounts-module/bank-accounts' },
+      { key: 'bank-cash-config', label: 'Bank & Cash Accounts', route: '/accounts-module/bank-cash' },
     ],
   },
   {

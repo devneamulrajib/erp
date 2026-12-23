@@ -77,7 +77,10 @@ async function postParentLines({ direction, parentId, investor, date, code, inve
   if (!lines.length) return [];
 
   const invAcc = await investorAccount(investor);
-  const cashBook = await BankAccount.findOne({ where: { name: { [Op.like]: 'cash%' } } });
+  const cashBook = await BankAccount.findOne({
+    where: { [Op.or]: [{ accountType: 'cash' }, { name: { [Op.like]: 'cash%' } }] },
+    order: [['id', 'ASC']],
+  });
   const ids = [];
 
   for (const line of lines) {

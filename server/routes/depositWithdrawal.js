@@ -81,9 +81,16 @@ const KIND_BY_TYPE = { Receipt: 'deposit', Payment: 'withdrawal' };
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const clean = (v) => String(v ?? '').trim();
 
-// Cash / Bank / MFS from the account name (BankAccount has no type column).
-function accountTypeOf(name) {
-  const n = String(name || '').toLowerCase();
+// Cash / Bank / MFS from the stored accountType, then the account name.
+function accountTypeOf(nameOrAccount) {
+  if (nameOrAccount && typeof nameOrAccount === 'object') {
+    const stored = String(nameOrAccount.accountType || '').trim().toLowerCase();
+    if (stored === 'cash') return 'Cash';
+    if (stored === 'mfs') return 'MFS';
+    if (stored === 'bank') return 'Bank';
+    return accountTypeOf(nameOrAccount.name);
+  }
+  const n = String(nameOrAccount || '').toLowerCase();
   if (/(bkash|b-kash|nagad|rocket|upay|\bmfs\b|mobile)/.test(n)) return 'MFS';
   if (/bank/.test(n)) return 'Bank';
   if (/(cash|petty|in hand)/.test(n)) return 'Cash';
@@ -128,7 +135,8 @@ async function generateVoucherNo(kind, t) {
 
 // All accounts with their live balance and last movement date.
 async function loadAccountBalances() {
-  const banks = await BankAccount.findAll({ order: [['name', 'ASC']] });
+  const banks = (await BankAccount.findAll({ order: [['name', 'ASC']] }))
+    .filter((b) => String(b.status || 'active').toLowerCase() !== 'inactive');
   const vouchers = await Voucher.findAll({
     where: { bankId: { [Op.ne]: null }, reconciliationStatus: { [Op.ne]: 'DisHonour' } },
     attributes: ['id', 'type', 'bankId', 'amount', 'date'],
@@ -149,7 +157,7 @@ async function loadAccountBalances() {
     byId[b.id] = {
       id: b.id,
       name: b.name,
-      accountType: accountTypeOf(b.name),
+      accountType: accountTypeOf(b),
       opening: Number(b.balance) || 0,
       balance: Number(b.balance) || 0,
       lastUpdated: b.lastUpdated || null,
@@ -185,7 +193,7 @@ function publicRow(v, accountNames) {
     amount: Number(v.amount) || 0,
     bankId: v.bankId,
     accountName: v.bank?.name || '',
-    accountType: accountTypeOf(v.bank?.name),
+    accountType: accountTypeOf(v.bank),
     projectId: v.projectId,
     projectName: v.project?.name || '',
     transactionType: v.paymentType || '',
@@ -323,8 +331,8 @@ router.get('/', async (req, res) => {
     };
     if (KINDS[req.query.kind]) where.type = KINDS[req.query.kind].type;
     if (req.query.accountType && req.query.accountType !== 'all') {
-      const accounts = filterByType(await BankAccount.findAll({ attributes: ['id', 'name'] })
-        .then((rows) => rows.map((b) => ({ id: b.id, accountType: accountTypeOf(b.name) }))), req.query.accountType);
+      const accounts = filterByType(await BankAccount.findAll({ attributes: ['id', 'name', 'accountType'] })
+        .then((rows) => rows.map((b) => ({ id: b.id, accountType: accountTypeOf(b) }))), req.query.accountType);
       where.bankId = { [Op.in]: accounts.length ? accounts.map((a) => a.id) : [0] };
     }
     const rows = await Voucher.findAll({

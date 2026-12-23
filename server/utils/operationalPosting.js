@@ -131,7 +131,15 @@ async function resolveBankId({ bankId, name, method } = {}) {
     if (loose) return loose.id;
   }
   if (/cash/i.test(String(method || label))) {
-    const cash = await BankAccount.findOne({ where: { name: { [Op.like]: '%cash%' } } });
+    const cash = await BankAccount.findOne({
+      where: {
+        [Op.or]: [
+          { accountType: 'cash' },
+          { name: { [Op.like]: '%cash%' } },
+        ],
+      },
+      order: [['id', 'ASC']],
+    });
     if (cash) return cash.id;
   }
   return null;

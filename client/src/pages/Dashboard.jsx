@@ -521,15 +521,15 @@ export default function Dashboard() {
             className="flex-1"
             title="Liquid treasury"
             subtitle={`${money(banks.total)} available`}
-            action={canGo('/accounts-module/bank-accounts') && <TextLink onClick={() => navigate('/accounts-module/bank-accounts')}>Manage</TextLink>}
+            action={canGo('/accounts-module/bank-cash') && <TextLink onClick={() => navigate('/accounts-module/bank-cash')}>Manage</TextLink>}
           >
             {banks.accounts.length === 0 ? (
               <EmptyBlock
                 icon={Landmark}
                 title="No bank accounts yet"
                 text="Add a bank account to track live balances here"
-                actionLabel={canGo('/accounts-module/bank-accounts') ? 'Add bank account' : ''}
-                onAction={() => navigate('/accounts-module/bank-accounts')}
+                actionLabel={canGo('/accounts-module/bank-cash') ? 'Add bank account' : ''}
+                onAction={() => navigate('/accounts-module/bank-cash')}
               />
             ) : (
               <div className="space-y-3">

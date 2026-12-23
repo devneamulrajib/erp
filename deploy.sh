@@ -48,10 +48,10 @@ npm install --production
 echo "Packages installed"
 
 # ---------- 5. Run new migrations (each file runs only once) ----------
-# New in this release: migrate-flat-inventory-board.js
-#   Flat block/floor/plot columns, Project unitsPerFloor/blocks/totalPlots,
-#   Hold status. Also migrate-cash-handover-and-daily-report.js.
-#   Safe to re-run; deploy records it in .migrated.
+# New in this release: migrate-bank-cash-accounts.js
+#   Bank / Cash in Hand fields on bankaccounts (accountType, bank details,
+#   cash custodian/location, status, chartOfAccountId).
+#   Also migrate-flat-inventory-board.js. Safe to re-run; deploy records it in .migrated.
 if [ ! -f .migrated ]; then
   ls migrate-*.js > .migrated 2>/dev/null   # first time: mark existing ones as done
   touch .migrated
