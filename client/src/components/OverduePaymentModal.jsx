@@ -3,18 +3,23 @@ import { createPortal } from 'react-dom';
 import { CheckCircle2, Printer, X } from 'lucide-react';
 import { downloadInstallmentReceipt, payInstallment } from '../api/flatSale';
 import { btnOutline, btnPrimary, inputClass } from './inventory/AdjustmentKit';
+import CompanyAccountPaymentFields, { useCompanyAccounts } from './CompanyAccountPaymentFields';
+import { defaultAccountId } from '../utils/companyAccounts';
 
 export default function OverduePaymentModal({
   open, saleId, installmentId, defaultAmount, onClose, onPaid, title = 'Collect payment',
 }) {
   const [method, setMethod] = useState('Cash');
+  const [bankAccountId, setBankAccountId] = useState('');
   const [amount, setAmount] = useState('');
   const [receiptNo, setReceiptNo] = useState('');
+  const [chequeDate, setChequeDate] = useState('');
   const [comment, setComment] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [recorded, setRecorded] = useState(null); // { paymentId, amount } after a successful save
   const [downloading, setDownloading] = useState(false);
+  const { accounts, accountsError, loadAccounts } = useCompanyAccounts('/flat-sales/company-accounts');
 
   useEffect(() => {
     if (!open) return;
@@ -22,8 +27,10 @@ export default function OverduePaymentModal({
     setMethod('Cash');
     setAmount(defaultAmount != null ? String(defaultAmount) : '');
     setReceiptNo('');
+    setChequeDate('');
     setComment('');
     setError('');
+    loadAccounts().then((list) => setBankAccountId(defaultAccountId(list, 'Cash')));
   }, [open, defaultAmount]);
 
   if (!open) return null;
@@ -38,13 +45,26 @@ export default function OverduePaymentModal({
       setError('Enter an amount greater than zero.');
       return;
     }
+    if (!bankAccountId) {
+      setError(method === 'Cash'
+        ? 'Choose the Cash in Hand account this payment is received into.'
+        : 'Choose the bank account this payment is received into.');
+      return;
+    }
+    if (method === 'Cheque' && !String(receiptNo || '').trim()) {
+      setError('Enter the cheque number.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
       const updatedSale = await payInstallment(saleId, installmentId, {
         amount: numAmount,
         method,
+        paymentMethod: method,
+        bankAccountId: Number(bankAccountId),
         receiptNo,
+        chequeDate: method === 'Cheque' ? chequeDate : '',
         comment,
       });
       onPaid?.(updatedSale);
@@ -112,13 +132,20 @@ export default function OverduePaymentModal({
             <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>
           ) : null}
 
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Payment method <span className="text-rose-500">*</span></label>
-            <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
-              <option value="Cash">Cash</option>
-              <option value="Cheque">Cheque</option>
-            </select>
-          </div>
+          <CompanyAccountPaymentFields
+            method={method}
+            onMethodChange={setMethod}
+            accountId={bankAccountId}
+            onAccountChange={setBankAccountId}
+            accounts={accounts}
+            accountsError={accountsError}
+            chequeNo={receiptNo}
+            onChequeNoChange={setReceiptNo}
+            chequeDate={chequeDate}
+            onChequeDateChange={setChequeDate}
+            showAccount
+            inputClass={inputClass}
+          />
 
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">Amount <span className="text-rose-500">*</span></label>
@@ -130,16 +157,6 @@ export default function OverduePaymentModal({
               onChange={(e) => setAmount(e.target.value)}
               className={inputClass}
               placeholder="Amount"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Cheque / receipt no.</label>
-            <input
-              value={receiptNo}
-              onChange={(e) => setReceiptNo(e.target.value)}
-              className={inputClass}
-              placeholder="Optional"
             />
           </div>
 

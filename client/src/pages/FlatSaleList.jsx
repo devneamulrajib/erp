@@ -222,6 +222,7 @@ export default function FlatSaleList() {
               <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Booking no.</dt><dd>{viewSale.bookingNo || '—'}</dd></div>
               <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Grand total</dt><dd className="font-semibold text-[#0d5965]">{formatBdt(viewSale.grandTotal)}</dd></div>
               <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Booking money</dt><dd>{formatBdt(viewSale.bookingMoney)}</dd></div>
+              <div><dt className="text-[11px] uppercase tracking-wide text-slate-400">Payment method</dt><dd>{viewSale.paymentMethod || 'Cash'}{viewSale.accountName ? ` · ${viewSale.accountName}` : ''}</dd></div>
             </dl>
             <ProgressBar paid={viewSale.paid} due={viewSale.due} total={viewSale.grandTotal} />
             <p className="text-xs text-slate-400">Open this sale to see or edit the installment plan. Collect payments from the Installments tab.</p>

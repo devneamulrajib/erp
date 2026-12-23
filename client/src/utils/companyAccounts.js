@@ -48,3 +48,15 @@ export function payFromOptionLabel(account) {
   const number = account.accountNumber ? ` (${account.accountNumber})` : '';
   return `${bank}${number} — Available: ${balance}`;
 }
+
+export function receiveOptionLabel(account) {
+  if (!account) return '';
+  const balance = formatAccountMoney(account.currentBalance);
+  if (isCashAccount(account)) {
+    return `${account.name} — Available: ${balance}`;
+  }
+  const parts = [account.name];
+  if (account.bankName && account.bankName !== account.name) parts.push(account.bankName);
+  if (account.accountNumber) parts.push(account.accountNumber);
+  return `${parts.join(' · ')} — Available: ${balance}`;
+}

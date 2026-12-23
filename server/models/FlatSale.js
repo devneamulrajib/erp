@@ -28,8 +28,10 @@ const FlatSale = sequelize.define('FlatSale', {
   grandTotal: { type: DataTypes.FLOAT, defaultValue: 0 },
 
   bookingMoney: { type: DataTypes.FLOAT, defaultValue: 0 },
-  paymentMethod: { type: DataTypes.ENUM('Cash', 'Cheque'), defaultValue: 'Cash' },
+  paymentMethod: { type: DataTypes.STRING, defaultValue: 'Cash' },
   chequeReceiptNo: DataTypes.STRING,
+  chequeDate: { type: DataTypes.STRING(10), allowNull: true },
+  bankAccountId: { type: DataTypes.INTEGER, allowNull: true },
 
   paid: { type: DataTypes.FLOAT, defaultValue: 0 },
   due: { type: DataTypes.FLOAT, defaultValue: 0 },

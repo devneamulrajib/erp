@@ -7,12 +7,19 @@ const {
   Flat, Project, Site, ChartOfAccount,
 } = require('../models/associations');
 const CrmClient = require('../models/CrmClient');
-const { syncFlatSale, unpost, safeSync } = require('../utils/operationalPosting');
+const { syncFlatSale, unpost } = require('../utils/operationalPosting');
 const {
   isFlatAvailable,
   recomputeFlatSalePaid,
   shouldMarkSold,
 } = require('../utils/saleSafety');
+const { listCompanyAccountsWithBalances } = require('../utils/companyBankAccounts');
+const {
+  prepareSaleReceipt,
+  attachSalePaymentAccounts,
+  accountNameMap,
+} = require('../utils/salePaymentAccounts');
+const { ensureSalePaymentAccountColumns } = require('../utils/ensureSalePaymentAccount');
 
 async function markSoldIfPaid(sale) {
   if (!shouldMarkSold(sale.due)) return;
@@ -39,6 +46,18 @@ router.get('/next-code', auth, async (req, res) => {
   res.json({ code: generateCode() });
 });
 
+// Listed Bank / Cash in Hand accounts with live balances. Inventory users
+// recording a sale cannot call /bank-accounts (accounts-only).
+router.get('/company-accounts', auth, async (req, res) => {
+  try {
+    await ensureSalePaymentAccountColumns();
+    const rows = await listCompanyAccountsWithBalances();
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 router.get('/', auth, async (req, res) => {
   try {
     const { from, to, salesBy, project, customer } = req.query;
@@ -63,7 +82,14 @@ router.get('/', auth, async (req, res) => {
       order: [['createdAt', 'DESC']],
     });
 
-    res.json(sales);
+    const names = await accountNameMap(sales.map((sale) => sale.bankAccountId));
+    res.json(sales.map((sale) => {
+      const plain = sale.get({ plain: true });
+      return {
+        ...plain,
+        accountName: plain.bankAccountId ? (names[plain.bankAccountId] || null) : null,
+      };
+    }));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -83,15 +109,25 @@ router.get('/installment-report', auth, async (req, res) => {
         { model: Project, attributes: ['name'] },
         { model: Flat, attributes: ['flatLandNo'] },
         { model: ChartOfAccount, attributes: ['name'] },
-        { model: FlatSaleInstallment },
+        { model: FlatSaleInstallment, include: [{ model: FlatSaleInstallmentPayment }] },
       ],
     });
+
+    const paymentIds = [];
+    sales.forEach((sale) => {
+      (sale.FlatSaleInstallments || []).forEach((inst) => {
+        (inst.FlatSaleInstallmentPayments || []).forEach((payment) => paymentIds.push(payment.bankAccountId));
+      });
+    });
+    const names = await accountNameMap(paymentIds);
 
     const rows = [];
     sales.forEach((sale) => {
       (sale.FlatSaleInstallments || []).forEach((inst) => {
         if (from && inst.date && inst.date < from) return;
         if (to && inst.date && inst.date > to) return;
+        const payments = [...(inst.FlatSaleInstallmentPayments || [])].sort((a, b) => Number(b.id) - Number(a.id));
+        const latest = payments[0] || null;
         rows.push({
           saleId: sale.id,
           installmentId: inst.id,
@@ -106,6 +142,17 @@ router.get('/installment-report', auth, async (req, res) => {
           recovered: inst.recovered || 0,
           installmentDue: (inst.amount || 0) - (inst.recovered || 0),
           salesBy: sale.salesBy,
+          lastPaymentMethod: latest?.method || null,
+          lastAccountName: latest?.bankAccountId ? (names[latest.bankAccountId] || null) : null,
+          payments: payments.map((payment) => ({
+            id: payment.id,
+            date: payment.date,
+            amount: payment.amount,
+            method: payment.method,
+            receiptNo: payment.receiptNo,
+            bankAccountId: payment.bankAccountId,
+            accountName: payment.bankAccountId ? (names[payment.bankAccountId] || null) : null,
+          })),
         });
       });
     });
@@ -119,11 +166,17 @@ router.get('/installment-report', auth, async (req, res) => {
 router.put('/:saleId/installments/:installmentId/pay', auth, async (req, res) => {
   try {
     const { saleId, installmentId } = req.params;
-    const { amount, method, receiptNo, comment } = req.body;
-    const numAmount = Number(amount) || 0;
-    if (numAmount <= 0) {
-      return res.status(400).json({ message: 'Amount must be greater than 0' });
-    }
+    const { amount, method, receiptNo, comment, bankAccountId, chequeDate, paymentMethod } = req.body;
+    const prepared = await prepareSaleReceipt({
+      paymentMethod: paymentMethod || method,
+      method,
+      bankAccountId,
+      amount,
+      receiptNo,
+      chequeReceiptNo: receiptNo,
+      chequeDate,
+      requireAccount: true,
+    });
 
     const sale = await FlatSale.findByPk(saleId);
     if (!sale) return res.status(404).json({ message: 'Sale not found' });
@@ -131,11 +184,13 @@ router.put('/:saleId/installments/:installmentId/pay', auth, async (req, res) =>
     const installment = await FlatSaleInstallment.findOne({ where: { id: installmentId, flatSaleId: sale.id } });
     if (!installment) return res.status(404).json({ message: 'Installment not found' });
 
-    installment.recovered = (installment.recovered || 0) + numAmount;
+    installment.recovered = (installment.recovered || 0) + prepared.amount;
     await FlatSaleInstallmentPayment.create({
-      amount: numAmount,
-      method: method || 'Cash',
-      receiptNo,
+      amount: prepared.amount,
+      method: prepared.paymentMethod,
+      receiptNo: prepared.receiptNo,
+      chequeDate: prepared.chequeDate,
+      bankAccountId: prepared.bankAccountId,
       comment,
       date: new Date(),
       installmentId: installment.id,
@@ -144,16 +199,16 @@ router.put('/:saleId/installments/:installmentId/pay', auth, async (req, res) =>
     if (installment.recovered >= installment.amount) installment.paid = true;
     await installment.save();
 
-    sale.paid = (Number(sale.paid) || 0) + numAmount;
+    sale.paid = (Number(sale.paid) || 0) + prepared.amount;
     sale.due = Math.max(0, (Number(sale.grandTotal) || 0) - (Number(sale.paid) || 0));
     await sale.save();
     await markSoldIfPaid(sale);
-    await safeSync('flatSale', () => syncFlatSale(sale, { addedBy: req.user?.name }));
+    await syncFlatSale(sale, { addedBy: req.user?.name });
 
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
-    res.json(populated);
+    res.json(await attachSalePaymentAccounts(populated));
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 
@@ -182,11 +237,17 @@ router.get('/:saleId/installments/:installmentId/receipt', auth, async (req, res
     const payment = await FlatSaleInstallmentPayment.findOne({ where, order: [['id', 'DESC']] });
     if (!payment) return res.status(404).json({ message: 'No payment has been collected on this installment yet' });
 
+    const paymentJson = payment.toJSON();
+    if (paymentJson.bankAccountId) {
+      const names = await accountNameMap([paymentJson.bankAccountId]);
+      paymentJson.accountName = names[paymentJson.bankAccountId] || null;
+    }
+
     const fileName = `Money-Receipt-${receiptNoFor(payment)}.pdf`;
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `${req.query.inline ? 'inline' : 'attachment'}; filename="${fileName}"`);
     buildMoneyReceiptPdf({
-      payment: payment.toJSON(),
+      payment: paymentJson,
       installment: installment.toJSON(),
       installmentNo: index + 1,
       installmentCount: installments.length,
@@ -206,7 +267,7 @@ router.get('/:id', auth, async (req, res) => {
   try {
     const sale = await FlatSale.findByPk(req.params.id, { include: includeAll });
     if (!sale) return res.status(404).json({ message: 'Not found' });
-    res.json(sale);
+    res.json(await attachSalePaymentAccounts(sale));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -218,7 +279,7 @@ router.post('/', auth, async (req, res) => {
       code, date, bookingNo, project, site, flat, customer,
       collectionOfficer, salesBy, ledger, attachment,
       rate, parking, utilityCharge, otherCost, discount,
-      bookingMoney, paymentMethod, chequeReceiptNo, installments,
+      bookingMoney, paymentMethod, chequeReceiptNo, chequeDate, bankAccountId, installments,
     } = req.body;
 
     if (!project || !flat || !customer) {
@@ -251,6 +312,14 @@ router.post('/', auth, async (req, res) => {
     const grandTotal = subtotal + numParking + numUtility + numOther - numDiscount;
     const numBooking = Number(bookingMoney) || 0;
     const due = grandTotal - numBooking;
+    const receipt = await prepareSaleReceipt({
+      paymentMethod,
+      bankAccountId,
+      amount: numBooking,
+      chequeReceiptNo,
+      chequeDate,
+      requireAccount: numBooking > 0,
+    });
 
     const sale = await FlatSale.create({
       code: code || generateCode(),
@@ -268,8 +337,10 @@ router.post('/', auth, async (req, res) => {
       otherCost: numOther, discount: numDiscount,
       subtotal, grandTotal,
       bookingMoney: numBooking,
-      paymentMethod: paymentMethod || 'Cash',
-      chequeReceiptNo,
+      paymentMethod: receipt.paymentMethod,
+      chequeReceiptNo: receipt.chequeReceiptNo,
+      chequeDate: receipt.chequeDate,
+      bankAccountId: receipt.bankAccountId,
       paid: numBooking,
       due: Math.max(0, due),
       status: shouldMarkSold(due) ? 'Sold' : 'Booked',
@@ -280,15 +351,15 @@ router.post('/', auth, async (req, res) => {
         await FlatSaleInstallment.create({ ...inst, flatSaleId: sale.id });
       }
     }
-    await safeSync('flatSale', () => syncFlatSale(sale, { addedBy: req.user?.name }));
+    await syncFlatSale(sale, { addedBy: req.user?.name });
 
     flatDoc.status = shouldMarkSold(due) ? 'Sold' : 'Booked';
     await flatDoc.save();
 
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
-    res.status(201).json(populated);
+    res.status(201).json(await attachSalePaymentAccounts(populated));
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 
@@ -320,7 +391,7 @@ router.put('/:id', auth, async (req, res) => {
       'date', 'bookingNo', 'project', 'site', 'flat', 'customer',
       'collectionOfficer', 'salesBy', 'ledger', 'attachment', 'size',
       'rate', 'parking', 'utilityCharge', 'otherCost', 'discount',
-      'bookingMoney', 'paymentMethod', 'chequeReceiptNo',
+      'bookingMoney', 'paymentMethod', 'chequeReceiptNo', 'chequeDate', 'bankAccountId',
     ];
     fields.forEach((key) => {
       if (req.body[key] !== undefined) {
@@ -349,6 +420,21 @@ router.put('/:id', auth, async (req, res) => {
     sale.paid = totals.paid;
     sale.due = totals.due;
 
+    if (Number(sale.bookingMoney) > 0) {
+      const receipt = await prepareSaleReceipt({
+        paymentMethod: sale.paymentMethod,
+        bankAccountId: sale.bankAccountId,
+        amount: sale.bookingMoney,
+        chequeReceiptNo: sale.chequeReceiptNo,
+        chequeDate: sale.chequeDate,
+        requireAccount: true,
+      });
+      sale.paymentMethod = receipt.paymentMethod;
+      sale.bankAccountId = receipt.bankAccountId;
+      sale.chequeReceiptNo = receipt.chequeReceiptNo;
+      sale.chequeDate = receipt.chequeDate;
+    }
+
     await sale.save();
     if (previousFlatId && String(previousFlatId) !== String(sale.flatId)) {
       await Flat.update({ status: 'Available' }, { where: { id: previousFlatId } });
@@ -360,11 +446,11 @@ router.put('/:id', auth, async (req, res) => {
       }
     }
     await markSoldIfPaid(sale);
-    await safeSync('flatSale', () => syncFlatSale(sale, { addedBy: req.user?.name }));
+    await syncFlatSale(sale, { addedBy: req.user?.name });
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
-    res.json(populated);
+    res.json(await attachSalePaymentAccounts(populated));
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 
@@ -374,7 +460,7 @@ router.delete('/:id', auth, async (req, res) => {
     if (!sale) return res.status(404).json({ message: 'Not found' });
 
     const flatId = sale.flatId;
-    await safeSync('flatSale', () => unpost('flatSale', sale.id));
+    await unpost('flatSale', sale.id);
     await sale.destroy();
 
     if (flatId) {

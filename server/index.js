@@ -22,6 +22,7 @@ const sequelize = require('./config/db');
 const createSuperAdmin = require('./seed/createSuperAdmin');
 const removeProjectTypeMigration = require('./utils/removeProjectTypeMigration');
 const { ensureBillPaymentAccountColumn } = require('./utils/ensureBillPaymentAccount');
+const { ensureSalePaymentAccountColumns } = require('./utils/ensureSalePaymentAccount');
 const { init: initSocket } = require('./utils/socket');
 
 const app = express();
@@ -101,6 +102,7 @@ sequelize.authenticate()
     await sequelize.sync();
     await removeProjectTypeMigration();
     await ensureBillPaymentAccountColumn();
+    await ensureSalePaymentAccountColumns();
     await createSuperAdmin();
   })
   .catch((err) => {

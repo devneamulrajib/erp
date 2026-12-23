@@ -20,6 +20,10 @@ const LandSale = sequelize.define('LandSale', {
   nextCollectionDate: { type: DataTypes.STRING(10), allowNull: true },
   note: { type: DataTypes.TEXT, allowNull: true },
   crmClientId: { type: DataTypes.INTEGER, allowNull: true },
+  paymentMethod: { type: DataTypes.STRING(20), allowNull: true, defaultValue: 'Cash' },
+  bankAccountId: { type: DataTypes.INTEGER, allowNull: true },
+  chequeReceiptNo: { type: DataTypes.STRING, allowNull: true },
+  chequeDate: { type: DataTypes.STRING(10), allowNull: true },
 }, {
   tableName: 'land_sales',
   timestamps: true,

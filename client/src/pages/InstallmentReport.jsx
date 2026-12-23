@@ -345,7 +345,7 @@ export default function InstallmentReport() {
                       <table className="min-w-full text-sm">
                         <thead className="text-slate-500">
                           <tr>
-                            {['Date', 'Unit', 'Project', 'Amount', 'Collected', 'Due', 'Status', ''].map((h) => (
+                            {['Date', 'Unit', 'Project', 'Amount', 'Collected', 'Due', 'Status', 'Last collection', ''].map((h) => (
                               <th key={h} className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide">{h}</th>
                             ))}
                           </tr>
@@ -368,6 +368,11 @@ export default function InstallmentReport() {
                                       : overdue ? 'bg-rose-100 text-rose-800'
                                         : 'bg-amber-50 text-amber-800'
                                   }`}>{status}</span>
+                                </td>
+                                <td className="px-3 py-2 text-xs text-slate-600">
+                                  {r.lastPaymentMethod
+                                    ? `${r.lastPaymentMethod}${r.lastAccountName ? ` · ${r.lastAccountName}` : ''}`
+                                    : '—'}
                                 </td>
                                 <td className="space-x-2 whitespace-nowrap px-3 py-2 text-right">
                                   {num(r.recovered) > 0 ? (
