@@ -290,7 +290,7 @@ export default function FlatSaleForm() {
         bookingMoney: num(bookingMoney),
         crmClientId: crmClientId || null,
         paymentMethod,
-        bankAccountId: num(bookingMoney) > 0 ? Number(bankAccountId) : null,
+        bankAccountId: bankAccountId ? Number(bankAccountId) : null,
         chequeReceiptNo,
         chequeDate: paymentMethod === 'Cheque' ? chequeDate : '',
         installments: installments.map((r) => ({ date: r.date, type: r.type || 'Installment', amount: num(r.amount) })),
@@ -458,7 +458,7 @@ export default function FlatSaleForm() {
                 onChequeNoChange={setChequeReceiptNo}
                 chequeDate={chequeDate}
                 onChequeDateChange={setChequeDate}
-                showAccount={num(bookingMoney) > 0}
+                showAccount
                 inputClass={inputClass}
                 Field={Field}
                 accountError={triedSave ? fieldErrors.bankAccountId || fieldErrors.chequeReceiptNo : undefined}

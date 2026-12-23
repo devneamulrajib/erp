@@ -223,6 +223,17 @@ router.post('/', auth, canSell, async (req, res) => {
     const receivedNow = round2(body.receivedNow || 0);
     if (receivedNow - salePrice > 0.009) return res.status(400).json({ message: 'Money received now is higher than the sale price' });
 
+    const pendingReceipt = receivedNow > 0 ? null : await prepareSaleReceipt({
+      paymentMethod: body.paymentMethod,
+      method: body.method,
+      bankAccountId: body.bankAccountId,
+      amount: 0,
+      chequeReceiptNo: body.chequeReceiptNo || body.receiptNo || body.referenceNo,
+      receiptNo: body.receiptNo,
+      chequeDate: body.chequeDate,
+      requireAccount: false,
+    });
+
     const sale = await LandSale.create({
       code: await nextCode(),
       projectId: project.id,
@@ -239,6 +250,10 @@ router.post('/', auth, canSell, async (req, res) => {
       status: 'agreed',
       nextCollectionDate: ymd(body.nextCollectionDate) || null,
       note: body.note || '',
+      paymentMethod: pendingReceipt?.paymentMethod || body.paymentMethod || 'Cash',
+      bankAccountId: pendingReceipt?.bankAccountId || null,
+      chequeReceiptNo: pendingReceipt?.chequeReceiptNo || '',
+      chequeDate: pendingReceipt?.chequeDate || null,
     });
 
     let accountingError = null;

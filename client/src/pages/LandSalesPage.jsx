@@ -268,30 +268,28 @@ export default function LandSalesPage() {
             <Field label="Received now" hint="Leave 0 if they will pay later.">
               <input className={inputClass} inputMode="decimal" value={form.receivedNow} onChange={(e) => set('receivedNow', e.target.value)} />
             </Field>
-            {Number(form.receivedNow) > 0 ? (
-              <div className="col-span-2 space-y-3">
-                <CompanyAccountPaymentFields
-                  method={form.paymentMethod}
-                  onMethodChange={(paymentMethod) => setForm((f) => ({
-                    ...f,
-                    paymentMethod,
-                    bankAccountId: defaultAccountId(accounts, paymentMethod),
-                    chequeReceiptNo: '',
-                    chequeDate: '',
-                  }))}
-                  accountId={form.bankAccountId}
-                  onAccountChange={(bankAccountId) => set('bankAccountId', bankAccountId)}
-                  accounts={accounts}
-                  accountsError={accountsError}
-                  chequeNo={form.chequeReceiptNo}
-                  onChequeNoChange={(chequeReceiptNo) => set('chequeReceiptNo', chequeReceiptNo)}
-                  chequeDate={form.chequeDate}
-                  onChequeDateChange={(chequeDate) => set('chequeDate', chequeDate)}
-                  showAccount
-                  inputClass={inputClass}
-                />
-              </div>
-            ) : null}
+            <div className="col-span-2 space-y-3">
+              <CompanyAccountPaymentFields
+                method={form.paymentMethod}
+                onMethodChange={(paymentMethod) => setForm((f) => ({
+                  ...f,
+                  paymentMethod,
+                  bankAccountId: defaultAccountId(accounts, paymentMethod),
+                  chequeReceiptNo: '',
+                  chequeDate: '',
+                }))}
+                accountId={form.bankAccountId}
+                onAccountChange={(bankAccountId) => set('bankAccountId', bankAccountId)}
+                accounts={accounts}
+                accountsError={accountsError}
+                chequeNo={form.chequeReceiptNo}
+                onChequeNoChange={(chequeReceiptNo) => set('chequeReceiptNo', chequeReceiptNo)}
+                chequeDate={form.chequeDate}
+                onChequeDateChange={(chequeDate) => set('chequeDate', chequeDate)}
+                showAccount
+                inputClass={inputClass}
+              />
+            </div>
             <Field label="Sale date">
               <input className={inputClass} type="date" value={form.date} onChange={(e) => set('date', e.target.value)} />
             </Field>

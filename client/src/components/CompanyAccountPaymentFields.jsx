@@ -10,6 +10,15 @@ import {
 
 export const SALE_PAY_METHODS = ['Cash', 'Bank', 'Cheque'];
 
+function asAccountList(data) {
+  if (Array.isArray(data)) return data;
+  if (!data || typeof data !== 'object') return [];
+  for (const key of ['accounts', 'rows', 'allAccounts', 'data']) {
+    if (Array.isArray(data[key])) return data[key];
+  }
+  return [];
+}
+
 export function useCompanyAccounts(endpoint) {
   const [accounts, setAccounts] = useState([]);
   const [accountsError, setAccountsError] = useState('');
@@ -19,7 +28,7 @@ export function useCompanyAccounts(endpoint) {
     setLoadingAccounts(true);
     try {
       const res = await api.get(endpoint);
-      const list = Array.isArray(res.data) ? res.data : [];
+      const list = asAccountList(res.data);
       setAccounts(list);
       setAccountsError('');
       return list;
