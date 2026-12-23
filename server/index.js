@@ -21,6 +21,7 @@ const path = require('path');
 const sequelize = require('./config/db');
 const createSuperAdmin = require('./seed/createSuperAdmin');
 const removeProjectTypeMigration = require('./utils/removeProjectTypeMigration');
+const { ensureBillPaymentAccountColumn } = require('./utils/ensureBillPaymentAccount');
 const { init: initSocket } = require('./utils/socket');
 
 const app = express();
@@ -99,6 +100,7 @@ sequelize.authenticate()
     console.log('MySQL connected successfully.');
     await sequelize.sync();
     await removeProjectTypeMigration();
+    await ensureBillPaymentAccountColumn();
     await createSuperAdmin();
   })
   .catch((err) => {

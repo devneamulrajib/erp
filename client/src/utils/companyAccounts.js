@@ -1,4 +1,4 @@
-// Helpers for our listed Bank / Cash in Hand accounts on investor payment forms.
+// Helpers for listed Bank / Cash in Hand accounts on payment forms.
 
 export const formatAccountMoney = (amount) => `৳ ${Number(amount || 0).toLocaleString('en-IN')}`;
 
@@ -36,4 +36,15 @@ export function accountOptionLabel(account) {
   if (account.accountNumber) parts.push(account.accountNumber);
   parts.push(balance);
   return parts.join(' · ');
+}
+
+export function payFromOptionLabel(account) {
+  if (!account) return '';
+  const balance = formatAccountMoney(account.currentBalance);
+  if (isCashAccount(account)) {
+    return `${account.name} — Available: ${balance}`;
+  }
+  const bank = account.bankName || account.name;
+  const number = account.accountNumber ? ` (${account.accountNumber})` : '';
+  return `${bank}${number} — Available: ${balance}`;
 }

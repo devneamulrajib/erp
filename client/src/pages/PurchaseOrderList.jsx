@@ -13,6 +13,19 @@ import {
   PlusCircle, SlidersHorizontal, ChevronDown, X, ListFilter, ClipboardList, Search,
   Wallet, Eye, Pencil, Truck, FileText, Trash2, Paperclip, CheckCircle2, Plus, Banknote,
 } from 'lucide-react';
+import {
+  accountsForMethod,
+  defaultAccountId,
+  findAccount,
+  formatAccountMoney,
+  payFromOptionLabel,
+} from '../utils/companyAccounts';
+
+const PAY_METHODS = [
+  ['Cash', 'Cash'],
+  ['Bank', 'Bank'],
+  ['Cheque', 'Cheque'],
+];
 
 function num(v) { return Number(v) || 0; }
 
@@ -286,24 +299,48 @@ function PurchaseOrderOverviewModal({ orderId, initialRow, onClose, onEdit }) {
 }
 
 /* Invoice + payment popup — view the auto-generated bill, its line items,
-   totals breakdown, payment history, and record a new payment right here
-   (Cash, Bank, Cheque, bKash, Nagad — free-text method, so anything works). */
+   totals breakdown, payment history, and record a payment from a listed
+   Cash in Hand or Bank account. */
 function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
   const [bill, setBill] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [accounts, setAccounts] = useState([]);
+  const [accountsError, setAccountsError] = useState('');
 
   const [payMethod, setPayMethod] = useState('Cash');
-  const [payIsCheque, setPayIsCheque] = useState(false);
+  const [payAccountId, setPayAccountId] = useState('');
   const [payChequeNo, setPayChequeNo] = useState('');
   const [payDate, setPayDate] = useState(new Date().toISOString().slice(0, 10));
   const [payAmount, setPayAmount] = useState('');
 
+  function loadAccounts() {
+    return api.get('/bill/company-accounts')
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : [];
+        setAccounts(list);
+        setAccountsError('');
+        setPayAccountId((current) => {
+          const stillValid = list.some((account) => String(account.id) === String(current)
+            && accountsForMethod(list, payMethod).some((row) => String(row.id) === String(current)));
+          return stillValid ? current : defaultAccountId(list, payMethod);
+        });
+        return list;
+      })
+      .catch(() => {
+        setAccounts([]);
+        setAccountsError('Could not load Bank & Cash accounts');
+        return [];
+      });
+  }
+
   function load() {
     setLoading(true);
-    api.get(`/bill/${billId}`)
-      .then((res) => setBill(res.data))
+    Promise.all([
+      api.get(`/bill/${billId}`).then((res) => setBill(res.data)),
+      loadAccounts(),
+    ])
       .catch(() => setError('Failed to load invoice'))
       .finally(() => setLoading(false));
   }
@@ -318,6 +355,24 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
   const isPaid = payState === 'Paid';
   const paidPct = grandTotal > 0 ? Math.min(100, Math.round((paidSoFar / grandTotal) * 100)) : 0;
   const remainingAfter = Math.max(due - num(payAmount), 0);
+  const methodAccounts = accountsForMethod(accounts, payMethod);
+  const selectedAccount = findAccount(accounts, payAccountId);
+  const available = selectedAccount ? num(selectedAccount.currentBalance) : 0;
+  const overAvailable = num(payAmount) > 0 && selectedAccount && num(payAmount) > available + 0.001;
+  const missingAccount = !payAccountId || !selectedAccount;
+  const missingCheque = payMethod === 'Cheque' && !String(payChequeNo || '').trim();
+  const canSubmit = !submitting
+    && num(payAmount) > 0
+    && num(payAmount) <= due + 0.001
+    && !missingAccount
+    && !overAvailable
+    && !missingCheque;
+
+  function changePayMethod(method) {
+    setPayMethod(method);
+    setPayAccountId(defaultAccountId(accounts, method));
+    if (method !== 'Cheque') setPayChequeNo('');
+  }
 
   // Running balance after each payment (history is in the order recorded)
   let running = grandTotal;
@@ -336,6 +391,20 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
       setError(`Payment can't be more than the due amount (৳${due.toLocaleString()})`);
       return;
     }
+    if (missingAccount) {
+      setError(payMethod === 'Cash'
+        ? 'Choose the Cash in Hand account to pay from'
+        : 'Choose the bank account to pay from');
+      return;
+    }
+    if (overAvailable) {
+      setError(`Selected account only has ${formatAccountMoney(available)} available`);
+      return;
+    }
+    if (missingCheque) {
+      setError('Enter the cheque number');
+      return;
+    }
     setSubmitting(true);
     setError('');
     try {
@@ -346,14 +415,16 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
         chequeReceiptNo: p.chequeReceiptNo,
         amount: p.amount,
         date: p.date,
+        bankAccountId: p.bankAccountId || null,
       }));
       const newPayment = {
         transactionId: genTxnId(),
         paymentMethod: payMethod,
-        isCheque: payIsCheque,
+        isCheque: payMethod === 'Cheque',
         chequeReceiptNo: payChequeNo,
         amount: num(payAmount),
         date: payDate,
+        bankAccountId: Number(payAccountId),
       };
 
       // Resend VAT/AIT/interest fields as-is — the PUT /bill/:id route
@@ -365,12 +436,14 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
         aitIncluded: bill.aitIncluded,
         aitPercent: bill.aitPercent,
         interestRate: bill.interestRate,
+        requireCompanyAccount: true,
         payments: [...existingPayments, newPayment],
       });
 
       setBill(res.data);
       setPayChequeNo('');
       setPayAmount('');
+      await loadAccounts();
       onPaymentRecorded(orderId);
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Failed to record payment');
@@ -451,7 +524,8 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
                   <thead>
                     <tr className="bg-slate-50 text-slate-500">
                       <th className="text-left px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Method</th>
-                      <th className="text-left px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Cheque No</th>
+                      <th className="text-left px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Account</th>
+                      <th className="text-left px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Cheque / Receipt No</th>
                       <th className="text-right px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Amount</th>
                       <th className="text-right px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Balance Due</th>
                       <th className="text-left px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Date</th>
@@ -459,11 +533,12 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {historyRows.length === 0 ? (
-                      <tr><td colSpan={5} className="text-center py-6 text-slate-400">No payments recorded yet</td></tr>
+                      <tr><td colSpan={6} className="text-center py-6 text-slate-400">No payments recorded yet</td></tr>
                     ) : (
                       historyRows.map((p, i) => (
                         <tr key={p.id || i}>
-                          <td className="px-3 py-2 text-slate-700">{p.paymentMethod}</td>
+                          <td className="px-3 py-2 text-slate-700">{p.paymentMethod}{p.isCheque && p.paymentMethod !== 'Cheque' ? ' · Cheque' : ''}</td>
+                          <td className="px-3 py-2 text-slate-600">{p.accountName || '—'}</td>
                           <td className="px-3 py-2 text-slate-500">{p.chequeReceiptNo || '—'}</td>
                           <td className="px-3 py-2 text-right font-medium text-emerald-700">৳{num(p.amount).toLocaleString()}</td>
                           <td className={`px-3 py-2 text-right font-medium ${p.balance > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>৳{p.balance.toLocaleString()}</td>
@@ -482,16 +557,68 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
                 <div className={`${labelCls} mb-3 flex items-center gap-1.5`}>
                   <Banknote size={13} className="text-slate-400" /> Record Payment
                 </div>
-                <div className="grid grid-cols-2 gap-3 mb-3">
-                  <div>
-                    <label className={labelCls}>Method</label>
-                    <div className="flex items-center gap-2">
-                      <input value={payMethod} onChange={(e) => setPayMethod(e.target.value)}
-                        placeholder="Cash / Bank / bKash / Nagad" className={`${inputCls} flex-1`} />
-                    </div>
-                    <label className="flex items-center gap-1.5 text-xs text-slate-500 mt-1.5">
-                      <input type="checkbox" checked={payIsCheque} onChange={(e) => setPayIsCheque(e.target.checked)} className="accent-indigo-600" /> This is a cheque
+                <div className="mb-3">
+                  <label className={labelCls}>Payment Method</label>
+                  <div role="radiogroup" aria-label="Payment method" className="grid grid-cols-3 gap-2">
+                    {PAY_METHODS.map(([key, label]) => {
+                      const on = payMethod === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          onClick={() => changePayMethod(key)}
+                          className={`rounded-lg border px-2 py-2 text-sm font-semibold transition ${
+                            on
+                              ? 'border-indigo-600 bg-indigo-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                  <div className="sm:col-span-2">
+                    <label className={labelCls}>
+                      {payMethod === 'Cash' ? 'Pay from Cash account' : 'Pay from Bank account'}
                     </label>
+                    <select
+                      value={payAccountId}
+                      onChange={(e) => setPayAccountId(e.target.value)}
+                      className={inputCls}
+                    >
+                      <option value="">
+                        {payMethod === 'Cash' ? 'Choose Cash in Hand' : 'Choose bank account'}
+                      </option>
+                      {methodAccounts.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {payFromOptionLabel(account)}
+                        </option>
+                      ))}
+                    </select>
+                    {accountsError && (
+                      <p className="text-[11px] mt-1.5 text-rose-600">{accountsError}</p>
+                    )}
+                    {!accountsError && methodAccounts.length === 0 && (
+                      <p className="text-[11px] mt-1.5 text-amber-700">
+                        {payMethod === 'Cash'
+                          ? 'Add a Cash in Hand account under Accounting → Bank & Cash Accounts.'
+                          : 'Add a bank account under Accounting → Bank & Cash Accounts.'}
+                      </p>
+                    )}
+                    {selectedAccount && (
+                      <p className={`mt-1.5 inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                        available > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'
+                      }`}>
+                        Available balance: {formatAccountMoney(available)}
+                        {available <= 0 ? ' — this account has no funds to pay from' : ''}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <div className="flex items-center justify-between">
@@ -507,22 +634,31 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
                       {num(payAmount) > 0
                         ? (num(payAmount) > due
                           ? <span className="text-rose-600">More than the due amount</span>
-                          : <>Remaining after this payment: <span className={remainingAfter > 0 ? 'text-rose-600 font-medium' : 'text-emerald-600 font-medium'}>৳{remainingAfter.toLocaleString()}</span></>)
+                          : overAvailable
+                            ? <span className="text-rose-600">Selected account only has {formatAccountMoney(available)} available</span>
+                            : <>Remaining after this payment: <span className={remainingAfter > 0 ? 'text-rose-600 font-medium' : 'text-emerald-600 font-medium'}>৳{remainingAfter.toLocaleString()}</span></>)
                         : <>Partial payments are fine — pay any amount up to ৳{due.toLocaleString()}.</>}
                     </p>
-                  </div>
-                  <div>
-                    <label className={labelCls}>Cheque / Receipt No</label>
-                    <input value={payChequeNo} onChange={(e) => setPayChequeNo(e.target.value)} className={inputCls} />
                   </div>
                   <div>
                     <label className={labelCls}>Date</label>
                     <input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} className={inputCls} />
                   </div>
+                  {payMethod !== 'Cash' && (
+                    <div className={payMethod === 'Cheque' ? '' : 'sm:col-span-2'}>
+                      <label className={labelCls}>{payMethod === 'Cheque' ? 'Cheque No' : 'Cheque / Receipt No'}</label>
+                      <input
+                        value={payChequeNo}
+                        onChange={(e) => setPayChequeNo(e.target.value)}
+                        className={inputCls}
+                        placeholder={payMethod === 'Cheque' ? 'Cheque number' : 'Optional reference'}
+                      />
+                    </div>
+                  )}
                 </div>
                 <button
                   type="submit"
-                  disabled={submitting || num(payAmount) <= 0 || num(payAmount) > due}
+                  disabled={!canSubmit}
                   className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold px-5 py-2.5 rounded-lg disabled:opacity-50 transition-colors"
                 >
                   <Plus size={14} /> {submitting ? 'Recording…' : 'Record Payment'}

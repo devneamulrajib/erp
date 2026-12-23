@@ -11,6 +11,8 @@ const {
   round2,
 } = require('./doubleEntry');
 const { resolveProjectLink } = require('./projectLink');
+const { inferAccountType } = require('./cashFlow');
+const { wireLedger } = require('./bankCashLedger');
 
 const load = (name) => {
   try {
@@ -117,6 +119,32 @@ async function cashAccount(method) {
   return ensureAccount({ name: 'Cash in Hand', hints: ['Cash', 'Asset'], codePrefix: 'CSH' });
 }
 
+// When a payment names a listed Bank / Cash in Hand account, post against
+// that account's ledger and bankId so Bank & Cash Accounts deducts it.
+async function listedCashAccount(bankAccountId, method) {
+  if (bankAccountId && BankAccount) {
+    const bank = await BankAccount.findByPk(bankAccountId);
+    if (bank) {
+      await wireLedger(bank);
+      if (bank.chartOfAccountId && ChartOfAccount) {
+        const linked = await ChartOfAccount.findByPk(bank.chartOfAccountId);
+        if (linked) return { ledger: linked, bankId: bank.id };
+      }
+      const type = inferAccountType(bank);
+      const ledger = await ensureAccount({
+        name: bank.name,
+        hints: type === 'cash' ? ['Cash in Hand', 'Cash', 'Asset'] : ['Bank', 'Cash', 'Asset'],
+        codePrefix: type === 'cash' ? 'CSH' : 'BNK',
+      });
+      return { ledger, bankId: bank.id };
+    }
+  }
+  return {
+    ledger: await cashAccount(method),
+    bankId: await resolveBankId({ method }),
+  };
+}
+
 async function resolveBankId({ bankId, name, method } = {}) {
   if (!BankAccount) return null;
   if (bankId) {
@@ -148,7 +176,7 @@ async function resolveBankId({ bankId, name, method } = {}) {
 async function postPair({
   sourceType, sourceId, sourceKey, type, date, projectId, bankId, amount,
   debit, credit, narration, reference, addedBy, paymentMethod, contactId,
-  existingVoucherId, transaction,
+  existingVoucherId, transaction, ifCheque, chequeReceiptNo, chequeDate,
 }) {
   const value = round2(amount);
   if (!(value > 0) || !debit || !credit) {
@@ -177,6 +205,9 @@ async function postPair({
     paymentMethod,
     contactId,
     existingVoucherId,
+    ifCheque,
+    chequeReceiptNo,
+    chequeDate,
     status: 'approved',
     transaction,
   });
@@ -278,26 +309,31 @@ async function syncBill(bill, { addedBy, transaction } = {}) {
   const keep = new Set(['accrual']);
   const rows = payments.length ? payments : (round2(bill.paid) > 0 ? [{ id: 'paid', amount: bill.paid, date, paymentMethod: 'Cash' }] : []);
   for (const payment of rows) {
-    const cash = await cashAccount(payment.paymentMethod || payment.method);
+    const method = payment.paymentMethod || payment.method;
+    const listed = await listedCashAccount(payment.bankAccountId, method);
+    const cash = listed.ledger;
     const key = `pay:${payment.id}`;
     keep.add(key);
+    const cheque = !!(payment.isCheque || /cheque/i.test(String(method || '')));
     if (isSupplier) {
       await postPair({
         sourceType: 'bill', sourceId: bill.id, sourceKey: key,
         type: 'Payment', date: payment.date || date, projectId,
-        bankId: await resolveBankId({ method: payment.paymentMethod || payment.method }),
+        bankId: listed.bankId,
         amount: payment.amount, debit: contact, credit: cash,
         narration: `Payment for bill ${bill.code || bill.id}`,
-        reference: bill.code, addedBy, transaction,
+        reference: bill.code, addedBy, paymentMethod: method,
+        ifCheque: cheque, chequeReceiptNo: payment.chequeReceiptNo, transaction,
       });
     } else {
       await postPair({
         sourceType: 'bill', sourceId: bill.id, sourceKey: key,
         type: 'Receipt', date: payment.date || date, projectId,
-        bankId: await resolveBankId({ method: payment.paymentMethod || payment.method }),
+        bankId: listed.bankId,
         amount: payment.amount, debit: cash, credit: contact,
         narration: `Receipt for bill ${bill.code || bill.id}`,
-        reference: bill.code, addedBy, transaction,
+        reference: bill.code, addedBy, paymentMethod: method,
+        ifCheque: cheque, chequeReceiptNo: payment.chequeReceiptNo, transaction,
       });
     }
   }
@@ -691,6 +727,7 @@ module.exports = {
   resolveAccount,
   resolveBankId,
   cashAccount,
+  listedCashAccount,
   expenseShouldPost,
   approvedLike,
   syncPurchase,
