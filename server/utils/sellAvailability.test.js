@@ -5,6 +5,8 @@ const {
   buildAvailableInventory,
   filterAvailableInventory,
   remainingLandArea,
+  nextHoldStatus,
+  unitRate,
 } = require('./sellAvailability');
 
 const rajib = {
@@ -148,5 +150,66 @@ describe('sell available inventory', () => {
 
     const floor = filterAvailableInventory(inventory, { search: 'Floor 2' });
     assert.deepEqual(floor.items.map((i) => i.flatLandNo), ['A-201']);
+  });
+
+  it('returns rate, specs, totals, and inventory mix for the sell board', () => {
+    const inventory = buildAvailableInventory({
+      projects: [{ ...rajib, description: 'Ready flats' }],
+      flats: [
+        {
+          id: 1, projectId: 11, unit: 'Flat', flatLandNo: 'A-101', floorNumber: 1, block: 'A',
+          size: 1200, price: 7383, grandTotal: 8860000, status: 'Available',
+          bedroom: 3, bathroom: 3, facing: 'South', parking: 'Yes',
+        },
+        {
+          id: 2, projectId: 11, unit: 'Flat', flatLandNo: 'A-201', floorNumber: 2, block: 'A',
+          size: 1200, price: 7500, grandTotal: 9000000, status: 'Sold',
+        },
+        {
+          id: 3, projectId: 11, unit: 'Flat', flatLandNo: 'A-301', floorNumber: 3, block: 'A',
+          size: 1200, price: 7500, grandTotal: 9000000, status: 'Booked',
+        },
+      ],
+      landSales: [],
+    });
+
+    const flat = inventory.items[0];
+    assert.equal(flat.sizeLabel, '1,200 sft');
+    assert.equal(flat.rate, 7383);
+    assert.equal(flat.rateUnit, 'sft');
+    assert.equal(flat.bedroom, 3);
+    assert.equal(flat.facing, 'South');
+    assert.equal(flat.holdable, true);
+    assert.equal(flat.block, 'A');
+    assert.equal(inventory.totals.value, 8860000);
+    assert.equal(inventory.totals.startingPrice, 8860000);
+    assert.equal(inventory.inventory.available, 1);
+    assert.equal(inventory.inventory.sold, 1);
+    assert.equal(inventory.inventory.booked, 1);
+    assert.equal(inventory.projects[0].startingPrice, 8860000);
+    assert.equal(unitRate(8860000, 1200), 7383);
+  });
+
+  it('does not add whole-land cost on top of plot prices for the same project', () => {
+    const inventory = buildAvailableInventory({
+      projects: [plotLand],
+      flats: [
+        { id: 31, projectId: 23, unit: 'Land', flatLandNo: 'P-101', plotSize: 3, plotSizeUnit: 'Katha', grandTotal: 4000000, status: 'Available' },
+        { id: 33, projectId: 23, unit: 'Land', flatLandNo: 'P-103', plotSize: 2, plotSizeUnit: 'Katha', grandTotal: 3000000, status: 'Available' },
+      ],
+      landSales: [],
+    });
+    assert.equal(inventory.counts.land, 3);
+    assert.equal(inventory.totals.value, 7000000);
+    assert.equal(inventory.projects[0].availability.available, 3);
+    assert.equal(inventory.inventory.available, 3);
+  });
+
+  it('only allows Available to Hold and Hold back to Available', () => {
+    assert.deepEqual(nextHoldStatus('Available', true), { ok: true, status: 'Hold' });
+    assert.deepEqual(nextHoldStatus('Hold', false), { ok: true, status: 'Available' });
+    assert.equal(nextHoldStatus('Sold', true).ok, false);
+    assert.equal(nextHoldStatus('Booked', true).ok, false);
+    assert.equal(nextHoldStatus('Available', false).ok, false);
   });
 });

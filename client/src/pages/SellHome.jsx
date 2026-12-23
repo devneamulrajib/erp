@@ -77,7 +77,7 @@ export default function SellHome() {
         <KpiLink to="/inventory-module/installment-report?status=Overdue" label="Overdue" value={loading ? '—' : money(data?.overdue)} hint="Past the date" icon={CalendarClock} tone="amber" loading={loading} bar={<MiniBar value={data?.overdue} total={Number(data?.upcoming || 0) + Number(data?.overdue || 0)} color={KPI_TONE.amber.bar} />} />
       </div>
 
-      <AvailableInventory data={inventory} loading={inventoryLoading} />
+      <AvailableInventory data={inventory} loading={inventoryLoading} onRefresh={load} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className={`${cardClass} p-5`}>
