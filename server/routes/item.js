@@ -31,7 +31,12 @@ router.get('/', auth, async (req, res) => {
     const where = {};
     if (category) where.categoryId = category;
     if (brand) where.brandId = brand;
-    if (search) where.name = { [Op.like]: `%${search}%` };
+    if (search) {
+      where[Op.or] = [
+        { name: { [Op.like]: `%${search}%` } },
+        { code: { [Op.like]: `%${search}%` } },
+      ];
+    }
 
     const items = await listOrPage(Item, {
       where,
