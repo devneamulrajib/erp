@@ -170,6 +170,7 @@ function buildAvailableInventory({ projects = [], flats = [], landSales = [] } =
   (flats || []).forEach((flat) => {
     if (!isFlatAvailable(flat)) return;
     const project = projectById.get(Number(flat.projectId)) || flat.project || null;
+    if (project?.sellingFinishedAt) return;
     const land = isLandUnit(flat, project);
     const structure = inferFlatStructure(flat);
     const price = unitPrice(flat);
@@ -229,6 +230,7 @@ function buildAvailableInventory({ projects = [], flats = [], landSales = [] } =
 
   (projects || []).forEach((project) => {
     if (project.category !== 'Land') return;
+    if (project.sellingFinishedAt) return;
     const sales = salesByProject.get(Number(project.id)) || [];
     const soldStatus = soldStatusOf(project, sales);
     if (soldStatus === 'Sold') return;

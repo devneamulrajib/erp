@@ -63,13 +63,24 @@ export default function CompanyAccountPaymentFields({
   inputClass,
   Field,
   accountError,
+  purpose = 'receive',
+  preferAmount = 0,
 }) {
   const methodAccounts = accountsForMethod(accounts, method);
   const selected = findAccount(accounts, accountId);
 
+  function pickAccount(next) {
+    if (Number(preferAmount) > 0) {
+      const funded = accountsForMethod(accounts, next)
+        .find((account) => Number(account.currentBalance) + 0.001 >= Number(preferAmount));
+      if (funded) return String(funded.id);
+    }
+    return defaultAccountId(accounts, next);
+  }
+
   function changeMethod(next) {
     onMethodChange(next);
-    onAccountChange(defaultAccountId(accounts, next));
+    onAccountChange(pickAccount(next));
     if (next === 'Cash') {
       onChequeNoChange?.('');
       onChequeDateChange?.('');
@@ -109,7 +120,10 @@ export default function CompanyAccountPaymentFields({
     </div>
   );
 
-  const accountLabel = method === 'Cash' ? 'Receive into Cash in Hand' : 'Receive into bank account';
+  const paying = purpose === 'pay';
+  const accountLabel = paying
+    ? (method === 'Cash' ? 'Pay from Cash in Hand' : 'Pay from bank account')
+    : (method === 'Cash' ? 'Receive into Cash in Hand' : 'Receive into bank account');
   const accountSelect = (
     <>
       <select

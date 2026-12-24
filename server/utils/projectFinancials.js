@@ -516,6 +516,9 @@ async function projectFinancials(id, query = {}) {
       category: project.category === 'Land' ? 'Land' : 'Building',
       location: project.location, status: project.status,
       projectManager: project.projectManager, startDate: project.startDate, endDate: project.endDate, budget,
+      closedAt: project.closedAt || null,
+      workFinishedAt: project.workFinishedAt || null,
+      sellingFinishedAt: project.sellingFinishedAt || null,
     },
     range: { from: query.from || null, to: query.to || null },
     labels: {

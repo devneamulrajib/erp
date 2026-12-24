@@ -29,6 +29,7 @@ router.get('/available', auth, async (req, res) => {
         attributes: [
           'id', 'name', 'code', 'category', 'location', 'areaValue', 'areaUnit',
           'purchasePrice', 'status', 'description', 'dealNote', 'floors', 'blocks',
+          'sellingFinishedAt',
         ],
         raw: true,
       }).catch(() => []) : [],
@@ -62,6 +63,13 @@ router.put('/units/:id/hold', auth, async (req, res) => {
     const release = req.body?.hold === false || req.body?.hold === 'false' || req.body?.release === true;
     const next = nextHoldStatus(flat.status, !release);
     if (!next.ok) return res.status(400).json({ message: next.message });
+    if (!release) {
+      try {
+        await require('../utils/projectMilestones').assertSellingOpen(flat.projectId);
+      } catch (err) {
+        return res.status(err.status || 409).json({ message: err.message });
+      }
+    }
     flat.status = next.status;
     await flat.save();
     res.json({

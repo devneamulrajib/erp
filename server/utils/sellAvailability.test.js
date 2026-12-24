@@ -62,6 +62,15 @@ function flatsForRajib() {
 }
 
 describe('sell available inventory', () => {
+  it('hides remaining units when selling is finished on the project', () => {
+    const inventory = buildAvailableInventory({
+      projects: [{ ...rajib, sellingFinishedAt: '2026-12-24' }],
+      flats: flatsForRajib(),
+      landSales: [],
+    });
+    assert.equal(inventory.items.filter((i) => i.projectId === 11).length, 0);
+  });
+
   it('lists only Available flats and skips booked, sold, and hold units', () => {
     const inventory = buildAvailableInventory({
       projects: [rajib],

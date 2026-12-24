@@ -300,6 +300,11 @@ router.post('/', auth, async (req, res) => {
     if (!isFlatAvailable(flatDoc)) {
       return res.status(409).json({ message: 'This flat/unit is not available and cannot be sold again' });
     }
+    try {
+      await require('../utils/projectMilestones').assertSellingOpen(flatDoc.projectId || project);
+    } catch (err) {
+      return res.status(err.status || 409).json({ message: err.message });
+    }
     const size = flatDoc.size;
 
     const numRate = Number(rate) || 0;

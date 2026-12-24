@@ -190,6 +190,11 @@ router.post('/', auth, canSell, async (req, res) => {
     if (!project || project.category !== 'Land') {
       return res.status(400).json({ message: 'Choose a land project to sell' });
     }
+    try {
+      await require('../utils/projectMilestones').assertSellingOpen(project.id);
+    } catch (err) {
+      return res.status(err.status || 409).json({ message: err.message });
+    }
     const salePrice = round2(body.salePrice);
     if (!(salePrice > 0)) return res.status(400).json({ message: 'Add the sale price' });
     const whole = body.whole === true || body.whole === 'true';

@@ -23,6 +23,7 @@ const createSuperAdmin = require('./seed/createSuperAdmin');
 const removeProjectTypeMigration = require('./utils/removeProjectTypeMigration');
 const { ensureBillPaymentAccountColumn } = require('./utils/ensureBillPaymentAccount');
 const { ensureSalePaymentAccountColumns } = require('./utils/ensureSalePaymentAccount');
+const { ensureProjectCloseoutColumns } = require('./utils/ensureProjectCloseout');
 const { repairMismatchedBillTotals } = require('./utils/repairBillTotals');
 const { init: initSocket } = require('./utils/socket');
 
@@ -104,6 +105,7 @@ sequelize.authenticate()
     await removeProjectTypeMigration();
     await ensureBillPaymentAccountColumn();
     await ensureSalePaymentAccountColumns();
+    await ensureProjectCloseoutColumns();
     try {
       await repairMismatchedBillTotals();
     } catch (err) {

@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Building2,
+  Download,
   FileText,
   Landmark,
   Package,
@@ -25,7 +26,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { getProjectOverview } from '../api/project';
+import { downloadProjectCloseoutReport, getProjectOverview } from '../api/project';
 import {
   EmptyState,
   ErrorBanner,
@@ -40,6 +41,8 @@ import {
   shortDate,
 } from '../components/inventory/AdjustmentKit';
 import DeleteProjectModal from '../components/DeleteProjectModal';
+import ProjectCloseoutModal from '../components/ProjectCloseoutModal';
+import ProjectMilestoneModal from '../components/ProjectMilestoneModal';
 import ProjectCostingView from './ProjectCostingView';
 
 const money = (v) => `${Number(v) < 0 ? '-' : ''}\u09f3${Math.abs(Number(v) || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
@@ -60,6 +63,8 @@ const STATUS_PILL = {
   Active: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200',
   Complete: 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
   Completed: 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
+  'Work finished': 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
+  'Selling finished': 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
   'On Proposed': 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
   Inactive: 'bg-stone-100 text-slate-600 ring-1 ring-stone-200',
   Available: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200',
@@ -170,6 +175,10 @@ export default function Project360Page() {
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [pendingDelete, setPendingDelete] = useState(false);
+  const [closeoutOpen, setCloseoutOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [downloading, setDownloading] = useState('');
+  const [milestoneKind, setMilestoneKind] = useState('');
 
   const setParam = (key, value) => {
     const next = new URLSearchParams(params);
@@ -242,6 +251,82 @@ export default function Project360Page() {
             Project P&L
           </Link>
         )}
+        {project.id && !/complete/i.test(project.status || '') && (
+          project.workFinishedAt ? (
+            <button type="button" className={btnOutline} onClick={() => setMilestoneKind('reopen-work')}>
+              Reopen work
+            </button>
+          ) : (
+            <button type="button" className={btnOutline} onClick={() => setMilestoneKind('work')}>
+              Mark work finished
+            </button>
+          )
+        )}
+        {project.id && !/complete/i.test(project.status || '') && (
+          project.sellingFinishedAt ? (
+            <button type="button" className={btnOutline} onClick={() => setMilestoneKind('reopen-selling')}>
+              Reopen selling
+            </button>
+          ) : (
+            <button type="button" className={btnOutline} onClick={() => setMilestoneKind('selling')}>
+              Mark selling finished
+            </button>
+          )
+        )}
+        {project.id && (
+          <button
+            type="button"
+            className={project.workFinishedAt && project.sellingFinishedAt ? btnPrimary : btnOutline}
+            onClick={() => setCloseoutOpen(true)}
+          >
+            Close project
+          </button>
+        )}
+        {project.id && (
+          <div className="relative">
+            <button type="button" className={btnOutline} onClick={() => setDownloadOpen((v) => !v)}>
+              <Download className="size-4" />
+              Download report
+            </button>
+            {downloadOpen && (
+              <div className="absolute right-0 z-20 mt-1 w-44 rounded-lg border border-stone-200 bg-white py-1 shadow-xs">
+                {['pdf', 'xlsx'].map((format) => (
+                  <button
+                    key={format}
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-stone-50"
+                    disabled={!!downloading}
+                    onClick={async () => {
+                      setDownloading(format);
+                      setDownloadOpen(false);
+                      try {
+                        const res = await downloadProjectCloseoutReport(id, format, {
+                          ...(from ? { from } : {}),
+                          ...(to ? { to } : {}),
+                        });
+                        const blob = new Blob([res.data], {
+                          type: format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${(project.name || 'project').replace(/[^\w-]+/g, '-')}-closeout.${format}`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      } catch (err) {
+                        setError(err.response?.data?.message || 'Could not download the project report.');
+                      } finally {
+                        setDownloading('');
+                      }
+                    }}
+                  >
+                    {downloading === format ? 'Preparing…' : (format === 'pdf' ? 'PDF report' : 'Excel workbook')}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {project.id && (
           <button
             type="button"
@@ -269,9 +354,40 @@ export default function Project360Page() {
             {project.category === 'Land' ? 'Land' : 'Building'}
           </span>
           <Pill status={project.status} />
+          {project.workFinishedAt && <Pill status="Work finished" />}
+          {project.sellingFinishedAt && <Pill status="Selling finished" />}
+          {project.workFinishedAt && (
+            <span className="text-xs text-slate-500">Work finished {fmtDate(project.workFinishedAt)}</span>
+          )}
+          {project.sellingFinishedAt && (
+            <span className="text-xs text-slate-500">Selling finished {fmtDate(project.sellingFinishedAt)}</span>
+          )}
           {project.budget != null && (
             <span className="text-xs text-slate-500">Budget {money(project.budget)} · {Number(data?.budgetUsedPct || 0).toLocaleString('en-BD', { maximumFractionDigits: 1 })}% used</span>
           )}
+        </div>
+      )}
+
+      {project.workFinishedAt && project.sellingFinishedAt && !/complete/i.test(project.status || '') && (
+        <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 px-4 py-3`}>
+          <div>
+            <p className="text-sm font-semibold text-slate-800">Work and selling are finished</p>
+            <p className="mt-0.5 text-sm text-slate-500">Settle investors, then close the project.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btnOutline} onClick={() => { setParam('tab', 'funding'); setCloseoutOpen(true); }}>
+              Settle investors
+            </button>
+            <button type="button" className={btnPrimary} onClick={() => setCloseoutOpen(true)}>
+              Close project
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/complete/i.test(project.status || '') && (
+        <div className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm text-slate-600">
+          This project is Completed{project.closedAt ? ` · closed ${fmtDate(project.closedAt)}` : ''}. New costs can still be recorded; check with accounts before adding them.
         </div>
       )}
 
@@ -718,6 +834,19 @@ export default function Project360Page() {
                 <KpiCard label="Still due" value={money(data.funding?.due)} hint="Committed minus received" icon={AlertTriangle} tone="amber" />
                 <KpiCard label="Net funding" value={money(data.funding?.net)} hint="Received minus payouts" icon={Building2} tone="forest" />
               </div>
+              <div className={`${cardClass} p-4`}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-800">Settle investors</h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Pay remaining principal and profit share from a listed Bank or Cash account, then mark the project Completed.
+                    </p>
+                  </div>
+                  <button type="button" className={btnPrimary} onClick={() => setCloseoutOpen(true)}>
+                    Settle investors
+                  </button>
+                </div>
+              </div>
               <MiniTable
                 columns={[
                   { key: 'investorName', label: 'Investor', render: (r) => r.investorName || '—' },
@@ -755,6 +884,21 @@ export default function Project360Page() {
           )}
         </>
       )}
+
+      <ProjectMilestoneModal
+        projectId={id}
+        kind={milestoneKind}
+        open={!!milestoneKind}
+        onClose={() => setMilestoneKind('')}
+        onChanged={() => setReloadKey((k) => k + 1)}
+      />
+
+      <ProjectCloseoutModal
+        projectId={id}
+        open={closeoutOpen}
+        onClose={() => setCloseoutOpen(false)}
+        onChanged={() => setReloadKey((k) => k + 1)}
+      />
 
       <DeleteProjectModal
         project={pendingDelete ? { id: Number(id), name: project.name, code: project.code } : null}
