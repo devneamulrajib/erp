@@ -6,8 +6,9 @@ const notifyAdmin = require('../utils/notify');
 const { listOrPage } = require('../utils/paginate');
 const {
   PurchaseOrder, PurchaseOrderItem, PurchaseOrderBoqItem, PurchaseOrderApproval,
-  ChartOfAccount, Project, Site, Bill, BillPayment,
+  ChartOfAccount, Project, Site, Bill, BillPayment, BillLineItem,
 } = require('../models/associations');
+const { lineAmount, round2, applyComputedTotals } = require('../utils/billTotals');
 
 function generateCode() {
   return 'PO-' + Math.floor(100000 + Math.random() * 900000);
@@ -25,12 +26,52 @@ function cleanItems(items) {
     budgetQty: Number(it.budgetQty) || 0,
     purchaseQty: Number(it.purchaseQty) || 0,
     stockQty: Number(it.stockQty) || 0,
-    amount: (Number(it.rate) || 0) * (Number(it.purchaseQty) || 0),
+    amount: lineAmount({
+      quantity: Number(it.purchaseQty) || 0,
+      purchaseQty: Number(it.purchaseQty) || 0,
+      rate: Number(it.rate) || 0,
+    }),
   }));
 }
 
 function computeSubtotal(items) {
-  return items.reduce((sum, it) => sum + (Number(it.amount) || 0), 0);
+  return round2(items.reduce((sum, it) => sum + (Number(it.amount) || 0), 0));
+}
+
+function overlayBillTotals(bill) {
+  if (!bill) return bill;
+  const plain = typeof bill.get === 'function' ? bill.get({ plain: true }) : { ...bill };
+  if (Array.isArray(plain.BillLineItems) && plain.BillLineItems.length) {
+    applyComputedTotals(plain, plain.BillLineItems, plain.BillPayments);
+  }
+  return plain;
+}
+
+function overlayOrderBills(order) {
+  if (!order) return order;
+  const plain = typeof order.get === 'function' ? order.get({ plain: true }) : { ...order };
+  if (Array.isArray(plain.items) && plain.items.length) {
+    const subtotal = computeSubtotal(plain.items.map((it) => ({
+      amount: lineAmount({
+        quantity: it.purchaseQty,
+        purchaseQty: it.purchaseQty,
+        rate: it.rate,
+        amount: it.amount,
+      }),
+    })));
+    plain.subtotal = subtotal;
+    plain.grandTotal = subtotal;
+  }
+  if (plain.bill) plain.bill = overlayBillTotals(plain.bill);
+  return plain;
+}
+
+function overlayOrderList(payload) {
+  if (Array.isArray(payload)) return payload.map(overlayOrderBills);
+  if (payload && Array.isArray(payload.rows)) {
+    return { ...payload, rows: payload.rows.map(overlayOrderBills) };
+  }
+  return overlayOrderBills(payload);
 }
 
 const includes = [
@@ -43,8 +84,11 @@ const includes = [
   {
     model: Bill,
     as: 'bill',
-    attributes: ['id', 'code', 'subtotal', 'grandTotal', 'paid', 'due', 'status'],
-    include: [{ model: BillPayment, attributes: ['id', 'paymentMethod', 'amount', 'date'] }],
+    attributes: ['id', 'code', 'subtotal', 'grandTotal', 'paid', 'due', 'status', 'vatIncluded', 'vatPercent', 'aitIncluded', 'aitPercent', 'interestRate'],
+    include: [
+      { model: BillPayment, attributes: ['id', 'paymentMethod', 'amount', 'date'] },
+      { model: BillLineItem, attributes: ['id', 'itemName', 'quantity', 'rate', 'amount'] },
+    ],
   },
 ];
 
@@ -54,20 +98,33 @@ async function purchaseOrderTotals(where) {
   const list = await PurchaseOrder.findAll({
     where,
     attributes: ['id', 'deliveryStatus', 'deliveryConfirmedAt', 'paymentStatus'],
-    include: [{ model: Bill, as: 'bill', attributes: ['grandTotal', 'paid', 'due'] }],
+    include: [{
+      model: Bill,
+      as: 'bill',
+      attributes: ['id', 'grandTotal', 'paid', 'due', 'vatIncluded', 'vatPercent', 'aitIncluded', 'aitPercent', 'interestRate'],
+      include: [
+        { model: BillLineItem, attributes: ['quantity', 'rate', 'amount'] },
+        { model: BillPayment, attributes: ['amount'] },
+      ],
+    }],
   });
   const n = (v) => Number(v) || 0;
-  const billDue = (b) => (b ? Math.max(b.due !== undefined && b.due !== null ? n(b.due) : n(b.grandTotal) - n(b.paid), 0) : 0);
+  const billDue = (b) => {
+    if (!b) return 0;
+    const plain = overlayBillTotals(b);
+    return Math.max(plain.due !== undefined && plain.due !== null ? n(plain.due) : n(plain.grandTotal) - n(plain.paid), 0);
+  };
   const paid = (o) => {
     const b = o.bill;
     if (!b) return (o.paymentStatus || 'Unpaid') === 'Paid';
-    return n(b.grandTotal) > 0 && billDue(b) <= 0;
+    const plain = overlayBillTotals(b);
+    return n(plain.grandTotal) > 0 && billDue(b) <= 0;
   };
   let pendingConfirm = 0; let notFullyPaid = 0; let spent = 0; let due = 0;
   for (const o of list) {
     if (o.deliveryStatus === 'Delivered' && !o.deliveryConfirmedAt) pendingConfirm += 1;
     if (!paid(o)) notFullyPaid += 1;
-    spent += n(o.bill && o.bill.paid);
+    spent += n(o.bill && overlayBillTotals(o.bill).paid);
     due += billDue(o.bill);
   }
   return { pendingConfirm, notFullyPaid, spent, due };
@@ -96,7 +153,7 @@ router.get('/', auth, async (req, res) => {
       order: [['createdAt', 'DESC']],
     }, req.query, { totals: () => purchaseOrderTotals(where) });
 
-    res.json(orders);
+    res.json(overlayOrderList(orders));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -106,7 +163,7 @@ router.get('/:id', auth, async (req, res) => {
   try {
     const order = await PurchaseOrder.findByPk(req.params.id, { include: includes });
     if (!order) return res.status(404).json({ message: 'Not found' });
-    res.json(order);
+    res.json(overlayOrderBills(order));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -159,7 +216,7 @@ router.post('/', auth, async (req, res) => {
     await t.commit();
 
     const populated = await PurchaseOrder.findByPk(order.id, { include: includes });
-    res.status(201).json(populated);
+    res.status(201).json(overlayOrderBills(populated));
   } catch (err) {
     await t.rollback();
     res.status(500).json({ message: err.message });
@@ -208,7 +265,7 @@ router.put('/:id', auth, async (req, res) => {
     await t.commit();
 
     const populated = await PurchaseOrder.findByPk(order.id, { include: includes });
-    res.json(populated);
+    res.json(overlayOrderBills(populated));
   } catch (err) {
     await t.rollback();
     res.status(500).json({ message: err.message });
@@ -244,6 +301,20 @@ router.patch('/:id/status', auth, async (req, res) => {
 async function generateBillFromOrder(order, addedByName) {
   const { Bill, BillLineItem, BillApproval } = require('../models/associations');
 
+  const items = (order.items || []).map((it) => {
+    const quantity = Number(it.purchaseQty) || 0;
+    const rate = Number(it.rate) || 0;
+    return {
+      itemName: it.itemName,
+      description: it.details,
+      unit: it.unit,
+      quantity,
+      rate,
+      amount: lineAmount({ quantity, rate }),
+    };
+  });
+  const subtotal = computeSubtotal(items);
+
   const bill = await Bill.create({
     code: 'Bill' + Math.floor(1000000 + Math.random() * 9000000),
     date: new Date().toISOString().slice(0, 10),
@@ -254,22 +325,14 @@ async function generateBillFromOrder(order, addedByName) {
     contentBody: `Supplier bill for Purchase Order ${order.code}`,
     attachment: order.invoiceFile || null,
     status: 'Unpaid',
-    subtotal: order.subtotal,
-    grandTotal: order.grandTotal,
+    subtotal,
+    grandTotal: subtotal,
     paid: 0,
-    due: order.grandTotal,
+    due: subtotal,
     addedBy: addedByName || 'Admin',
   });
 
-  const items = (order.items || []).map((it) => ({
-    billId: bill.id,
-    itemName: it.itemName,
-    description: it.details,
-    unit: it.unit,
-    quantity: it.purchaseQty,
-    rate: it.rate,
-    amount: it.amount,
-  }));
+  items.forEach((it) => { it.billId = bill.id; });
   if (items.length) await BillLineItem.bulkCreate(items);
   await BillApproval.create({ name: 'Admin', approved: false, billId: bill.id });
 
@@ -309,7 +372,7 @@ router.patch('/:id/confirm-delivery', auth, async (req, res) => {
     );
 
     const populated = await PurchaseOrder.findByPk(order.id, { include: includes });
-    res.json({ purchaseOrder: populated, bill });
+    res.json({ purchaseOrder: overlayOrderBills(populated), bill });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -325,7 +388,7 @@ router.post('/:id/create-bill', auth, async (req, res) => {
     }
     const bill = await generateBillFromOrder(order, req.user?.name || 'Admin');
     const populated = await PurchaseOrder.findByPk(order.id, { include: includes });
-    res.status(201).json({ bill, purchaseOrder: populated });
+    res.status(201).json({ bill, purchaseOrder: overlayOrderBills(populated) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

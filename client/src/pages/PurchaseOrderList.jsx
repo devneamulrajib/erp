@@ -28,6 +28,13 @@ const PAY_METHODS = [
 ];
 
 function num(v) { return Number(v) || 0; }
+function round2(v) { return Math.round((num(v) + Number.EPSILON) * 100) / 100; }
+function lineAmount(it) {
+  const qty = num(it?.quantity ?? it?.purchaseQty);
+  const rate = num(it?.rate);
+  if (qty !== 0 || rate !== 0) return round2(qty * rate);
+  return round2(it?.amount);
+}
 
 function asArray(res) {
   const body = res?.data ?? res;
@@ -89,17 +96,41 @@ function paymentTone(status) {
   return 'rose';
 }
 
+function billItems(bill) {
+  return bill?.BillLineItems || bill?.items || [];
+}
+
+/* Source of truth is qty × rate on the invoice lines, not a stale stored header. */
+function billSubtotal(bill) {
+  if (!bill) return 0;
+  const items = billItems(bill);
+  if (items.length) return round2(items.reduce((sum, it) => sum + lineAmount(it), 0));
+  return round2(bill.subtotal);
+}
+function billGrandTotal(bill) {
+  if (!bill) return 0;
+  const items = billItems(bill);
+  if (!items.length) return round2(bill.grandTotal);
+  const subtotal = billSubtotal(bill);
+  const vat = bill.vatIncluded ? round2(subtotal * (num(bill.vatPercent) / 100)) : 0;
+  const ait = bill.aitIncluded ? round2(subtotal * (num(bill.aitPercent) / 100)) : 0;
+  const interest = round2(subtotal * (num(bill.interestRate) / 100));
+  return round2(subtotal + vat + ait + interest);
+}
+
 /* Payment state derived from the bill's paid / due amounts, so a part-paid
    order shows as "Partial" instead of "Unpaid". */
 function billDue(bill) {
   if (!bill) return 0;
-  const total = num(bill.grandTotal);
+  const total = billGrandTotal(bill);
+  const items = billItems(bill);
+  if (items.length) return Math.max(round2(total - num(bill.paid)), 0);
   const due = bill.due !== undefined && bill.due !== null ? num(bill.due) : total - num(bill.paid);
   return Math.max(due, 0);
 }
 function paymentState(bill, fallback = 'Unpaid') {
   if (!bill) return fallback;
-  const total = num(bill.grandTotal);
+  const total = billGrandTotal(bill);
   if (total > 0 && billDue(bill) <= 0) return 'Paid';
   if (num(bill.paid) > 0) return 'Partial';
   return 'Unpaid';
@@ -250,7 +281,7 @@ function PurchaseOrderOverviewModal({ orderId, initialRow, onClose, onEdit }) {
                         <td className="px-3 py-2 text-slate-600">{it.unit || '-'}</td>
                         <td className="px-3 py-2 text-right text-slate-600">{it.purchaseQty}</td>
                         <td className="px-3 py-2 text-right text-slate-600">৳{num(it.rate).toLocaleString()}</td>
-                        <td className="px-3 py-2 text-right font-medium text-slate-800">৳{num(it.amount || num(it.rate) * num(it.purchaseQty)).toLocaleString()}</td>
+                        <td className="px-3 py-2 text-right font-medium text-slate-800">৳{lineAmount({ quantity: it.purchaseQty, purchaseQty: it.purchaseQty, rate: it.rate, amount: it.amount }).toLocaleString()}</td>
                       </tr>
                     ))
                   )}
@@ -264,7 +295,11 @@ function PurchaseOrderOverviewModal({ orderId, initialRow, onClose, onEdit }) {
                 {data?.supplierPaymentConfirmedAt && <p>Supplier confirmed payment receipt {new Date(data.supplierPaymentConfirmedAt).toLocaleDateString()}</p>}
               </div>
               <div className="text-right">
-                <p className="text-sm font-semibold text-slate-800">Grand Total: ৳{num(data?.grandTotal ?? data?.subtotal).toLocaleString()}</p>
+                <p className="text-sm font-semibold text-slate-800">Grand Total: ৳{(
+                  (data?.items || []).length
+                    ? round2((data.items || []).reduce((sum, it) => sum + lineAmount({ quantity: it.purchaseQty, purchaseQty: it.purchaseQty, rate: it.rate, amount: it.amount }), 0))
+                    : num(data?.grandTotal ?? data?.subtotal)
+                ).toLocaleString()}</p>
                 {data?.bill && (
                   <p className="text-xs mt-1">
                     <span className="text-emerald-600 font-medium">Paid ৳{num(data.bill.paid).toLocaleString()}</span>
@@ -349,7 +384,8 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
   const items = bill?.BillLineItems || bill?.items || [];
   const payments = bill?.BillPayments || bill?.payments || [];
   const due = billDue(bill);
-  const grandTotal = num(bill?.grandTotal);
+  const subtotal = billSubtotal(bill);
+  const grandTotal = billGrandTotal(bill);
   const paidSoFar = num(bill?.paid);
   const payState = paymentState(bill);
   const isPaid = payState === 'Paid';
@@ -494,7 +530,7 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
                         <td className="px-3 py-2 font-medium text-slate-700">{it.itemName}</td>
                         <td className="px-3 py-2 text-right text-slate-600">{it.quantity}</td>
                         <td className="px-3 py-2 text-right text-slate-600">৳{num(it.rate).toLocaleString()}</td>
-                        <td className="px-3 py-2 text-right font-medium text-slate-800">৳{num(it.amount).toLocaleString()}</td>
+                        <td className="px-3 py-2 text-right font-medium text-slate-800">৳{lineAmount(it).toLocaleString()}</td>
                       </tr>
                     ))
                   )}
@@ -504,7 +540,7 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
 
             {/* Totals breakdown — this is the running spend tracker for this order */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
-              <OverviewField label="Subtotal" value={`৳${num(bill.subtotal).toLocaleString()}`} />
+              <OverviewField label="Subtotal" value={`৳${subtotal.toLocaleString()}`} />
               <OverviewField label="Grand Total" value={`৳${grandTotal.toLocaleString()}`} />
               <OverviewField label="Paid" value={<span className="text-emerald-600 font-semibold">৳{paidSoFar.toLocaleString()}</span>} />
               <OverviewField label="Due" value={<span className={due > 0 ? 'text-rose-600 font-semibold' : 'text-emerald-600 font-semibold'}>৳{due.toLocaleString()}</span>} />
@@ -990,8 +1026,16 @@ export default function PurchaseOrderList() {
                         <td className="px-2 py-2.5 text-slate-600 font-mono">{row.code}</td>
                         <td className="px-2 py-2.5 text-slate-600">{row.reference || '-'}</td>
                         <td className="px-2 py-2.5 text-slate-600">{row.date}</td>
-                        <td className="px-2 py-2.5 text-slate-600">{num(row.subtotal).toLocaleString()}</td>
-                        <td className="px-2 py-2.5 font-semibold text-slate-800">{num(row.grandTotal).toLocaleString()}</td>
+                        <td className="px-2 py-2.5 text-slate-600">{(
+                          (row.items || []).length
+                            ? round2((row.items || []).reduce((sum, it) => sum + lineAmount({ quantity: it.purchaseQty, purchaseQty: it.purchaseQty, rate: it.rate, amount: it.amount }), 0))
+                            : num(row.subtotal)
+                        ).toLocaleString()}</td>
+                        <td className="px-2 py-2.5 font-semibold text-slate-800">{(
+                          (row.items || []).length
+                            ? round2((row.items || []).reduce((sum, it) => sum + lineAmount({ quantity: it.purchaseQty, purchaseQty: it.purchaseQty, rate: it.rate, amount: it.amount }), 0))
+                            : num(row.grandTotal)
+                        ).toLocaleString()}</td>
                         <td className="px-2 py-2.5 font-medium text-emerald-600">
                           {row.bill ? num(row.bill.paid).toLocaleString() : '-'}
                         </td>

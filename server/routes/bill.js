@@ -13,53 +13,43 @@ const { buildBillPdf } = require('../utils/billPdf');
 const { listCompanyAccountsWithBalances } = require('../utils/companyBankAccounts');
 const { prepareBillPayments, attachPaymentAccounts } = require('../utils/billPaymentAccounts');
 const { ensureBillPaymentAccountColumn } = require('../utils/ensureBillPaymentAccount');
+const {
+  cleanBillItems,
+  computeBillTotals,
+  paymentsExceedBillTotal,
+  applyComputedTotals,
+} = require('../utils/billTotals');
 
 function generateCode() {
   return 'Bill' + Math.floor(1000000 + Math.random() * 9000000);
 }
 
 function cleanItems(items) {
-  return (Array.isArray(items) ? items : []).map((it) => {
-    const quantity = Number(it.quantity) || 0;
-    const rate = Number(it.rate) || 0;
-    return { ...it, quantity, rate, amount: quantity * rate };
-  });
+  return cleanBillItems(items);
 }
 
 function computeTotals(body, items) {
-  const subtotal = items.reduce((sum, it) => sum + (Number(it.amount) || 0), 0);
+  const { items: _items, ...totals } = computeBillTotals(body, items);
+  return totals;
+}
 
-  const vatIncluded = !!body.vatIncluded;
-  const vatPercent = Number(body.vatPercent) || 0;
-  const vatAmount = vatIncluded ? subtotal * (vatPercent / 100) : 0;
+async function serializeBill(bill, { attachAccounts = true } = {}) {
+  const plain = typeof bill.get === 'function' ? bill.get({ plain: true }) : { ...bill };
+  if (attachAccounts) {
+    plain.BillPayments = await attachPaymentAccounts(plain.BillPayments || []);
+  }
+  return applyComputedTotals(plain, plain.BillLineItems, plain.BillPayments);
+}
 
-  const aitIncluded = !!body.aitIncluded;
-  const aitPercent = Number(body.aitPercent) || 0;
-  const aitAmount = aitIncluded ? subtotal * (aitPercent / 100) : 0;
-
-  const interestRate = Number(body.interestRate) || 0;
-  const interestAmount = subtotal * (interestRate / 100);
-
-  const grandTotal = subtotal + vatAmount + aitAmount + interestAmount;
-
-  const payments = Array.isArray(body.payments) ? body.payments : [];
-  const paid = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  const due = grandTotal - paid;
-
-  // Auto-derive status from the payment math, unless the caller explicitly
-  // set one (e.g. admin manually marking Cancelled/Overdue via PATCH /status,
-  // or passing a status straight through create/update).
-  let derivedStatus;
-  if (due <= 0 && grandTotal > 0) derivedStatus = 'Paid';
-  else if (paid > 0) derivedStatus = 'Partially Paid';
-  else derivedStatus = 'Unpaid';
-
-  return {
-    subtotal, vatIncluded, vatPercent, vatAmount,
-    aitIncluded, aitPercent, aitAmount,
-    interestRate, interestAmount, grandTotal, paid, due,
-    derivedStatus,
-  };
+async function serializeBillList(payload) {
+  const opts = { attachAccounts: false };
+  if (Array.isArray(payload)) {
+    return Promise.all(payload.map((bill) => serializeBill(bill, opts)));
+  }
+  if (payload && Array.isArray(payload.rows)) {
+    return { ...payload, rows: await Promise.all(payload.rows.map((bill) => serializeBill(bill, opts))) };
+  }
+  return payload;
 }
 
 // Keeps the linked PurchaseOrder's payment status in sync whenever a Bill
@@ -158,7 +148,7 @@ router.get('/', auth, async (req, res) => {
       order: [['createdAt', 'DESC']],
     }, req.query, { totals: () => sumColumns(Bill, where, ['grandTotal', 'paid', 'due']) });
 
-    res.json(bills);
+    res.json(await serializeBillList(bills));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -174,9 +164,7 @@ router.get('/:id', auth, async (req, res) => {
       ],
     });
     if (!bill) return res.status(404).json({ message: 'Not found' });
-    const plain = bill.get({ plain: true });
-    plain.BillPayments = await attachPaymentAccounts(plain.BillPayments || []);
-    res.json(plain);
+    res.json(await serializeBill(bill));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -194,9 +182,10 @@ router.get('/:id/pdf', auth, async (req, res) => {
     });
     if (!bill) return res.status(404).json({ message: 'Not found' });
 
+    const plain = await serializeBill(bill);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="Invoice-${bill.code}.pdf"`);
-    buildBillPdf(bill, res);
+    buildBillPdf(plain, res);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -236,13 +225,14 @@ router.post('/:id/send-email', auth, async (req, res) => {
     });
     if (!bill) return res.status(404).json({ message: 'Not found' });
 
+    const plain = await serializeBill(bill);
     const pass = new PassThrough();
     const chunks = [];
     pass.on('data', (c) => chunks.push(c));
     const pdfBuffer = await new Promise((resolve, reject) => {
       pass.on('end', () => resolve(Buffer.concat(chunks)));
       pass.on('error', reject);
-      buildBillPdf(bill, pass);
+      buildBillPdf(plain, pass);
     });
 
     const transporter = nodemailer.createTransport({
@@ -255,8 +245,8 @@ router.post('/:id/send-email', auth, async (req, res) => {
     await transporter.sendMail({
       from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to,
-      subject: `Invoice ${bill.code} from TRIKON`,
-      text: `Please find attached your invoice ${bill.code}.\n\nGrand Total: ${bill.grandTotal}\nDue: ${bill.due}`,
+      subject: `Invoice ${plain.code} from TRIKON`,
+      text: `Please find attached your invoice ${plain.code}.\n\nGrand Total: ${plain.grandTotal}\nDue: ${plain.due}`,
       attachments: [{ filename: `Invoice-${bill.code}.pdf`, content: pdfBuffer }],
     });
 
@@ -312,9 +302,7 @@ router.post('/', auth, async (req, res) => {
       include: [{ model: ChartOfAccount, attributes: ['name'] }, { model: Project, attributes: ['name'] }, ...includeAll],
     });
 
-    const plain = populated.get({ plain: true });
-    plain.BillPayments = await attachPaymentAccounts(plain.BillPayments || []);
-    res.status(201).json(plain);
+    res.status(201).json(await serializeBill(populated));
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message });
   }
@@ -332,7 +320,7 @@ router.put('/:id', auth, async (req, res) => {
         ? cleanItems(req.body.items)
         : await BillLineItem.findAll({ where: { billId: bill.id } });
       const pre = computeTotals(req.body, preItems);
-      if (pre.paid > pre.grandTotal + 0.01) {
+      if (paymentsExceedBillTotal(pre.paid, pre.grandTotal)) {
         return res.status(400).json({
           message: `Total payments (${pre.paid.toLocaleString()}) can't exceed the bill total (${pre.grandTotal.toLocaleString()})`,
         });
@@ -401,9 +389,7 @@ router.put('/:id', auth, async (req, res) => {
     const populated = await Bill.findByPk(bill.id, {
       include: [{ model: ChartOfAccount, attributes: ['name'] }, { model: Project, attributes: ['name'] }, ...includeAll],
     });
-    const plain = populated.get({ plain: true });
-    plain.BillPayments = await attachPaymentAccounts(plain.BillPayments || []);
-    res.json(plain);
+    res.json(await serializeBill(populated));
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message });
   }
