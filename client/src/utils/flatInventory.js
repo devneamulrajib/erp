@@ -134,9 +134,10 @@ export function inferFlatStructure(flat = {}) {
 
 export const BOARD_STATUS = {
   Available: { tile: 'bg-emerald-500 text-white border-emerald-600', pill: 'bg-emerald-100 text-emerald-800', dot: 'bg-emerald-500' },
-  Booked: { tile: 'bg-blue-500 text-white border-blue-600', pill: 'bg-blue-100 text-blue-800', dot: 'bg-blue-500' },
+  Booked: { tile: 'bg-amber-500 text-white border-amber-600', pill: 'bg-amber-100 text-amber-900', dot: 'bg-amber-500' },
+  Due: { tile: 'bg-amber-500 text-white border-amber-600', pill: 'bg-amber-100 text-amber-900', dot: 'bg-amber-500' },
   Sold: { tile: 'bg-rose-500 text-white border-rose-600', pill: 'bg-rose-100 text-rose-800', dot: 'bg-rose-500' },
-  Hold: { tile: 'bg-amber-400 text-amber-950 border-amber-500', pill: 'bg-amber-100 text-amber-900', dot: 'bg-amber-400' },
+  Hold: { tile: 'bg-sky-500 text-white border-sky-600', pill: 'bg-sky-100 text-sky-800', dot: 'bg-sky-500' },
 };
 
 export function statusStyle(status) {

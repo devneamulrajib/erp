@@ -1,4 +1,4 @@
-// Unit picker status: Available / On installment / Sold, with due from receipts.
+// Unit picker status: Available / Hold / Due / Sold, with due from receipts.
 // Pure tests: no MySQL required.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
@@ -80,7 +80,7 @@ describe('picker status classification', () => {
     assert.equal(row.dueAmount, 0);
   });
 
-  it('marks an active sale with remaining due as On installment', () => {
+  it('marks an active sale with remaining due as Due', () => {
     const row = classifyUnitSale({
       status: 'Booked',
       grandTotal: 9100000,
@@ -96,7 +96,7 @@ describe('picker status classification', () => {
         ],
       }],
     });
-    assert.equal(row.pickerStatus, 'On installment');
+    assert.equal(row.pickerStatus, 'Due');
     assert.equal(row.selectable, false);
     assert.equal(row.saleId, 44);
     assert.equal(row.buyerName, 'Karim Ahmed');
@@ -142,14 +142,69 @@ describe('picker status classification', () => {
       ],
     });
     assert.equal(row.saleId, 8);
-    assert.equal(row.pickerStatus, 'On installment');
+    assert.equal(row.pickerStatus, 'Due');
     assert.equal(row.dueAmount, 150);
     assert.equal(row.buyerName, 'Latest Buyer');
   });
 
-  it('keeps Hold units off the Available list', () => {
-    const row = classifyUnitSale({ status: 'Hold', grandTotal: 1000, FlatSales: [] });
+  it('classifies a Hold unit with no sale as Hold and not bookable', () => {
+    const row = classifyUnitSale({
+      status: 'Hold',
+      grandTotal: 1000,
+      customer: 'Nadia Islam',
+      updatedAt: '2026-12-20T10:00:00.000Z',
+      FlatSales: [],
+    });
     assert.equal(row.pickerStatus, 'Hold');
+    assert.equal(row.selectable, false);
+    assert.equal(row.holdFor, 'Nadia Islam');
+    assert.equal(row.holdAt, '2026-12-20T10:00:00.000Z');
+  });
+
+  it('lets Due win over Hold when an active sale still has money due', () => {
+    const row = classifyUnitSale({
+      status: 'Hold',
+      grandTotal: 400000,
+      FlatSales: [{
+        id: 12,
+        bookingMoney: 50000,
+        grandTotal: 400000,
+        customerName: 'Hold Then Sold',
+        FlatSaleInstallments: [],
+      }],
+    });
+    assert.equal(row.pickerStatus, 'Due');
+    assert.equal(row.dueAmount, 350000);
+    assert.equal(row.selectable, false);
+  });
+
+  it('lets Sold win over Hold when the sale is fully paid', () => {
+    const row = classifyUnitSale({
+      status: 'Hold',
+      FlatSales: [{
+        id: 15,
+        bookingMoney: 200000,
+        grandTotal: 200000,
+        customerName: 'Paid Buyer',
+        FlatSaleInstallments: [],
+      }],
+    });
+    assert.equal(row.pickerStatus, 'Sold');
+    assert.equal(row.dueAmount, 0);
+    assert.equal(row.selectable, false);
+  });
+
+  it('treats a Booked unit with remaining due as Due', () => {
+    const row = classifyUnitSale({
+      status: 'Booked',
+      grandTotal: 300000,
+      due: 120000,
+      paid: 180000,
+      soldTo: 'Booked Buyer',
+      FlatSales: [],
+    });
+    assert.equal(row.pickerStatus, 'Due');
+    assert.equal(row.dueAmount, 120000);
     assert.equal(row.selectable, false);
   });
 });
@@ -169,19 +224,35 @@ describe('picker payload and sort', () => {
         FlatSaleInstallments: [{ recovered: 50000 }],
       }],
     });
-    assert.equal(attached.pickerStatus, 'On installment');
+    assert.equal(attached.pickerStatus, 'Due');
     assert.equal(attached.dueAmount, 200000);
     assert.equal(attached.sale.due, 200000);
     assert.equal(attached.sale.paid, 100000);
   });
 
-  it('sorts Available, then On installment, then Sold', () => {
+  it('copies Hold metadata onto the serialized unit', () => {
+    const attached = attachPickerSaleStatus({
+      id: 7,
+      status: 'Hold',
+      customer: 'Office hold',
+      updatedAt: '2026-12-21',
+      grandTotal: 1500000,
+      FlatSales: [],
+    });
+    assert.equal(attached.pickerStatus, 'Hold');
+    assert.equal(attached.holdFor, 'Office hold');
+    assert.equal(attached.holdAt, '2026-12-21');
+    assert.equal(attached.selectable, false);
+  });
+
+  it('sorts Available, then Hold, then Due, then Sold', () => {
     const sorted = sortPickerUnits([
       { flatLandNo: 'A-301', pickerStatus: 'Sold' },
       { flatLandNo: 'A-201', pickerStatus: 'Available' },
-      { flatLandNo: 'A-102', pickerStatus: 'On installment' },
+      { flatLandNo: 'A-102', pickerStatus: 'Due' },
+      { flatLandNo: 'A-150', pickerStatus: 'Hold' },
       { flatLandNo: 'A-101', pickerStatus: 'Available' },
     ]);
-    assert.deepEqual(sorted.map((row) => row.flatLandNo), ['A-101', 'A-201', 'A-102', 'A-301']);
+    assert.deepEqual(sorted.map((row) => row.flatLandNo), ['A-101', 'A-201', 'A-150', 'A-102', 'A-301']);
   });
 });

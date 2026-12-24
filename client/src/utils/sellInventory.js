@@ -243,11 +243,25 @@ export function occupancyParts(counts) {
     total,
     parts: [
       { key: 'available', label: 'Available', value: available, color: '#10B981' },
-      { key: 'hold', label: 'Hold', value: hold, color: '#D97706' },
-      { key: 'booked', label: 'Booked', value: booked, color: '#CBD5E1' },
-      { key: 'sold', label: 'Sold', value: sold, color: '#94A3B8' },
+      { key: 'hold', label: 'Hold', value: hold, color: '#0EA5E9' },
+      { key: 'booked', label: 'Due', value: booked, color: '#F59E0B' },
+      { key: 'sold', label: 'Sold', value: sold, color: '#F43F5E' },
     ],
   };
+}
+
+export function unitStatusTone(status) {
+  const key = String(status || 'Available');
+  if (key === 'Hold') {
+    return { bar: 'bg-sky-500', card: 'border-sky-200 bg-sky-50 hover:border-sky-300', dot: 'bg-sky-500' };
+  }
+  if (key === 'Booked' || key === 'Due') {
+    return { bar: 'bg-amber-500', card: 'border-amber-200 bg-amber-50 hover:border-amber-300', dot: 'bg-amber-500' };
+  }
+  if (key === 'Sold') {
+    return { bar: 'bg-rose-500', card: 'border-rose-200 bg-rose-50 hover:border-rose-300', dot: 'bg-rose-500' };
+  }
+  return { bar: 'bg-emerald-500', card: 'border-emerald-200 bg-emerald-50 hover:border-emerald-300', dot: 'bg-emerald-500' };
 }
 
 export function quoteText(item) {
