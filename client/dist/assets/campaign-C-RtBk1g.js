@@ -1,1 +1,0 @@
-import{jt as e}from"./index-DsPi7zvR.js";var t=t=>e.get(`/campaign`,{params:t}),n=t=>e.post(`/campaign`,t),r=(t,n)=>e.put(`/campaign/${t}`,n),i=t=>e.delete(`/campaign/${t}`);export{r as i,i as n,t as r,n as t};

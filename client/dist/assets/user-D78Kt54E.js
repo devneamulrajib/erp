@@ -1,1 +1,0 @@
-import{jt as e}from"./index-DsPi7zvR.js";async function t(){return(await e.get(`/users`)).data}export{t};
