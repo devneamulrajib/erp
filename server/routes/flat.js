@@ -2,7 +2,8 @@ const router = require('express').Router();
 const auth = require('../middleware/auth');
 const { Op } = require('sequelize');
 const {
-  Flat, Project, Site, FlatSale, ChartOfAccount, CrmClient, Customer,
+  Flat, Project, Site, FlatSale, FlatSaleInstallment, FlatSaleInstallmentPayment,
+  ChartOfAccount, CrmClient, Customer,
 } = require('../models/associations');
 const {
   inferFlatStructure,
@@ -13,6 +14,11 @@ const {
   existingNumbersForProject,
   moneyTotals,
 } = require('../utils/flatInventoryBoard');
+const {
+  wantsIncludeSold,
+  attachPickerSaleStatus,
+  sortPickerUnits,
+} = require('../utils/unitSalePicker');
 
 // Flat.belongsTo(Project/Site) uses aliases, so every include must pass `as`.
 const includeProjectSite = [
@@ -26,6 +32,17 @@ const includeSales = [
     include: [
       { model: ChartOfAccount, attributes: ['id', 'name'] },
       { model: CrmClient, attributes: ['id', 'name', 'customerId'], include: [{ model: Customer, attributes: ['id', 'name'] }] },
+    ],
+  },
+];
+
+const includeSalesWithReceipts = [
+  {
+    model: FlatSale,
+    include: [
+      { model: ChartOfAccount, attributes: ['id', 'name'] },
+      { model: CrmClient, attributes: ['id', 'name', 'customerId'], include: [{ model: Customer, attributes: ['id', 'name'] }] },
+      { model: FlatSaleInstallment, include: [{ model: FlatSaleInstallmentPayment }] },
     ],
   },
 ];
@@ -166,18 +183,23 @@ router.post('/bulk-generate', auth, async (req, res) => {
 router.get('/', auth, async (req, res) => {
   try {
     const { project, site, status } = req.query;
+    const includeSold = wantsIncludeSold(req.query);
     const where = {};
     if (project) where.projectId = project;
     if (site) where.siteId = site;
-    if (status) where.status = status;
+    // Other callers still pass status=Available. The booking picker asks for
+    // includeSold=1 so sold and installment units come back with due amounts.
+    if (status && !includeSold) where.status = status;
 
     const flats = await Flat.findAll({
       where,
-      include: [...includeProjectSite, ...includeSales],
+      include: [...includeProjectSite, ...(includeSold ? includeSalesWithReceipts : includeSales)],
       order: [['createdAt', 'DESC']],
     });
 
-    res.json(await serializeFlats(flats));
+    const serialized = await serializeFlats(flats);
+    if (!includeSold) return res.json(serialized);
+    res.json(sortPickerUnits(serialized.map((flat) => attachPickerSaleStatus(flat))));
   } catch (err) {
     console.error('GET /api/flats failed:', err);
     res.status(500).json({ message: err.message });

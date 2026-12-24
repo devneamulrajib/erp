@@ -98,7 +98,7 @@ export default function InstallmentReport() {
   );
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => params.get('unit') || params.get('q') || '');
 
   const [pay, setPay] = useState(null);
   const paperRef = useRef(null);

@@ -17,12 +17,49 @@ import {
   Toast, btnOutline, btnPrimary, cardClass, inputClass, listOf, num, scrollToField, todayISO, useToast,
 } from '../components/inventory/AdjustmentKit';
 import {
-  Chip, FlatLandTabs, StatusBadge, addPeriods,
+  Chip, FlatLandTabs, addPeriods,
   customerName, eid, formatBdt, projectName, unitNo, unitType,
 } from '../components/inventory/FlatLandKit';
 
 function asList(data) {
   return Array.isArray(data) ? data : listOf(data);
+}
+
+const PICKER_FILTERS = [
+  { id: 'All', label: 'All' },
+  { id: 'Available', label: 'Available' },
+  { id: 'On installment', label: 'On installment' },
+  { id: 'Sold', label: 'Sold' },
+];
+
+const PICKER_SORT = { Available: 0, 'On installment': 1, Sold: 2, Hold: 3 };
+
+function pickerStatusOf(unit) {
+  if (unit?.pickerStatus) return unit.pickerStatus;
+  if (unit?.sale) return num(unit.dueAmount ?? unit.sale.due ?? unit.due) > 0 ? 'On installment' : 'Sold';
+  if (unit?.status === 'Hold') return 'Hold';
+  if (unit?.status === 'Sold') return 'Sold';
+  if (unit?.status === 'Booked') return num(unit.due) > 0 ? 'On installment' : 'Sold';
+  return 'Available';
+}
+
+function isBookableUnit(unit, { isEdit, flatId } = {}) {
+  if (isEdit && String(eid(unit)) === String(flatId)) return true;
+  return pickerStatusOf(unit) === 'Available';
+}
+
+function PickerStatusPill({ status }) {
+  const styles = {
+    Available: 'bg-emerald-50 text-emerald-800 ring-emerald-600/15',
+    'On installment': 'bg-amber-50 text-amber-900 ring-amber-500/20',
+    Sold: 'bg-slate-100 text-slate-600 ring-slate-400/20',
+    Hold: 'bg-stone-100 text-stone-600 ring-stone-400/20',
+  };
+  return (
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${styles[status] || styles.Sold}`}>
+      {status}
+    </span>
+  );
 }
 
 function buildSchedule(count, start, frequency, totalDue) {
@@ -50,6 +87,7 @@ export default function FlatSaleForm() {
   const [customers, setCustomers] = useState([]);
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
   const [unitQuery, setUnitQuery] = useState('');
+  const [unitStatusFilter, setUnitStatusFilter] = useState('All');
   const [customerQuery, setCustomerQuery] = useState('');
 
   const [date, setDate] = useState(todayISO());
@@ -100,7 +138,7 @@ export default function FlatSaleForm() {
 
   const loadFlats = useCallback(async () => {
     try {
-      const data = await getFlats();
+      const data = await getFlats({ includeSold: 1 });
       setFlats(asList(data));
     } catch {
       setFlats([]);
@@ -114,6 +152,10 @@ export default function FlatSaleForm() {
     const match = flats.find((f) => String(eid(f)) === String(flatId));
     if (!match) return;
     setProject(String(match.projectId || eid(match.project) || ''));
+    if (!isBookableUnit(match, { isEdit, flatId })) {
+      setFlatId('');
+      return;
+    }
     setRate((prev) => (prev === '' ? (match.price ?? '') : prev));
     setParking((prev) => (prev === '' ? (match.parkingCost ?? '') : prev));
     setUtilityCharge((prev) => (prev === '' ? (match.utilityCharge ?? '') : prev));
@@ -173,24 +215,37 @@ export default function FlatSaleForm() {
     });
   }, [accounts, paymentMethod]);
 
-  const availableUnits = useMemo(() => {
-    return flats.filter((f) => {
-      const idStr = String(eid(f));
-      if (isEdit && idStr === String(flatId)) return true;
-      return f.status === 'Available';
-    });
-  }, [flats, isEdit, flatId]);
-
-  const visibleUnits = useMemo(() => {
-    let list = availableUnits;
+  const scopedUnits = useMemo(() => {
+    let list = flats;
     if (project) list = list.filter((f) => String(f.projectId || eid(f.project)) === String(project));
     const q = unitQuery.trim().toLowerCase();
     if (q) {
-      list = list.filter((f) => [f.flatLandNo, f.code, f.unit, projectName(f, projects)]
-        .filter(Boolean).some((v) => String(v).toLowerCase().includes(q)));
+      list = list.filter((f) => [
+        f.flatLandNo, f.code, f.unit, f.buyerName, f.soldTo, projectName(f, projects),
+      ].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)));
     }
     return list;
-  }, [availableUnits, project, unitQuery, projects]);
+  }, [flats, project, unitQuery, projects]);
+
+  const unitCounts = useMemo(() => {
+    const counts = { All: scopedUnits.length, Available: 0, 'On installment': 0, Sold: 0 };
+    scopedUnits.forEach((f) => {
+      const status = pickerStatusOf(f);
+      if (counts[status] != null) counts[status] += 1;
+    });
+    return counts;
+  }, [scopedUnits]);
+
+  const visibleUnits = useMemo(() => {
+    const list = unitStatusFilter === 'All'
+      ? scopedUnits
+      : scopedUnits.filter((f) => pickerStatusOf(f) === unitStatusFilter);
+    return [...list].sort((a, b) => {
+      const byStatus = (PICKER_SORT[pickerStatusOf(a)] ?? 9) - (PICKER_SORT[pickerStatusOf(b)] ?? 9);
+      if (byStatus) return byStatus;
+      return String(a.flatLandNo || a.code || '').localeCompare(String(b.flatLandNo || b.code || ''), undefined, { numeric: true });
+    });
+  }, [scopedUnits, unitStatusFilter]);
 
   const selectedFlat = useMemo(
     () => flats.find((f) => String(eid(f)) === String(flatId)) || null,
@@ -221,6 +276,25 @@ export default function FlatSaleForm() {
     setRate(f.price ?? '');
     setParking(f.parkingCost ?? '');
     setUtilityCharge(f.utilityCharge ?? '');
+  }
+
+  function openExistingSale(f) {
+    const saleId = f.saleId || f.sale?.id;
+    if (!saleId) return;
+    if (pickerStatusOf(f) === 'On installment') {
+      const unit = f.flatLandNo || f.code || '';
+      navigate(`/inventory-module/installment-report${unit ? `?unit=${encodeURIComponent(unit)}` : ''}`);
+      return;
+    }
+    navigate(`/inventory-module/flat-sale/add/${saleId}`);
+  }
+
+  function onUnitClick(f) {
+    if (isBookableUnit(f, { isEdit, flatId })) {
+      pickUnit(f);
+      return;
+    }
+    openExistingSale(f);
   }
 
   function generateSchedule() {
@@ -324,7 +398,7 @@ export default function FlatSaleForm() {
       <form onSubmit={handleSubmit} className="space-y-5">
         {formError ? <ErrorBanner message={formError} /> : null}
 
-        <StepCard step={1} title="Choose a unit" hint="Only available units are listed. The sale price starts from this unit’s rate." error={triedSave ? fieldErrors.flat || fieldErrors.project : undefined} name="flat">
+        <StepCard step={1} title="Choose a unit" hint="Available units can be booked. Units on installment or already sold open the existing sale." error={triedSave ? fieldErrors.flat || fieldErrors.project : undefined} name="flat">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Chip active={!project} onClick={() => setProject('')}>All projects</Chip>
             {projects.map((p) => (
@@ -337,21 +411,48 @@ export default function FlatSaleForm() {
               <input value={unitQuery} onChange={(e) => setUnitQuery(e.target.value)} placeholder="Search unit number…" className={`${inputClass} pl-9`} />
             </div>
           </div>
+          <div className="mb-3 inline-flex max-w-full flex-wrap rounded-lg border border-stone-200 bg-[#f6f7f9] p-0.5">
+            {PICKER_FILTERS.map((item) => {
+              const active = unitStatusFilter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setUnitStatusFilter(item.id)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                    active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  {item.label} ({unitCounts[item.id] || 0})
+                </button>
+              );
+            })}
+          </div>
           {visibleUnits.length === 0 ? (
             <p className="rounded-lg border border-dashed border-stone-200 bg-[#f6f7f9] px-4 py-6 text-sm text-slate-500">
-              No available units{project ? ' in this project' : ''}. Add a unit first, or clear the filters.
+              No units{project ? ' in this project' : ''} match these filters. Add a unit first, or clear the filters.
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {visibleUnits.map((f) => {
-                const active = String(eid(f)) === String(flatId);
+                const status = pickerStatusOf(f);
+                const bookable = isBookableUnit(f, { isEdit, flatId });
+                const active = bookable && String(eid(f)) === String(flatId);
+                const buyer = f.buyerName || f.soldTo || f.sale?.customerName || '';
+                const due = num(f.dueAmount ?? f.sale?.due ?? f.due);
+                const paid = num(f.totalPaid ?? f.sale?.paid ?? f.paid);
+                const total = num(f.totalPrice ?? f.sale?.grandTotal ?? f.grandTotal);
                 return (
                   <button
                     key={eid(f)}
                     type="button"
-                    onClick={() => pickUnit(f)}
+                    onClick={() => onUnitClick(f)}
                     className={`rounded-xl border p-3 text-left transition ${
-                      active ? 'border-[#0d5965] bg-[#f6f7f9] ring-2 ring-[#0d5965]/20' : 'border-stone-200 bg-white hover:border-[#0d5965]/40'
+                      active
+                        ? 'border-[#0d5965] bg-[#f6f7f9] ring-2 ring-[#0d5965]/20'
+                        : bookable
+                          ? 'border-stone-200 bg-white hover:border-[#0d5965]/40'
+                          : 'border-stone-200 bg-white hover:border-stone-300'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -359,10 +460,25 @@ export default function FlatSaleForm() {
                         <p className="font-semibold text-slate-900">{unitNo(f)}</p>
                         <p className="text-xs text-slate-500">{unitType(f)} · {projectName(f, projects)}</p>
                       </div>
-                      <StatusBadge status={f.status} />
+                      <PickerStatusPill status={status} />
                     </div>
-                    <p className="mt-2 text-sm font-semibold tabular-nums text-[#0d5965]">{formatBdt(f.grandTotal)}</p>
-                    {f.size ? <p className="text-xs text-slate-400">{f.size} {unitType(f) === 'Land' ? 'units' : 'sqft'}</p> : null}
+                    {status === 'Available' || status === 'Hold' ? (
+                      <>
+                        <p className="mt-2 text-sm font-semibold tabular-nums text-[#0d5965]">{formatBdt(f.grandTotal)}</p>
+                        {f.size ? <p className="text-xs text-slate-400">{f.size} {unitType(f) === 'Land' ? 'units' : 'sqft'}</p> : null}
+                      </>
+                    ) : (
+                      <>
+                        {buyer ? <p className="mt-2 text-sm text-slate-700">{buyer}</p> : null}
+                        {status === 'On installment' ? (
+                          <p className="mt-1 text-sm font-semibold tabular-nums text-slate-800">Due {formatBdt(due)}</p>
+                        ) : (
+                          <p className="mt-1 text-sm text-slate-600">Fully paid</p>
+                        )}
+                        <p className="text-xs tabular-nums text-slate-400">{formatBdt(paid)} paid of {formatBdt(total)}</p>
+                        {f.size ? <p className="text-xs text-slate-400">{f.size} {unitType(f) === 'Land' ? 'units' : 'sqft'}</p> : null}
+                      </>
+                    )}
                   </button>
                 );
               })}
