@@ -12,6 +12,7 @@
 // When a document's lines don't add up to its total (VAT, discount, delivery,
 // security), an explicit "adjustment" line carries the difference.
 require('../models/associations'); // make sure FK columns (purchaseId, billId ...) are defined
+const { Op } = require('sequelize');
 
 const load = (name) => {
   try {
@@ -38,6 +39,9 @@ const Item = load('Item');
 const Category = load('Category');
 const Party = load('Party');
 const ChartOfAccount = load('ChartOfAccount');
+const ChartOfGroup = load('ChartOfGroup');
+const { expenseCostCategory, norm } = require('./projectCostCategory');
+const { groupsById } = require('./expenseAccountScope');
 
 const num = (v) => Number(v) || 0;
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -86,7 +90,12 @@ async function projectCosting(id, query = {}) {
     rows(ContractorBill, { projectId: project.id }),
     rows(LabourBill, { projectId: project.id }),
     rows(FundRequisition, { projectId: project.id }),
-    rows(Expense, { project: project.name }),
+    Expense
+      ? Expense.findAll({
+        where: { [Op.or]: [{ projectId: project.id }, { project: project.name }] },
+        raw: true,
+      }).catch(() => [])
+      : Promise.resolve([]),
     rows(PaymentVoucher, { project: project.name }),
     rows(Flat, { projectId: project.id }),
   ]);
@@ -103,6 +112,25 @@ async function projectCosting(id, query = {}) {
   const funds = fundAll.filter((r) => !r.cancelled && !r.rejected && keep(r, r.date) && num(r.paidAmount));
   const expenses = expensesAll.filter((r) => keep(r, r.date) && num(r.amount));
   const pvs = pvAll.filter((r) => !r.invoiceBill && keep(r, r.date) && num(r.amount));
+  const [ledgerAccounts, ledgerGroups] = await Promise.all([
+    ChartOfAccount
+      ? ChartOfAccount.findAll({ attributes: ['id', 'name', 'chartOfGroupId', 'costCategory'], raw: true }).catch(() => [])
+      : Promise.resolve([]),
+    ChartOfGroup
+      ? ChartOfGroup.findAll({ attributes: ['id', 'name', 'section', 'underId', 'costCategory'], raw: true }).catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const groupMap = groupsById(ledgerGroups);
+  const accountByName = new Map();
+  ledgerAccounts.forEach((a) => {
+    const key = norm(a.name);
+    if (key && !accountByName.has(key)) {
+      accountByName.set(key, {
+        ...a,
+        chartOfGroup: a.chartOfGroupId != null ? groupMap.get(Number(a.chartOfGroupId)) || null : null,
+      });
+    }
+  });
 
   const [pItems, bItems, cItems, lItems, fPays, parties] = await Promise.all([
     byIds(PurchaseItem, 'purchaseId', purchases.map((r) => r.id)),
@@ -255,8 +283,14 @@ async function projectCosting(id, query = {}) {
 
   // ---------- Other: expenses and payment vouchers ----------
   expenses.forEach((e) => {
+    const account = accountByName.get(norm(e.drAccount)) || null;
+    const category = expenseCostCategory(e, {
+      account,
+      group: account?.chartOfGroup,
+      groupsById: groupMap,
+    });
     push({
-      category: 'other', subcategory: e.category || e.drAccount || 'General', source: 'Expense', docKey: `exp-${e.id}`, key: `ex-${e.id}`,
+      category, subcategory: e.category || e.drAccount || 'General', source: 'Expense', docKey: `exp-${e.id}`, key: `ex-${e.id}`,
       ref: e.reference || `EXP-${e.id}`, date: e.date, party: e.crAccount ? `Paid from ${e.crAccount}` : '',
       item: e.category || e.drAccount || 'Expense',
       description: [e.drAccount && e.drAccount !== e.category ? `Booked under ${e.drAccount}` : '', e.status].filter(Boolean).join(' · '),

@@ -92,12 +92,25 @@ function isExpenseSection(account, byId) {
   if (!chain.length) {
     const section = norm(account?.chartOfGroup?.section);
     const group = norm(account?.chartOfGroup?.name);
-    return section === 'expense' || section.includes('expense') || group === 'expense';
+    return section === 'expense' || section.includes('expense') || group === 'expense' || group === 'expenses';
   }
   return chain.some((g) => {
     const section = norm(g.section);
     const name = norm(g.name);
-    return section === 'expense' || section.includes('expense') || name === 'expense';
+    return section === 'expense' || section.includes('expense') || name === 'expense' || name === 'expenses';
+  });
+}
+
+function isIncomeSection(account, byId) {
+  const chain = groupChain(asPlain(account) || {}, byId);
+  const hits = chain.length
+    ? chain
+    : [asPlain(account?.chartOfGroup) || {}];
+  return hits.some((g) => {
+    const section = norm(g.section);
+    const name = norm(g.name);
+    return section === 'income' || section.includes('income') || section.includes('revenue')
+      || name === 'income' || name === 'incomes' || name.includes('income') || name === 'revenue';
   });
 }
 
@@ -107,6 +120,7 @@ function isSpentOnAccount(account, officeNames, byId) {
   if (isContactAccount(row)) return false;
   if (isPaymentAccount(row)) return false;
   if (isOfficeAccount(row, officeNames, byId)) return false;
+  if (isIncomeSection(row, byId)) return false;
   return isExpenseSection(row, byId);
 }
 
@@ -121,14 +135,22 @@ function isPayFromAccount(account, officeNames, byId) {
 function serializeAccount(account) {
   const row = asPlain(account) || {};
   const group = asPlain(row.chartOfGroup) || null;
+  const { accountCostCategory } = require('./projectCostCategory');
   return {
     id: row.id,
     code: row.code || '',
     name: row.name,
     contactType: row.contactType || 'Others',
     chartOfGroupId: row.chartOfGroupId || group?.id || null,
+    costCategory: row.costCategory || group?.costCategory || accountCostCategory(row) || null,
     chartOfGroup: group
-      ? { id: group.id, name: group.name, section: group.section, underId: group.underId ?? null }
+      ? {
+        id: group.id,
+        name: group.name,
+        section: group.section,
+        underId: group.underId ?? null,
+        costCategory: group.costCategory || null,
+      }
       : null,
   };
 }
@@ -141,6 +163,7 @@ function serializeGroup(group) {
     name: row.name,
     section: row.section || '',
     underId: row.underId ?? null,
+    costCategory: row.costCategory || null,
   };
 }
 
@@ -164,17 +187,26 @@ function classifyAccounts({ accounts = [], groups = [], categories = [], officeE
     .map(serializeAccount)
     .sort((a, b) => a.name.localeCompare(b.name));
 
+  const { PROJECT_COST_CATEGORIES } = require('./projectCostCategory');
+  const categoryOrder = Object.fromEntries(PROJECT_COST_CATEGORIES.map((c, i) => [c.key, i]));
+
   const expenseGroups = (groups || [])
     .map(asPlain)
     .filter((g) => g?.id && isExpenseSection({ chartOfGroup: g, chartOfGroupId: g.id }, byId) && !isOfficeGroup(g, byId))
     .map(serializeGroup)
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => {
+      const ai = a.costCategory != null && categoryOrder[a.costCategory] != null ? categoryOrder[a.costCategory] : 50;
+      const bi = b.costCategory != null && categoryOrder[b.costCategory] != null ? categoryOrder[b.costCategory] : 50;
+      if (ai !== bi) return ai - bi;
+      return a.name.localeCompare(b.name);
+    });
 
   return {
     spentOn,
     payFrom,
     officeAccounts,
     expenseGroups,
+    projectCostCategories: PROJECT_COST_CATEGORIES,
     officeNames: [...officeNames],
   };
 }
@@ -193,10 +225,10 @@ async function loadScopeRows() {
       include: [{
         model: ChartOfGroup,
         as: 'chartOfGroup',
-        attributes: ['id', 'name', 'section', 'underId'],
+        attributes: ['id', 'name', 'section', 'underId', 'costCategory'],
       }],
     }),
-    ChartOfGroup.findAll({ attributes: ['id', 'code', 'name', 'section', 'underId'] }),
+    ChartOfGroup.findAll({ attributes: ['id', 'code', 'name', 'section', 'underId', 'costCategory'] }),
     BudgetCategory.findAll({ attributes: ['id', 'name', 'defaultDrAccount'] }),
     OfficeExpense.findAll({ attributes: ['drAccount'] }),
   ]);
@@ -205,6 +237,12 @@ async function loadScopeRows() {
 }
 
 async function loadExpenseAccountScope() {
+  try {
+    const { ensureProjectCostCategories } = require('./ensureProjectCostCategories');
+    await ensureProjectCostCategories();
+  } catch (err) {
+    console.error('Project cost categories could not be ensured:', err.message);
+  }
   return classifyAccounts(await loadScopeRows());
 }
 
@@ -216,7 +254,7 @@ async function findAccountByName(name) {
     include: [{
       model: ChartOfGroup,
       as: 'chartOfGroup',
-      attributes: ['id', 'name', 'section', 'underId'],
+      attributes: ['id', 'name', 'section', 'underId', 'costCategory'],
     }],
   });
   const hits = rows.filter((a) => norm(a.name) === wanted);
@@ -367,7 +405,7 @@ async function createNonOfficeExpenseAccount({ name, chartOfGroupId }) {
     group = await ChartOfGroup.findByPk(ensured.id);
   }
 
-  const groups = await ChartOfGroup.findAll({ attributes: ['id', 'code', 'name', 'section', 'underId'] });
+  const groups = await ChartOfGroup.findAll({ attributes: ['id', 'code', 'name', 'section', 'underId', 'costCategory'] });
   const byId = groupsById(groups);
   if (isOfficeGroup(group, byId) || !isExpenseSection({ chartOfGroup: group, chartOfGroupId: group.id }, byId)) {
     const err = new Error('New expense accounts must sit in a non-office Expense group.');
@@ -382,16 +420,64 @@ async function createNonOfficeExpenseAccount({ name, chartOfGroupId }) {
     openingBalance: 0,
     isDefault: false,
     contactType: 'Others',
+    costCategory: group.costCategory || null,
   });
 
   const populated = await ChartOfAccount.findByPk(created.id, {
     include: [{
       model: ChartOfGroup,
       as: 'chartOfGroup',
-      attributes: ['id', 'name', 'section', 'underId'],
+      attributes: ['id', 'name', 'section', 'underId', 'costCategory'],
     }],
   });
   return serializeAccount(populated);
+}
+
+async function nextGroupCode() {
+  const ChartOfGroup = require('../models/ChartOfGroup');
+  const groups = await ChartOfGroup.findAll({ attributes: ['code'] });
+  const numeric = groups
+    .map((g) => parseInt(g.code, 10))
+    .filter((n) => Number.isFinite(n));
+  let code = String((numeric.length ? Math.max(...numeric) : 500) + 1).padStart(4, '0');
+  const used = new Set(groups.map((g) => String(g.code)));
+  while (used.has(code)) code = String(Number(code) + 1).padStart(4, '0');
+  return code;
+}
+
+async function createNonOfficeExpenseGroup({ name, costCategory }) {
+  const { ChartOfGroup } = require('../models/associations');
+  const { normalizeCostCategory } = require('./projectCostCategory');
+  const { ensureCategoryGroups } = require('./ensureProjectCostCategories');
+  const cleanName = cleanText(name).replace(/\s+/g, ' ');
+  if (!cleanName) {
+    const err = new Error('Group name is required');
+    err.status = 400;
+    throw err;
+  }
+  const category = normalizeCostCategory(costCategory);
+  if (!category) {
+    const err = new Error('Choose which project cost category this group rolls up to.');
+    err.status = 400;
+    throw err;
+  }
+
+  const clash = (await ChartOfGroup.findAll()).find((g) => norm(g.name) === norm(cleanName));
+  if (clash) {
+    const err = new Error(`A group named "${clash.name}" already exists.`);
+    err.status = 409;
+    throw err;
+  }
+
+  const { parent, root } = await ensureCategoryGroups();
+  const group = await ChartOfGroup.create({
+    code: await nextGroupCode(),
+    name: cleanName,
+    underId: parent?.id || root?.id,
+    section: parent?.section || root?.section || 'Expense',
+    costCategory: category,
+  });
+  return serializeGroup(group);
 }
 
 module.exports = {
@@ -403,6 +489,7 @@ module.exports = {
   isOfficeGroup,
   isOfficeAccount,
   isExpenseSection,
+  isIncomeSection,
   isSpentOnAccount,
   isPayFromAccount,
   classifyAccounts,
@@ -410,5 +497,6 @@ module.exports = {
   assertNonOfficeDebit,
   assertNonOfficeCredit,
   createNonOfficeExpenseAccount,
+  createNonOfficeExpenseGroup,
   officeDebitMessage,
 };

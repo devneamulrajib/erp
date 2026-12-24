@@ -392,7 +392,7 @@ async function projectOverview(id, query = {}) {
     addFundReq: `/requisition-module/fund-requisition?${qs}`,
     addMaterialReq: `/requisition-module/material-requisition-add?${qs}`,
     addServiceReq: `/requisition-module/service-work-requisition-add?${qs}`,
-    addExpense: `/accounts-module/expense?${qs}`,
+    addExpense: `/accounts-module/expense-entry?project=${pid}`,
     addAgreement: `/accounts-module/agreement_list_add?${qs}`,
     partyList: `/accounts-module/party_list`,
   };

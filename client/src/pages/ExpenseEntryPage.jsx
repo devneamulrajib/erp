@@ -2,28 +2,30 @@
 // Office heads stay on Daily Expense Entry. This page writes a normal
 // Expense and its voucher (one debit, one credit), never an office expense.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  AlertCircle, ChevronDown, HandCoins, Landmark, Paperclip, Plus, SlidersHorizontal, Smartphone, Wallet,
+  AlertCircle, ChevronDown, Paperclip, SlidersHorizontal,
 } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import Topbar from '../components/Topbar';
+import Modal from '../components/Modal';
+import CompanyAccountPaymentFields, { useCompanyAccounts } from '../components/CompanyAccountPaymentFields';
 import api from '../api/axios';
 import {
-  createExpense, createExpenseAccount, getExpenseEntryOptions, getExpenses, getNextExpenseCode,
+  createExpense, createExpenseAccount, createExpenseGroup, getExpenseEntryOptions, getExpenses, getNextExpenseCode,
 } from '../api/expense';
-import { getChartOfAccounts } from '../api/chartOfAccounts';
-import { getAccountDefaults } from '../api/budgetCategory';
-
-const METHODS = [
-  { id: 'Cash', label: 'Cash', icon: Wallet },
-  { id: 'Bank', label: 'Bank', icon: Landmark },
-  { id: 'Bkash', label: 'bKash', icon: Smartphone },
-  { id: 'Due', label: 'Due', icon: HandCoins },
-];
+import { findAccount } from '../utils/companyAccounts';
 
 const LAST_METHOD_KEY = 'expenseEntry:lastMethod';
-const LAST_CREDIT_KEY = 'expenseEntry:lastCredit';
+const LAST_ACCOUNT_KEY = 'expenseEntry:lastBankAccount';
+const CREATE_VALUE = '__create__';
+
+const PROJECT_COST_CATEGORIES = [
+  { key: 'contractor', label: 'Contractor & services', groupName: 'Contractor & Services' },
+  { key: 'labour', label: 'Labour', groupName: 'Labour' },
+  { key: 'site', label: 'Field cash', groupName: 'Field Cash' },
+  { key: 'other', label: 'Other expenses', groupName: 'Other Project Expenses' },
+];
 
 const inputClass = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800 focus:border-petrol-600 focus:outline-none focus:ring-2 focus:ring-petrol-600/15';
 const labelClass = 'mb-1 block text-[11px] font-medium text-slate-500';
@@ -59,27 +61,6 @@ function writeStore(key, value) {
   try { window.localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-function readCredits() {
-  try { return JSON.parse(readStore(LAST_CREDIT_KEY, '{}')) || {}; } catch { return {}; }
-}
-
-function accountKind(account) {
-  const name = String(account?.name || '');
-  if (/bkash|b-kash|nagad|rocket/i.test(name)) return 'Bkash';
-  if (account?.contactType === 'Supplier') return 'Due';
-  if (/accounts payable|sundry creditors?|payable/i.test(name)) return 'Due';
-  if (/cash/i.test(name) && !/bank/i.test(name)) return 'Cash';
-  if (/bank/i.test(name)) return 'Bank';
-  return '';
-}
-
-function chartName(list, name) {
-  const want = norm(name);
-  if (!want) return '';
-  const hits = (list || []).filter((a) => norm(a.name) === want);
-  return hits.length === 1 ? hits[0].name : '';
-}
-
 const CONTACT_TYPES = new Set(['Customer', 'Supplier', 'Investor']);
 
 function isOfficeHead(account, officeNames) {
@@ -89,28 +70,50 @@ function isOfficeHead(account, officeNames) {
   return /office/i.test(group.name || '') || /office/i.test(group.section || '');
 }
 
+function isIncomeAccount(account) {
+  const group = account?.chartOfGroup || {};
+  return /income|revenue/i.test(group.section || '') || /income|revenue/i.test(group.name || '');
+}
+
+function isExpenseAccount(account) {
+  const group = account?.chartOfGroup || {};
+  const section = String(group.section || '');
+  const name = String(group.name || '');
+  return /expense/i.test(section) || /^expenses?$/i.test(name);
+}
+
+function categoryLabel(key) {
+  return PROJECT_COST_CATEGORIES.find((c) => c.key === key)?.label || '';
+}
+
+function groupOptionLabel(group) {
+  const cat = PROJECT_COST_CATEGORIES.find((c) => c.key === group.costCategory);
+  if (cat && norm(cat.groupName) === norm(group.name)) return cat.label;
+  if (cat) return `${cat.label} · ${group.name}`;
+  return group.name;
+}
+
 export default function ExpenseEntryPage() {
-  const [accounts, setAccounts] = useState([]);
+  const [params] = useSearchParams();
+  const presetProject = params.get('project') || params.get('projectId') || '';
+
   const [projects, setProjects] = useState([]);
   const [officeNames, setOfficeNames] = useState(() => new Set());
   const [spentOnAccounts, setSpentOnAccounts] = useState([]);
   const [expenseGroups, setExpenseGroups] = useState([]);
+  const [costCategories, setCostCategories] = useState(PROJECT_COST_CATEGORIES);
   const [groupFilter, setGroupFilter] = useState('');
-  const [defaults, setDefaults] = useState(null);
   const [history, setHistory] = useState([]);
-  const [showAddAccount, setShowAddAccount] = useState(false);
-  const [newAccountName, setNewAccountName] = useState('');
-  const [newAccountGroup, setNewAccountGroup] = useState('');
-  const [addingAccount, setAddingAccount] = useState(false);
 
   const [project, setProject] = useState('');
-  const [projectId, setProjectId] = useState('');
+  const [projectId, setProjectId] = useState(presetProject);
   const [spentOn, setSpentOn] = useState('');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('');
-  const [crAccount, setCrAccount] = useState('');
-  const [byCheque, setByCheque] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [bankAccountId, setBankAccountId] = useState('');
+  const [chequeNo, setChequeNo] = useState('');
+  const [chequeDate, setChequeDate] = useState(todayStr());
   const [paymentRef, setPaymentRef] = useState('');
   const [attachmentFile, setAttachmentFile] = useState(null);
   const [fileKey, setFileKey] = useState(0);
@@ -123,6 +126,12 @@ export default function ExpenseEntryPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  const [createKind, setCreateKind] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newCostCategory, setNewCostCategory] = useState('labour');
+  const [creating, setCreating] = useState(false);
+
+  const { accounts: companyAccounts, accountsError } = useCompanyAccounts('/expenses/company-accounts');
   const methodReady = useRef(false);
 
   const loadHistory = useCallback(() => {
@@ -137,8 +146,10 @@ export default function ExpenseEntryPage() {
       (scope?.officeAccounts || []).forEach((a) => { if (a?.name) names.add(norm(a.name)); });
       setSpentOnAccounts(spent);
       setExpenseGroups(groups);
+      if (Array.isArray(scope?.projectCostCategories) && scope.projectCostCategories.length) {
+        setCostCategories(scope.projectCostCategories);
+      }
       setOfficeNames(names);
-      setNewAccountGroup((current) => current || (groups[0] ? String(groups[0].id) : ''));
     }).catch(() => {
       setSpentOnAccounts([]);
       setExpenseGroups([]);
@@ -146,17 +157,40 @@ export default function ExpenseEntryPage() {
   }, []);
 
   useEffect(() => {
-    getChartOfAccounts().then((res) => setAccounts(res?.data ?? res ?? [])).catch(() => {});
     loadEntryOptions();
-    getAccountDefaults().then(setDefaults).catch(() => setDefaults({}));
     api.get('/projects').then((res) => setProjects(res.data ?? [])).catch(() => {});
     getNextExpenseCode().then(setReference).catch(() => {});
     loadHistory();
   }, [loadHistory, loadEntryOptions]);
 
+  useEffect(() => {
+    if (!presetProject || !projects.length) return;
+    const match = projects.find((p) => String(p.id) === String(presetProject));
+    if (match) {
+      setProjectId(String(match.id));
+      setProject(match.name || '');
+    }
+  }, [presetProject, projects]);
+
+  useEffect(() => {
+    if (methodReady.current || !companyAccounts.length) return;
+    methodReady.current = true;
+    const savedMethod = readStore(LAST_METHOD_KEY, 'Cash');
+    const method = ['Cash', 'Bank', 'Cheque'].includes(savedMethod) ? savedMethod : 'Cash';
+    setPaymentMethod(method);
+    const savedAccount = readStore(LAST_ACCOUNT_KEY, '');
+    if (savedAccount && companyAccounts.some((a) => String(a.id) === String(savedAccount))) {
+      setBankAccountId(String(savedAccount));
+    }
+  }, [companyAccounts]);
+
   const spentOnChoices = useMemo(() => {
     const source = spentOnAccounts.filter((a) => (
-      a?.name && !isOfficeHead(a, officeNames) && !CONTACT_TYPES.has(a.contactType)
+      a?.name
+      && !isOfficeHead(a, officeNames)
+      && !CONTACT_TYPES.has(a.contactType)
+      && !isIncomeAccount(a)
+      && isExpenseAccount(a)
     ));
     const grouped = groupFilter
       ? source.filter((a) => String(a.chartOfGroupId || a.chartOfGroup?.id || '') === String(groupFilter))
@@ -164,66 +198,13 @@ export default function ExpenseEntryPage() {
     return [...grouped].sort((a, b) => a.name.localeCompare(b.name));
   }, [spentOnAccounts, officeNames, groupFilter]);
 
-  const creditChoices = useMemo(() => {
-    const spentNames = new Set(spentOnAccounts.map((a) => a.name));
-    return accounts.filter((a) => {
-      if (!a?.name || isOfficeHead(a, officeNames)) return false;
-      if (CONTACT_TYPES.has(a.contactType) || accountKind(a)) return true;
-      return !spentNames.has(a.name);
-    });
-  }, [accounts, officeNames, spentOnAccounts]);
-
-  const payKind = paymentMethod === 'Cheque' ? 'Bank' : paymentMethod;
-  const payChoices = useMemo(() => {
-    const kind = payKind;
-    if (!kind) return [];
-    return accounts.filter((a) => accountKind(a) === kind);
-  }, [accounts, payKind]);
-
-  function pickCredit(method, defs = defaults) {
-    const kind = method === 'Cheque' ? 'Bank' : method;
-    const options = accounts.filter((a) => accountKind(a) === kind);
-    const savedDefault = method === 'Cash'
-      ? defs?.cashAccount
-      : method === 'Cheque'
-        ? (defs?.chequeAccount || defs?.bankAccount)
-        : method === 'Bank'
-          ? defs?.bankAccount
-          : '';
-    const fromDefault = (method === 'Cash' || method === 'Bank' || method === 'Cheque')
-      ? chartName(accounts, savedDefault)
-      : '';
-    if (fromDefault) return fromDefault;
-    const remembered = chartName(options, readCredits()[method]);
-    if (remembered) return remembered;
-    return options.length === 1 ? options[0].name : '';
-  }
-
-  function applyMethod(method) {
-    setPaymentMethod(method);
-    setByCheque(method === 'Cheque');
-    writeStore(LAST_METHOD_KEY, method === 'Cheque' ? 'Bank' : method);
-    const next = pickCredit(method);
-    setCrAccount((current) => {
-      const keep = (method === 'Bank' || method === 'Cheque')
-        && current
-        && accounts.some((a) => a.name === current && accountKind(a) === 'Bank');
-      return keep ? current : next;
-    });
-  }
-
-  useEffect(() => {
-    if (methodReady.current || !accounts.length || !defaults) return;
-    methodReady.current = true;
-    const saved = readStore(LAST_METHOD_KEY, 'Cash');
-    const method = METHODS.some((m) => m.id === saved) ? saved : 'Cash';
-    applyMethod(method);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accounts, defaults]);
+  const selectedGroup = expenseGroups.find((g) => String(g.id) === String(groupFilter)) || null;
+  const selectedSpent = spentOnAccounts.find((a) => a.name === spentOn) || null;
+  const selectedPayAccount = findAccount(companyAccounts, bankAccountId);
 
   const amt = Number(amount) || 0;
   const showPay = !!spentOn && amt > 0;
-  const sameAccount = !!spentOn && spentOn === crAccount;
+  const crAccount = selectedPayAccount?.name || '';
 
   const frequent = useMemo(() => {
     const counts = new Map();
@@ -265,36 +246,80 @@ export default function ExpenseEntryPage() {
     return [...map.entries()].map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total).slice(0, 5);
   }, [visibleHistory, chartRange]);
 
-  const leavesLabel = payKind === 'Due'
-    ? (crAccount ? `Owed to ${crAccount}` : 'Not paid yet')
-    : (crAccount || (payKind === 'Bkash' ? 'bKash' : payKind === 'Bank' ? 'A bank' : payKind === 'Cash' ? 'Cash' : ''));
-
   const projectLabel = project || 'Company';
+  const leavesLabel = selectedPayAccount
+    ? `${selectedPayAccount.name}`
+    : (paymentMethod === 'Cash' ? 'Cash' : paymentMethod === 'Cheque' ? 'Cheque' : paymentMethod === 'Bank' ? 'A bank' : '');
 
-  async function handleAddAccount(e) {
+  function pickSpentOn(name) {
+    setSpentOn(name);
+    const match = spentOnAccounts.find((a) => a.name === name);
+    const gid = match?.chartOfGroupId || match?.chartOfGroup?.id;
+    if (gid) setGroupFilter(String(gid));
+  }
+
+  function onGroupChange(value) {
+    if (value === CREATE_VALUE) {
+      setCreateKind('group');
+      setNewName('');
+      setNewCostCategory(projectId ? 'labour' : 'other');
+      return;
+    }
+    setGroupFilter(value);
+    if (spentOn) {
+      const match = spentOnAccounts.find((a) => a.name === spentOn);
+      const gid = String(match?.chartOfGroupId || match?.chartOfGroup?.id || '');
+      if (value && gid && gid !== String(value)) setSpentOn('');
+    }
+  }
+
+  function onSpentOnChange(value) {
+    if (value === CREATE_VALUE) {
+      if (!groupFilter) {
+        setError('Choose an expense group first, then create the account under it.');
+        return;
+      }
+      setCreateKind('account');
+      setNewName('');
+      return;
+    }
+    pickSpentOn(value);
+  }
+
+  async function handleCreate(e) {
     e.preventDefault();
-    const name = newAccountName.trim();
-    if (!name) { setError('Enter a name for the new expense account.'); return; }
-    setAddingAccount(true);
+    const name = newName.trim();
+    if (!name) {
+      setError(createKind === 'group' ? 'Enter a name for the new expense group.' : 'Enter a name for the new expense account.');
+      return;
+    }
+    setCreating(true);
     setError('');
     try {
-      const created = await createExpenseAccount({
-        name,
-        chartOfGroupId: newAccountGroup || undefined,
-      });
-      setNewAccountName('');
-      setShowAddAccount(false);
-      setGroupFilter('');
-      if (created?.name) {
-        setSpentOnAccounts((rows) => (rows.some((a) => a.name === created.name) ? rows : [...rows, created]));
-        setSpentOn(created.name);
+      if (createKind === 'group') {
+        const created = await createExpenseGroup({ name, costCategory: newCostCategory });
+        setExpenseGroups((rows) => (rows.some((g) => g.id === created.id) ? rows : [...rows, created]));
+        setGroupFilter(String(created.id));
+        setSpentOn('');
+        setNotice(`${created.name} is ready. Add an expense account under it if needed.`);
+      } else {
+        const created = await createExpenseAccount({
+          name,
+          chartOfGroupId: groupFilter || undefined,
+        });
+        if (created?.name) {
+          setSpentOnAccounts((rows) => (rows.some((a) => a.name === created.name) ? rows : [...rows, created]));
+          pickSpentOn(created.name);
+        }
+        setNotice(`${created.name} is ready to use for project, site, or company spending.`);
       }
+      setCreateKind('');
+      setNewName('');
       loadEntryOptions();
-      setNotice(`${created.name} is ready to use for project, site, or company spending.`);
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Could not add that expense account.');
+      setError(err.response?.data?.message || err.message || 'Could not create that item.');
     } finally {
-      setAddingAccount(false);
+      setCreating(false);
     }
   }
 
@@ -303,6 +328,7 @@ export default function ExpenseEntryPage() {
     setAmount('');
     setNote('');
     setPaymentRef('');
+    setChequeNo('');
     setAttachmentFile(null);
     setFileKey((k) => k + 1);
     setShowExtra(false);
@@ -321,12 +347,14 @@ export default function ExpenseEntryPage() {
     }
     if (!(amt > 0)) { setError('Enter how much was spent.'); return; }
     if (!paymentMethod) { setError('Choose how it was paid.'); return; }
-    if (!crAccount) {
-      setError(payKind === 'Due' ? 'Choose the supplier this is owed to.' : payKind === 'Bank' ? 'Choose which bank the money left.' : 'Choose how this was paid.');
-      setShowAccounts(true);
+    if (!bankAccountId) {
+      setError(paymentMethod === 'Cash' ? 'Choose which Cash in Hand account the money left.' : 'Choose which bank account the money left.');
       return;
     }
-    if (sameAccount) { setError('The expense account and the account the money leaves must be different.'); setShowAccounts(true); return; }
+    if (paymentMethod === 'Cheque' && !chequeNo.trim()) {
+      setError('Enter the cheque number.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -334,18 +362,18 @@ export default function ExpenseEntryPage() {
         project,
         projectId: projectId || undefined,
         category: note.trim() || spentOn,
+        costCategory: selectedSpent?.costCategory || selectedGroup?.costCategory || undefined,
         drAccount: spentOn,
         crAccount,
         amount,
         reference,
         date,
         paymentMethod,
-        paymentRef,
-        attachmentFile,
+        bankAccountId,
+        paymentRef: paymentMethod === 'Bank' ? paymentRef : chequeNo,
       });
-      if (paymentMethod && crAccount) {
-        writeStore(LAST_CREDIT_KEY, JSON.stringify({ ...readCredits(), [paymentMethod]: crAccount }));
-      }
+      writeStore(LAST_METHOD_KEY, paymentMethod);
+      writeStore(LAST_ACCOUNT_KEY, String(bankAccountId));
       const saved = result?.reference || reference;
       setNotice(result?.ledgerWarning
         ? `${saved} saved, but the books were not updated: ${result.ledgerWarning}`
@@ -358,6 +386,9 @@ export default function ExpenseEntryPage() {
       setSubmitting(false);
     }
   }
+
+  const categoryGroups = expenseGroups.filter((g) => g.costCategory);
+  const otherGroups = expenseGroups.filter((g) => !g.costCategory && !/^expenses?$/i.test(g.name) && !/^direct expenses$/i.test(g.name));
 
   return (
     <div className="min-h-screen bg-cream text-slate-800">
@@ -395,7 +426,7 @@ export default function ExpenseEntryPage() {
                       <button
                         key={name}
                         type="button"
-                        onClick={() => setSpentOn(name)}
+                        onClick={() => pickSpentOn(name)}
                         className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${spentOn === name ? 'border-petrol-700 bg-petrol-700 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}
                       >
                         {name}
@@ -421,38 +452,41 @@ export default function ExpenseEntryPage() {
                   </label>
                   <label>
                     <span className={labelClass}>Expense group</span>
-                    <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} className={inputClass}>
-                      <option value="">All non-office groups</option>
-                      {expenseGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    <select value={groupFilter} onChange={(e) => onGroupChange(e.target.value)} className={inputClass}>
+                      <option value="">{projectId ? 'Choose a project cost category' : 'All non-office groups'}</option>
+                      {categoryGroups.length > 0 && (
+                        <optgroup label="Project cost categories">
+                          {categoryGroups.map((g) => (
+                            <option key={g.id} value={g.id}>{groupOptionLabel(g)}</option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {otherGroups.length > 0 && (
+                        <optgroup label="Other expense groups">
+                          {otherGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                        </optgroup>
+                      )}
+                      <option value={CREATE_VALUE}>+ Create new…</option>
                     </select>
                   </label>
                   <label className="sm:col-span-2">
                     <span className={labelClass}>Spent on</span>
-                    <select value={spentOn} onChange={(e) => setSpentOn(e.target.value)} className={inputClass}>
+                    <select value={spentOn} onChange={(e) => onSpentOnChange(e.target.value)} className={inputClass}>
                       <option value="">Choose an expense account</option>
                       {spentOnChoices.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
+                      <option value={CREATE_VALUE}>+ Create new…</option>
                     </select>
                   </label>
                 </div>
                 {spentOnAccounts.length === 0 && (
                   <p className="mt-2 text-[11px] text-slate-500">
-                    No project, site, or company expense accounts yet. Office heads stay in Daily Expense Entry. Add an account below to start recording other spending.
+                    No project, site, or company expense accounts yet. Office heads stay in Daily Expense Entry. Create a group and account to start recording other spending.
                   </p>
                 )}
-                <button type="button" onClick={() => setShowAddAccount((v) => !v)} className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-petrol-700 hover:text-petrol-800">
-                  <Plus size={12} /> {showAddAccount ? 'Hide new account' : 'Add a non-office expense account'}
-                </button>
-                {showAddAccount && (
-                  <div className="mt-2 grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 sm:grid-cols-[1fr_10rem_auto]">
-                    <input value={newAccountName} onChange={(e) => setNewAccountName(e.target.value)} placeholder="Account name, e.g. Site Fuel" className={inputClass} />
-                    <select value={newAccountGroup} onChange={(e) => setNewAccountGroup(e.target.value)} className={inputClass}>
-                      <option value="">General Expenses</option>
-                      {expenseGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                    </select>
-                    <button type="button" onClick={handleAddAccount} disabled={addingAccount} className={btnPrimary}>
-                      {addingAccount ? 'Adding…' : 'Add account'}
-                    </button>
-                  </div>
+                {projectId && selectedGroup?.costCategory && (
+                  <p className="mt-2 text-[11px] text-slate-500">
+                    This spending rolls up to {categoryLabel(selectedGroup.costCategory)} on the project.
+                  </p>
                 )}
                 <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[9rem_1fr]">
                   <label>
@@ -481,66 +515,22 @@ export default function ExpenseEntryPage() {
               {showPay && (
                 <section className="rounded-xl border border-slate-200 bg-white p-3">
                   <p className="mb-2 text-xs font-semibold text-slate-900">2. How was it paid?</p>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {METHODS.map((m) => {
-                      const Icon = m.icon;
-                      const on = payKind === m.id;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => applyMethod(m.id)}
-                          className={`flex h-10 items-center justify-center gap-1 rounded-lg border text-[11px] font-medium ${on ? 'border-petrol-700 bg-petrol-700 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}
-                        >
-                          <Icon size={13} /> {m.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {payKind === 'Bank' && payChoices.length > 1 && (
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {payChoices.map((a) => (
-                        <button
-                          key={a.id}
-                          type="button"
-                          onClick={() => setCrAccount(a.name)}
-                          className={`rounded-full border px-2 py-0.5 text-[11px] ${crAccount === a.name ? 'border-petrol-700 bg-petrol-50 text-petrol-800' : 'border-slate-200 text-slate-700'}`}
-                        >
-                          {a.name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {payKind === 'Bank' && (
-                    <label className="mt-2 flex items-center gap-2 text-xs text-slate-700">
-                      <input type="checkbox" checked={byCheque} onChange={(e) => applyMethod(e.target.checked ? 'Cheque' : 'Bank')} className="size-3.5" />
-                      Paid by cheque
-                      {byCheque && (
-                        <input value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} placeholder="Cheque no." className="h-7 w-28 rounded-md border border-slate-200 px-2 text-xs" />
-                      )}
-                    </label>
-                  )}
-                  {payKind === 'Bkash' && payChoices.length > 1 && (
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {payChoices.map((a) => (
-                        <button key={a.id} type="button" onClick={() => setCrAccount(a.name)} className={`rounded-full border px-2 py-0.5 text-[11px] ${crAccount === a.name ? 'border-petrol-700 bg-petrol-50 text-petrol-800' : 'border-slate-200'}`}>{a.name}</button>
-                      ))}
-                    </div>
-                  )}
-                  {payKind === 'Due' && (
-                    <label className="mt-2 block">
-                      <span className={labelClass}>Owed to</span>
-                      <select value={crAccount} onChange={(e) => setCrAccount(e.target.value)} className={inputClass}>
-                        <option value="">Choose a supplier</option>
-                        {payChoices.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
-                        {crAccount && !payChoices.some((a) => a.name === crAccount) && <option value={crAccount}>{crAccount}</option>}
-                      </select>
-                    </label>
-                  )}
-                  {(payKind === 'Bkash' || (payKind === 'Bank' && !byCheque)) && (
-                    <input value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} placeholder={payKind === 'Bkash' ? 'bKash transaction, optional' : 'Bank reference, optional'} className={`${inputClass} mt-2`} />
-                  )}
+                  <CompanyAccountPaymentFields
+                    method={paymentMethod}
+                    onMethodChange={setPaymentMethod}
+                    accountId={bankAccountId}
+                    onAccountChange={setBankAccountId}
+                    accounts={companyAccounts}
+                    accountsError={accountsError}
+                    chequeNo={paymentMethod === 'Bank' ? paymentRef : chequeNo}
+                    onChequeNoChange={paymentMethod === 'Bank' ? setPaymentRef : setChequeNo}
+                    chequeDate={chequeDate}
+                    onChequeDateChange={setChequeDate}
+                    showAccount
+                    inputClass={inputClass}
+                    purpose="pay"
+                    preferAmount={amt}
+                  />
 
                   <button type="button" onClick={() => setShowExtra((v) => !v)} className="mt-2 text-[11px] font-medium text-slate-500 hover:text-slate-800">
                     {showExtra ? 'Hide receipt' : 'Add a receipt'}
@@ -573,7 +563,7 @@ export default function ExpenseEntryPage() {
                 <span className="truncate text-right font-medium text-slate-900">{projectLabel}</span>
                 <span className="text-slate-500">Spent on</span>
                 <span className="truncate text-right font-medium text-slate-900">{spentOn || '—'}</span>
-                <span className="text-slate-500">{payKind === 'Due' ? 'Still unpaid' : 'Money goes out of'}</span>
+                <span className="text-slate-500">Money goes out of</span>
                 <span className="truncate text-right font-medium text-slate-900">{leavesLabel || '—'}</span>
               </div>
 
@@ -583,7 +573,7 @@ export default function ExpenseEntryPage() {
                   <ChevronDown size={13} className={showAccounts ? 'rotate-180' : ''} />
                 </button>
                 {!showAccounts && spentOn && crAccount && (
-                  <p className="mt-1 truncate text-[11px] text-slate-500">Charged to {spentOn}. {payKind === 'Due' ? 'Owed on' : 'Paid from'} {crAccount}.</p>
+                  <p className="mt-1 truncate text-[11px] text-slate-500">Charged to {spentOn}. Paid from {crAccount}.</p>
                 )}
                 {showAccounts && (
                   <div className="mt-2 space-y-1.5">
@@ -597,16 +587,9 @@ export default function ExpenseEntryPage() {
                     </div>
                     <label className="block">
                       <span className={labelClass}>Expense account</span>
-                      <select value={spentOn} onChange={(e) => setSpentOn(e.target.value)} className={inputClass}>
+                      <select value={spentOn} onChange={(e) => onSpentOnChange(e.target.value)} className={inputClass}>
                         <option value="">Choose</option>
-                        {spentOnAccounts.filter((a) => a?.name && !isOfficeHead(a, officeNames) && !CONTACT_TYPES.has(a.contactType)).map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
-                      </select>
-                    </label>
-                    <label className="block">
-                      <span className={labelClass}>Paid from account</span>
-                      <select value={crAccount} onChange={(e) => setCrAccount(e.target.value)} className={inputClass}>
-                        <option value="">Choose</option>
-                        {creditChoices.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
+                        {spentOnChoices.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
                       </select>
                     </label>
                   </div>
@@ -665,6 +648,43 @@ export default function ExpenseEntryPage() {
           </div>
         </form>
       </main>
+
+      <Modal
+        open={!!createKind}
+        title={createKind === 'group' ? 'Create expense group' : 'Create expense account'}
+        onClose={() => setCreateKind('')}
+      >
+        <form onSubmit={handleCreate} className="space-y-3">
+          <label className="block">
+            <span className={labelClass}>{createKind === 'group' ? 'Group name' : 'Account name'}</span>
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder={createKind === 'group' ? 'e.g. Site supervision' : 'e.g. Site Fuel'}
+              className={inputClass}
+              autoFocus
+            />
+          </label>
+          {createKind === 'group' ? (
+            <label className="block">
+              <span className={labelClass}>Rolls up to project cost category</span>
+              <select value={newCostCategory} onChange={(e) => setNewCostCategory(e.target.value)} className={inputClass}>
+                {costCategories.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+              </select>
+            </label>
+          ) : (
+            <p className="text-xs text-slate-500">
+              This account will sit under {selectedGroup ? groupOptionLabel(selectedGroup) : 'the selected expense group'}.
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setCreateKind('')} className={btnOutline}>Cancel</button>
+            <button type="submit" disabled={creating} className={btnPrimary}>
+              {creating ? 'Creating…' : 'Create and select'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

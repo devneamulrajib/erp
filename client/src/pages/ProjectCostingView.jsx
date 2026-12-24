@@ -27,9 +27,9 @@ const CATEGORY_ORDER = ['material', 'contractor', 'labour', 'site', 'other'];
 const CATEGORY_COLORS = { material: '#0d5965', contractor: '#1a8291', labour: '#f29a0f', site: '#f59e0b', other: '#838c9a' };
 const CATEGORY_HINT = {
   material: 'Purchases and supplier bills, item by item',
-  contractor: 'Contractor bills with their work lines',
-  labour: 'Labour / worker bills with their lines',
-  site: 'Paid fund requisitions (field cash) and their payments',
+  contractor: 'Contractor bills and contractor / service expenses recorded on this project',
+  labour: 'Labour bills and site labour expenses recorded on this project',
+  site: 'Paid fund requisitions (field cash) and field cash expenses',
   other: 'Other expenses and payments. The name is what it was for, and “paid from” is the account the money left.',
 };
 

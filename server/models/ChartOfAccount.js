@@ -7,6 +7,9 @@ const ChartOfAccount = sequelize.define('ChartOfAccount', {
   chartOfGroupId: { type: DataTypes.INTEGER, allowNull: true },
   code: { type: DataTypes.STRING, allowNull: false, unique: true },
   name: { type: DataTypes.STRING, allowNull: false },
+  // Optional override of the group's project cost category. Added by
+  // migrate-project-cost-categories.js.
+  costCategory: { type: DataTypes.STRING(32), allowNull: true },
   openingBalance: { type: DataTypes.FLOAT, defaultValue: 0 },
   isDefault: { type: DataTypes.BOOLEAN, defaultValue: false },
   contactType: {
