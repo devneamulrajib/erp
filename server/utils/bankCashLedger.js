@@ -14,13 +14,24 @@ const load = (name) => {
 const ChartOfAccount = load('ChartOfAccount');
 const ChartOfGroup = load('ChartOfGroup');
 
+function isAssetGroup(group) {
+  const section = String(group?.section || '').toLowerCase();
+  const name = String(group?.name || '').toLowerCase();
+  if (/expense|income|liabilit/.test(section) || /expense|income|liabilit/.test(name)) return false;
+  return true;
+}
+
 async function findGroupId(hints) {
   if (!ChartOfGroup) return null;
+  const groups = await ChartOfGroup.findAll({ order: [['id', 'ASC']] });
   for (const hint of hints) {
-    const group = await ChartOfGroup.findOne({ where: { name: { [Op.like]: `%${hint}%` } } });
+    const needle = String(hint || '').toLowerCase();
+    const group = groups.find((g) => isAssetGroup(g) && String(g.name || '').toLowerCase().includes(needle));
     if (group) return group.id;
   }
-  const any = await ChartOfGroup.findOne({ order: [['id', 'ASC']] });
+  const asset = groups.find((g) => /asset/i.test(g.section || '') || /asset/i.test(g.name || ''));
+  if (asset) return asset.id;
+  const any = groups.find(isAssetGroup) || groups[0];
   return any ? any.id : null;
 }
 

@@ -24,6 +24,7 @@ const removeProjectTypeMigration = require('./utils/removeProjectTypeMigration')
 const { ensureBillPaymentAccountColumn } = require('./utils/ensureBillPaymentAccount');
 const { ensureSalePaymentAccountColumns } = require('./utils/ensureSalePaymentAccount');
 const { ensureProjectCloseoutColumns } = require('./utils/ensureProjectCloseout');
+const { ensureProjectCostCategories } = require('./utils/ensureProjectCostCategories');
 const { repairMismatchedBillTotals } = require('./utils/repairBillTotals');
 const { init: initSocket } = require('./utils/socket');
 
@@ -106,6 +107,7 @@ sequelize.authenticate()
     await ensureBillPaymentAccountColumn();
     await ensureSalePaymentAccountColumns();
     await ensureProjectCloseoutColumns();
+    await ensureProjectCostCategories();
     try {
       await repairMismatchedBillTotals();
     } catch (err) {

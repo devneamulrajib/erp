@@ -5,6 +5,10 @@ const Expense = sequelize.define('Expense', {
   project: DataTypes.STRING,
   projectId: { type: DataTypes.INTEGER, allowNull: true },
   category: DataTypes.STRING,
+  // contractor | labour | site | other. Added by migrate-project-cost-categories.js.
+  costCategory: { type: DataTypes.STRING(32), allowNull: true },
+  bankAccountId: { type: DataTypes.INTEGER, allowNull: true },
+  paymentMethod: { type: DataTypes.STRING(32), allowNull: true },
   // Links this expense to an office BudgetCategory (Utilities, Stationery,
   // etc.) so it can be tracked against a MonthlyBudget allocation. Nullable
   // and separate from the free-text `category` field above, which is unrelated

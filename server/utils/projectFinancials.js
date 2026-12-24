@@ -11,12 +11,16 @@
 //     Material    Purchase.grandTotal (projectId)
 //                 Bill.grandTotal where the bill's contact is a Supplier
 //                 (purchase orders become these bills, so POs are not counted)
-//     Contractor  ContractorBill.grandTotal (projectId)
-//     Labour      LabourBill.totalPayable || grandTotal (projectId)
+//     Contractor  ContractorBill.grandTotal (projectId) plus Expense rows whose
+//                 cost category is contractor
+//     Labour      LabourBill.totalPayable || grandTotal (projectId) plus Expense
+//                 rows whose cost category is labour
 //     Site cash   FundRequisition.paidAmount (projectId; cancelled/rejected excluded)
-//     Other       Expense.amount and PaymentVoucher.amount matched by project
-//                 NAME (rejected excluded; payment vouchers that settle a bill,
-//                 i.e. have invoiceBill, are skipped because the bill is counted)
+//                 plus Expense rows whose cost category is site (Field cash)
+//     Other       Expense.amount whose cost category is other, and PaymentVoucher.amount
+//                 matched by project NAME (rejected excluded; payment vouchers that
+//                 settle a bill, i.e. have invoiceBill, are skipped because the bill
+//                 is counted)
 //   REVENUE EARNED
 //     FlatSale.grandTotal, LandSale.salePrice, Sale.grandTotal, AdjustmentBill.grandTotal,
 //     PeriodBill.grandTotal, Bill.grandTotal where the contact is not a
@@ -70,6 +74,9 @@ const Workorder = load('Workorder');
 const ContractorWorkorder = load('ContractorWorkorder');
 const Agreement = load('Agreement');
 const ChartOfAccount = load('ChartOfAccount');
+const ChartOfGroup = load('ChartOfGroup');
+const { expenseCostCategory } = require('./projectCostCategory');
+const { groupsById, norm } = require('./expenseAccountScope');
 
 const num = (v) => Number(v) || 0;
 const dead = (status) => /reject|cancel/i.test(String(status || ''));
@@ -96,9 +103,9 @@ const REVENUE_LABELS = {
 const FUND_LABELS = { investors: 'Investor capital', payouts: 'Investor payouts', shares: 'Share money' };
 const COST_HINTS = {
   material: 'Purchases and supplier bills saved on this project',
-  contractor: 'Contractor bills for work on this project',
-  labour: 'Labour and worker bills',
-  site: 'Cash sent to the site (paid fund requisitions)',
+  contractor: 'Contractor bills and contractor / service spending on this project',
+  labour: 'Labour bills and site labour spending on this project',
+  site: 'Paid fund requisitions and field cash recorded on this project',
   other: 'Other expenses and payments recorded on this project',
 };
 const REVENUE_HINTS = {
@@ -170,6 +177,31 @@ async function collect(project, range) {
     rows(FlatSale, byId), rows(LandSale, byId), rows(Sale, byId), rows(AdjustmentBill, byId), rows(PeriodBill, byId),
   ]);
   const suppliers = await supplierIds(bills.map((b) => b.customerId));
+  const [ledgerAccounts, ledgerGroups] = await Promise.all([
+    ChartOfAccount
+      ? ChartOfAccount.findAll({
+        attributes: ['id', 'name', 'chartOfGroupId', 'costCategory'],
+        raw: true,
+      }).catch(() => [])
+      : Promise.resolve([]),
+    ChartOfGroup
+      ? ChartOfGroup.findAll({
+        attributes: ['id', 'name', 'section', 'underId', 'costCategory'],
+        raw: true,
+      }).catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const groupMap = groupsById(ledgerGroups);
+  const accountByName = new Map();
+  ledgerAccounts.forEach((a) => {
+    const key = norm(a.name);
+    if (key && !accountByName.has(key)) {
+      accountByName.set(key, {
+        ...a,
+        chartOfGroup: a.chartOfGroupId != null ? groupMap.get(Number(a.chartOfGroupId)) || null : null,
+      });
+    }
+  });
   const investmentIds = investments.map((r) => r.id);
   const [receipts, payouts] = await Promise.all([
     investmentIds.length && InvestmentReceipt
@@ -265,14 +297,22 @@ async function collect(project, range) {
       link: '/requisition-module/fund-requisition',
     });
   });
-  expenses.forEach((r) => add('cost', 'other', 'Expense', r, {
-    date: r.date, amount: r.amount, settled: /approved/i.test(r.status) ? r.amount : 0, ref: r.reference || `EXP-${r.id}`,
-    description: [
-      r.category || r.drAccount || 'Expense',
-      r.crAccount ? `Paid from ${r.crAccount}` : '',
-    ].filter(Boolean).join(' · '),
-    link: `/accounts-module/expense/${r.id}`,
-  }));
+  expenses.forEach((r) => {
+    const account = accountByName.get(norm(r.drAccount)) || null;
+    const category = expenseCostCategory(r, {
+      account,
+      group: account?.chartOfGroup,
+      groupsById: groupMap,
+    });
+    add('cost', category, 'Expense', r, {
+      date: r.date, amount: r.amount, settled: /approved/i.test(r.status) ? r.amount : 0, ref: r.reference || `EXP-${r.id}`,
+      description: [
+        r.category || r.drAccount || 'Expense',
+        r.crAccount ? `Paid from ${r.crAccount}` : '',
+      ].filter(Boolean).join(' · '),
+      link: `/accounts-module/expense/${r.id}`,
+    });
+  });
   pVouchers.forEach((r) => {
     if (r.invoiceBill) return; // settles a bill that is already counted
     const what = r.titleOfWork || r.item || r.comment || r.debitAccount || 'Payment';

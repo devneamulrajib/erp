@@ -25,6 +25,12 @@ const ChartOfGroup = sequelize.define('ChartOfGroup', {
     type: DataTypes.STRING,
     allowNull: false,
   },
+  // Project cost bucket this expense group rolls up to: contractor, labour,
+  // site, or other. Added by migrate-project-cost-categories.js.
+  costCategory: {
+    type: DataTypes.STRING(32),
+    allowNull: true,
+  },
 }, {
   tableName: 'chart_of_groups',
   timestamps: true,

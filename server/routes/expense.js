@@ -12,9 +12,18 @@ const {
   assertNonOfficeDebit,
   assertNonOfficeCredit,
   createNonOfficeExpenseAccount,
+  createNonOfficeExpenseGroup,
+  groupsById,
 } = require('../utils/expenseAccountScope');
 const { resolveProjectLink } = require('../utils/projectLink');
-const { syncExpense, unpost } = require('../utils/operationalPosting');
+const { syncExpense, unpost, listedCashAccount } = require('../utils/operationalPosting');
+const { listCompanyAccountsWithBalances } = require('../utils/companyBankAccounts');
+const { validateCompanyAccount } = require('../utils/investorPaymentAccounts');
+const {
+  expenseCostCategory,
+  normalizeCostCategory,
+} = require('../utils/projectCostCategory');
+const { ChartOfGroup } = require('../models/associations');
 
 const uploadDir = path.join(__dirname, '..', 'uploads', 'expenses');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -42,6 +51,56 @@ async function syncExpenseVoucher(expense, req) {
   return syncExpense(expense, { addedBy: req.user?.name || 'Admin' });
 }
 
+function normalizePayMethod(method) {
+  if (/cheque/i.test(String(method || ''))) return 'Cheque';
+  if (/bank/i.test(String(method || ''))) return 'Bank';
+  if (/cash/i.test(String(method || ''))) return 'Cash';
+  return String(method || '').trim();
+}
+
+async function resolvePaidFrom({ bankAccountId, paymentMethod, crAccount, amount }) {
+  const id = Number(bankAccountId) || null;
+  if (!id) return { crAccount, bankAccountId: null, paymentMethod: paymentMethod || null };
+
+  const method = normalizePayMethod(paymentMethod) || 'Cash';
+  if (!['Cash', 'Bank', 'Cheque'].includes(method)) {
+    const err = new Error('Choose Cash, Bank or Cheque.');
+    err.status = 400;
+    throw err;
+  }
+  const live = await listCompanyAccountsWithBalances();
+  const account = live.find((row) => String(row.id) === String(id));
+  const problem = validateCompanyAccount({ method, account, purpose: 'payout' });
+  if (problem) {
+    const err = new Error(problem.replace(/^Line \d+:\s*/, ''));
+    err.status = 400;
+    throw err;
+  }
+  const spend = Number(amount) || 0;
+  if (spend > (Number(account.currentBalance) || 0) + 0.001) {
+    const err = new Error(`Selected account only has ৳${Number(account.currentBalance || 0).toLocaleString('en-IN')} available`);
+    err.status = 400;
+    throw err;
+  }
+  const listed = await listedCashAccount(id, method);
+  return {
+    crAccount: listed.ledger?.name || account.name,
+    bankAccountId: id,
+    paymentMethod: method,
+  };
+}
+
+async function resolveExpenseCategory(drAccount, requested) {
+  const stored = normalizeCostCategory(requested);
+  if (stored) return stored;
+  const account = await assertNonOfficeDebit(drAccount);
+  const groups = await ChartOfGroup.findAll();
+  return expenseCostCategory(
+    { drAccount, costCategory: account.costCategory },
+    { account, group: account.chartOfGroup, groupsById: groupsById(groups) },
+  );
+}
+
 const listInclude = [
   { model: ExpenseApproval },
 ];
@@ -64,12 +123,34 @@ router.get('/entry-options', auth, async (req, res) => {
   }
 });
 
+// Listed Bank / Cash in Hand accounts with live balances, for Expense Entry.
+router.get('/company-accounts', auth, async (req, res) => {
+  try {
+    res.json(await listCompanyAccountsWithBalances());
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 // POST /quick-account — add a non-office expense head from Expense Entry.
 router.post('/quick-account', auth, async (req, res) => {
   try {
     const created = await createNonOfficeExpenseAccount({
       name: req.body?.name,
       chartOfGroupId: req.body?.chartOfGroupId || req.body?.chartOfGroup,
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+// POST /quick-group — add a non-office expense group from Expense Entry.
+router.post('/quick-group', auth, async (req, res) => {
+  try {
+    const created = await createNonOfficeExpenseGroup({
+      name: req.body?.name,
+      costCategory: req.body?.costCategory,
     });
     res.status(201).json(created);
   } catch (err) {
@@ -127,9 +208,25 @@ const notifyAdminOfRequest = (req, ...args) => {
 
 router.post('/', auth, upload.single('attachment'), async (req, res) => {
   try {
-    const { project, projectId, category, drAccount, crAccount, amount, reference, date } = req.body;
+    const {
+      project, projectId, category, drAccount, amount, reference, date,
+      bankAccountId, paymentMethod, costCategory,
+    } = req.body;
+    let { crAccount } = req.body;
 
-    if (!drAccount || !crAccount || !amount) {
+    if (!drAccount || !amount) {
+      return res.status(400).json({ message: 'Debit account, Credit account and Amount are required' });
+    }
+
+    let paid;
+    try {
+      paid = await resolvePaidFrom({ bankAccountId, paymentMethod, crAccount, amount });
+      crAccount = paid.crAccount;
+    } catch (payErr) {
+      return res.status(payErr.status || 400).json({ message: payErr.message });
+    }
+
+    if (!crAccount) {
       return res.status(400).json({ message: 'Debit account, Credit account and Amount are required' });
     }
     if (String(drAccount).trim() === String(crAccount).trim()) {
@@ -143,10 +240,23 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
     }
 
     const link = await resolveProjectLink({ projectId, project });
+    let resolvedCategory = '';
+    try {
+      resolvedCategory = await resolveExpenseCategory(drAccount, costCategory);
+    } catch {
+      resolvedCategory = normalizeCostCategory(costCategory) || '';
+    }
+
+    const isAdmin = ['superadmin', 'admin'].includes(req.user?.role);
+    // Expense Entry pays from a listed Bank / Cash account and posts at once
+    // so the project cost breakdown updates with the saved voucher.
+    const postNow = !!paid.bankAccountId || isAdmin;
+
     const expense = await Expense.create({
       project: link.project || '',
       projectId: link.projectId,
       category: category || '',
+      costCategory: resolvedCategory || null,
       drAccount,
       crAccount,
       amount: Number(amount),
@@ -154,6 +264,9 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       date: date || Date.now(),
       addedBy: req.user?.name || 'Admin',
       attachment: req.file ? `/uploads/expenses/${req.file.filename}` : '',
+      bankAccountId: paid.bankAccountId,
+      paymentMethod: paid.paymentMethod || paymentMethod || null,
+      status: postNow ? 'approved' : 'pending',
     });
 
     notifyAdminOfRequest(
@@ -191,7 +304,7 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
       return res.status(403).json({ message: 'Approved expenses cannot be edited by an Accountant. Contact Admin.' });
     }
 
-    const fields = ['project', 'projectId', 'category', 'drAccount', 'crAccount', 'amount', 'reference', 'date'];
+    const fields = ['project', 'projectId', 'category', 'costCategory', 'drAccount', 'crAccount', 'amount', 'reference', 'date', 'bankAccountId', 'paymentMethod'];
     if (!isNonAdmin) fields.push('status'); // Only Admin can change status directly
 
     fields.forEach((key) => {
@@ -201,8 +314,20 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
     expense.projectId = link.projectId;
     expense.project = link.project || expense.project || '';
     try {
+      if (req.body.bankAccountId) {
+        const paid = await resolvePaidFrom({
+          bankAccountId: req.body.bankAccountId,
+          paymentMethod: req.body.paymentMethod || expense.paymentMethod,
+          crAccount: expense.crAccount,
+          amount: expense.amount,
+        });
+        expense.crAccount = paid.crAccount;
+        expense.bankAccountId = paid.bankAccountId;
+        expense.paymentMethod = paid.paymentMethod;
+      }
       await assertNonOfficeDebit(expense.drAccount);
       await assertNonOfficeCredit(expense.crAccount);
+      expense.costCategory = await resolveExpenseCategory(expense.drAccount, expense.costCategory);
     } catch (scopeErr) {
       return res.status(scopeErr.status || 400).json({ message: scopeErr.message });
     }

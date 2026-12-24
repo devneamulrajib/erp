@@ -53,9 +53,9 @@ const KIND_FILTERS = [
 
 const COST_HINTS = {
   material: 'Purchases and supplier bills saved on this project',
-  contractor: 'Contractor bills for work on this project',
-  labour: 'Labour and worker bills',
-  site: 'Cash sent to the site (paid fund requisitions)',
+  contractor: 'Contractor bills and contractor / service spending on this project',
+  labour: 'Labour bills and site labour spending on this project',
+  site: 'Paid fund requisitions and field cash recorded on this project',
   other: 'Other expenses and payments recorded on this project',
 };
 const REVENUE_HINTS = {

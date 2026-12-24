@@ -20,6 +20,10 @@ export async function createExpenseAccount(payload) {
   const res = await api.post('/expenses/quick-account', payload);
   return res.data;
 }
+export async function createExpenseGroup(payload) {
+  const res = await api.post('/expenses/quick-group', payload);
+  return res.data;
+}
 
 function buildFormData(payload) {
   const fd = new FormData();

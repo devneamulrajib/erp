@@ -41,12 +41,8 @@ const approvedLike = (status) => /approved|paid|partial/i.test(String(status || 
 
 async function findGroupId(hints) {
   if (!ChartOfGroup) return null;
-  for (const hint of hints) {
-    const group = await ChartOfGroup.findOne({ where: { name: { [Op.like]: `%${hint}%` } } });
-    if (group) return group.id;
-  }
-  const any = await ChartOfGroup.findOne({ order: [['id', 'ASC']] });
-  return any ? any.id : null;
+  const { findGroupId: findAssetGroupId } = require('./bankCashLedger');
+  return findAssetGroupId(hints);
 }
 
 async function ensureAccount({ name, hints = ['Asset'], codePrefix = 'ACC', contactType = 'Others' }) {
@@ -685,7 +681,9 @@ async function syncExpense(expense, { addedBy, transaction } = {}) {
   if (!debit || !credit) {
     throw new Error('Spent On / Paid From account not found in Chart of Accounts — please re-select from the dropdown');
   }
-  const bankId = await resolveBankId({ name: expense.crAccount });
+  const bankId = expense.bankAccountId
+    ? (await listedCashAccount(expense.bankAccountId, expense.paymentMethod)).bankId
+    : await resolveBankId({ name: expense.crAccount });
   const lines = expenseLines({
     spentOn: debit.id,
     paidFrom: credit.id,
