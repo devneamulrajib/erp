@@ -42,6 +42,7 @@ import {
 } from '../components/inventory/AdjustmentKit';
 import DeleteProjectModal from '../components/DeleteProjectModal';
 import ProjectCloseoutModal from '../components/ProjectCloseoutModal';
+import ProjectMilestoneModal from '../components/ProjectMilestoneModal';
 import ProjectCostingView from './ProjectCostingView';
 
 const money = (v) => `${Number(v) < 0 ? '-' : ''}\u09f3${Math.abs(Number(v) || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
@@ -62,6 +63,8 @@ const STATUS_PILL = {
   Active: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200',
   Complete: 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
   Completed: 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
+  'Work finished': 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
+  'Selling finished': 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
   'On Proposed': 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
   Inactive: 'bg-stone-100 text-slate-600 ring-1 ring-stone-200',
   Available: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200',
@@ -175,6 +178,7 @@ export default function Project360Page() {
   const [closeoutOpen, setCloseoutOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [downloading, setDownloading] = useState('');
+  const [milestoneKind, setMilestoneKind] = useState('');
 
   const setParam = (key, value) => {
     const next = new URLSearchParams(params);
@@ -247,8 +251,34 @@ export default function Project360Page() {
             Project P&L
           </Link>
         )}
+        {project.id && !/complete/i.test(project.status || '') && (
+          project.workFinishedAt ? (
+            <button type="button" className={btnOutline} onClick={() => setMilestoneKind('reopen-work')}>
+              Reopen work
+            </button>
+          ) : (
+            <button type="button" className={btnOutline} onClick={() => setMilestoneKind('work')}>
+              Mark work finished
+            </button>
+          )
+        )}
+        {project.id && !/complete/i.test(project.status || '') && (
+          project.sellingFinishedAt ? (
+            <button type="button" className={btnOutline} onClick={() => setMilestoneKind('reopen-selling')}>
+              Reopen selling
+            </button>
+          ) : (
+            <button type="button" className={btnOutline} onClick={() => setMilestoneKind('selling')}>
+              Mark selling finished
+            </button>
+          )
+        )}
         {project.id && (
-          <button type="button" className={btnOutline} onClick={() => setCloseoutOpen(true)}>
+          <button
+            type="button"
+            className={project.workFinishedAt && project.sellingFinishedAt ? btnPrimary : btnOutline}
+            onClick={() => setCloseoutOpen(true)}
+          >
             Close project
           </button>
         )}
@@ -324,9 +354,34 @@ export default function Project360Page() {
             {project.category === 'Land' ? 'Land' : 'Building'}
           </span>
           <Pill status={project.status} />
+          {project.workFinishedAt && <Pill status="Work finished" />}
+          {project.sellingFinishedAt && <Pill status="Selling finished" />}
+          {project.workFinishedAt && (
+            <span className="text-xs text-slate-500">Work finished {fmtDate(project.workFinishedAt)}</span>
+          )}
+          {project.sellingFinishedAt && (
+            <span className="text-xs text-slate-500">Selling finished {fmtDate(project.sellingFinishedAt)}</span>
+          )}
           {project.budget != null && (
             <span className="text-xs text-slate-500">Budget {money(project.budget)} · {Number(data?.budgetUsedPct || 0).toLocaleString('en-BD', { maximumFractionDigits: 1 })}% used</span>
           )}
+        </div>
+      )}
+
+      {project.workFinishedAt && project.sellingFinishedAt && !/complete/i.test(project.status || '') && (
+        <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 px-4 py-3`}>
+          <div>
+            <p className="text-sm font-semibold text-slate-800">Work and selling are finished</p>
+            <p className="mt-0.5 text-sm text-slate-500">Settle investors, then close the project.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btnOutline} onClick={() => { setParam('tab', 'funding'); setCloseoutOpen(true); }}>
+              Settle investors
+            </button>
+            <button type="button" className={btnPrimary} onClick={() => setCloseoutOpen(true)}>
+              Close project
+            </button>
+          </div>
         </div>
       )}
 
@@ -829,6 +884,14 @@ export default function Project360Page() {
           )}
         </>
       )}
+
+      <ProjectMilestoneModal
+        projectId={id}
+        kind={milestoneKind}
+        open={!!milestoneKind}
+        onClose={() => setMilestoneKind('')}
+        onChanged={() => setReloadKey((k) => k + 1)}
+      />
 
       <ProjectCloseoutModal
         projectId={id}

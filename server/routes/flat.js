@@ -19,10 +19,11 @@ const {
   attachPickerSaleStatus,
   sortPickerUnits,
 } = require('../utils/unitSalePicker');
+const { hideFromNewBooking } = require('../utils/projectMilestones');
 
 // Flat.belongsTo(Project/Site) uses aliases, so every include must pass `as`.
 const includeProjectSite = [
-  { model: Project, as: 'project', attributes: ['id', 'name', 'category', 'floors', 'parkingNote', 'unitsPerFloor', 'blocks', 'totalPlots', 'roads'] },
+  { model: Project, as: 'project', attributes: ['id', 'name', 'category', 'floors', 'parkingNote', 'unitsPerFloor', 'blocks', 'totalPlots', 'roads', 'sellingFinishedAt'] },
   { model: Site, as: 'site', attributes: ['name'] },
 ];
 
@@ -199,7 +200,10 @@ router.get('/', auth, async (req, res) => {
 
     const serialized = await serializeFlats(flats);
     if (!includeSold) return res.json(serialized);
-    res.json(sortPickerUnits(serialized.map((flat) => attachPickerSaleStatus(flat))));
+    const picker = serialized
+      .map((flat) => attachPickerSaleStatus(flat))
+      .filter((flat) => !hideFromNewBooking(flat, flat.project));
+    res.json(sortPickerUnits(picker));
   } catch (err) {
     console.error('GET /api/flats failed:', err);
     res.status(500).json({ message: err.message });

@@ -24,7 +24,17 @@ const BAND = '#F6F7F9';
 const num = (v) => Number(v) || 0;
 const round2 = (v) => Math.round(num(v) * 100) / 100;
 const tk = (v) => `Tk ${bdNumber(v)}`;
-const ymd = (v) => (v ? String(v).slice(0, 10) : '');
+const ymd = (v) => {
+  if (!v) return '';
+  if (v instanceof Date && !Number.isNaN(v.getTime())) {
+    return v.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+  }
+  const s = String(v);
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+};
 const fmtDate = (v) => {
   const s = ymd(v);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return v ? String(v) : '—';
@@ -132,6 +142,8 @@ async function buildCloseoutReport(id, query = {}) {
     project: {
       ...fin.project,
       closedAt: settlement.project.closedAt,
+      workFinishedAt: fin.project.workFinishedAt || settlement.project.workFinishedAt || null,
+      sellingFinishedAt: fin.project.sellingFinishedAt || settlement.project.sellingFinishedAt || null,
     },
     summary: {
       totalCost: num(fin.cost?.total),
@@ -268,6 +280,8 @@ function renderPdf(report, stream) {
     ['Status', report.project.status || '—'],
     ['Start', fmtDate(report.project.startDate)],
     ['End', fmtDate(report.project.endDate)],
+    ['Work finished', report.project.workFinishedAt ? fmtDate(report.project.workFinishedAt) : '—'],
+    ['Selling finished', report.project.sellingFinishedAt ? fmtDate(report.project.sellingFinishedAt) : '—'],
     ['Closed', report.project.closedAt ? fmtDate(report.project.closedAt) : '—'],
     ['Period', report.period],
     ['Generated', `${report.generatedLabel} (Asia/Dhaka)`],
@@ -435,7 +449,9 @@ function closeoutWorkbook(report) {
     ['Status', report.project.status || ''],
     ['Start', report.project.startDate || ''],
     ['End', report.project.endDate || ''],
-    ['Closed', report.project.closedAt || ''],
+    ['Work finished', ymd(report.project.workFinishedAt)],
+    ['Selling finished', ymd(report.project.sellingFinishedAt)],
+    ['Closed', ymd(report.project.closedAt)],
     ['Period', report.period],
     ['Generated', report.generatedLabel],
   ]);

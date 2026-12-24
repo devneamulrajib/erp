@@ -1,4 +1,5 @@
-// Adds project closeout columns: Projects.closedAt and Investments.settlementProfitShare.
+// Adds project closeout columns: Projects.closedAt, workFinishedAt,
+// sellingFinishedAt, and Investments.settlementProfitShare.
 // Safe to run more than once.
 const sequelize = require('../config/db');
 
@@ -33,6 +34,8 @@ async function ensureProjectCloseoutColumns() {
   const projects = await tableName(['projects', 'Projects']);
   if (projects) {
     await addColumn(projects, 'closedAt', '`closedAt` DATETIME NULL');
+    await addColumn(projects, 'workFinishedAt', '`workFinishedAt` DATETIME NULL');
+    await addColumn(projects, 'sellingFinishedAt', '`sellingFinishedAt` DATETIME NULL');
   }
   const investments = await tableName(['investments', 'Investments']);
   if (investments) {

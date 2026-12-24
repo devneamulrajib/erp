@@ -69,6 +69,8 @@ const STATUS_PILL = {
   Active: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200',
   Complete: 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
   Completed: 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
+  'Work finished': 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
+  'Selling finished': 'bg-sky-50 text-sky-800 ring-1 ring-sky-200',
   'On Proposed': 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
   Inactive: 'bg-stone-100 text-slate-600 ring-1 ring-stone-200',
 };
@@ -93,7 +95,7 @@ function StatusPill({ status }) {
 function matchesChip(row, chip) {
   const status = String(row.status || '');
   if (chip === 'all') return true;
-  if (chip === 'active') return status === 'Active';
+  if (chip === 'active') return status === 'Active' || status === 'Work finished' || status === 'Selling finished';
   if (chip === 'complete') return status === 'Complete' || status === 'Completed';
   if (chip === 'attention') return (row.attention || []).length > 0;
   if (chip === 'overBudget') return (row.attention || []).some((a) => a.key === 'overBudget');

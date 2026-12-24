@@ -430,6 +430,56 @@ router.post('/:id/settlement/pay', auth, financeAccess, async (req, res) => {
   }
 });
 
+const {
+  getMilestones, markWorkFinished, reopenWork, markSellingFinished, reopenSelling,
+} = require('../utils/projectMilestones');
+
+function sendMilestoneError(res, err) {
+  res.status(err.status || 500).json({ message: err.message, ...(err.extra || {}) });
+}
+
+router.get('/:id/milestones', auth, financeAccess, async (req, res) => {
+  try {
+    res.json(await getMilestones(req.params.id));
+  } catch (err) {
+    sendMilestoneError(res, err);
+  }
+});
+
+router.post('/:id/work-finished', auth, financeAccess, async (req, res) => {
+  try {
+    res.json(await markWorkFinished(req.params.id, req.body?.date));
+  } catch (err) {
+    sendMilestoneError(res, err);
+  }
+});
+
+router.post('/:id/work-reopen', auth, financeAccess, async (req, res) => {
+  try {
+    res.json(await reopenWork(req.params.id));
+  } catch (err) {
+    sendMilestoneError(res, err);
+  }
+});
+
+router.post('/:id/selling-finished', auth, financeAccess, async (req, res) => {
+  try {
+    res.json(await markSellingFinished(req.params.id, req.body?.date, {
+      confirmUnsold: req.body?.confirmUnsold === true || req.body?.confirmUnsold === 'true',
+    }));
+  } catch (err) {
+    sendMilestoneError(res, err);
+  }
+});
+
+router.post('/:id/selling-reopen', auth, financeAccess, async (req, res) => {
+  try {
+    res.json(await reopenSelling(req.params.id));
+  } catch (err) {
+    sendMilestoneError(res, err);
+  }
+});
+
 // POST /api/projects/:id/close — mark Completed after every investor is settled.
 router.post('/:id/close', auth, financeAccess, async (req, res) => {
   try {

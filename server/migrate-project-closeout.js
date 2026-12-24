@@ -1,5 +1,6 @@
-// Adds closedAt on projects and settlementProfitShare on investments so a
-// finished project can settle investors and be marked Completed.
+// Adds closedAt, workFinishedAt and sellingFinishedAt on projects, and
+// settlementProfitShare on investments, so a finished project can settle
+// investors and be marked Completed.
 // Safe to run more than once: node migrate-project-closeout.js
 require('dotenv').config();
 const sequelize = require('./config/db');

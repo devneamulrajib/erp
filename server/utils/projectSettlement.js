@@ -292,6 +292,8 @@ async function projectSettlement(id, query = {}) {
       code: project.code,
       status,
       closedAt: project.closedAt || null,
+      workFinishedAt: project.workFinishedAt || null,
+      sellingFinishedAt: project.sellingFinishedAt || null,
       location: project.location,
       category: project.category === 'Land' ? 'Land' : 'Building',
     },

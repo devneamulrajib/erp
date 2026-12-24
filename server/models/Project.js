@@ -13,6 +13,10 @@ const Project = sequelize.define('Project', {
   status: { type: DataTypes.STRING, defaultValue: 'Active' },
   // Set when the project is closed after investor settlement. Added by migrate-project-closeout.js.
   closedAt: { type: DataTypes.DATE, allowNull: true },
+  // Construction/work complete. Added by migrate-project-closeout.js.
+  workFinishedAt: { type: DataTypes.DATE, allowNull: true },
+  // Sales closed for new bookings. Added by migrate-project-closeout.js.
+  sellingFinishedAt: { type: DataTypes.DATE, allowNull: true },
   area: DataTypes.STRING,
   assignUser: DataTypes.STRING,
   startDate: DataTypes.STRING,
