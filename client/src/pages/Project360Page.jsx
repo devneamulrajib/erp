@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Building2,
+  Download,
   FileText,
   Landmark,
   Package,
@@ -25,7 +26,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { getProjectOverview } from '../api/project';
+import { downloadProjectCloseoutReport, getProjectOverview } from '../api/project';
 import {
   EmptyState,
   ErrorBanner,
@@ -40,6 +41,7 @@ import {
   shortDate,
 } from '../components/inventory/AdjustmentKit';
 import DeleteProjectModal from '../components/DeleteProjectModal';
+import ProjectCloseoutModal from '../components/ProjectCloseoutModal';
 import ProjectCostingView from './ProjectCostingView';
 
 const money = (v) => `${Number(v) < 0 ? '-' : ''}\u09f3${Math.abs(Number(v) || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
@@ -170,6 +172,9 @@ export default function Project360Page() {
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [pendingDelete, setPendingDelete] = useState(false);
+  const [closeoutOpen, setCloseoutOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [downloading, setDownloading] = useState('');
 
   const setParam = (key, value) => {
     const next = new URLSearchParams(params);
@@ -243,6 +248,56 @@ export default function Project360Page() {
           </Link>
         )}
         {project.id && (
+          <button type="button" className={btnOutline} onClick={() => setCloseoutOpen(true)}>
+            Close project
+          </button>
+        )}
+        {project.id && (
+          <div className="relative">
+            <button type="button" className={btnOutline} onClick={() => setDownloadOpen((v) => !v)}>
+              <Download className="size-4" />
+              Download report
+            </button>
+            {downloadOpen && (
+              <div className="absolute right-0 z-20 mt-1 w-44 rounded-lg border border-stone-200 bg-white py-1 shadow-xs">
+                {['pdf', 'xlsx'].map((format) => (
+                  <button
+                    key={format}
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-stone-50"
+                    disabled={!!downloading}
+                    onClick={async () => {
+                      setDownloading(format);
+                      setDownloadOpen(false);
+                      try {
+                        const res = await downloadProjectCloseoutReport(id, format, {
+                          ...(from ? { from } : {}),
+                          ...(to ? { to } : {}),
+                        });
+                        const blob = new Blob([res.data], {
+                          type: format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${(project.name || 'project').replace(/[^\w-]+/g, '-')}-closeout.${format}`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      } catch (err) {
+                        setError(err.response?.data?.message || 'Could not download the project report.');
+                      } finally {
+                        setDownloading('');
+                      }
+                    }}
+                  >
+                    {downloading === format ? 'Preparing…' : (format === 'pdf' ? 'PDF report' : 'Excel workbook')}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {project.id && (
           <button
             type="button"
             className={`${btnOutline} text-rose-700 hover:bg-rose-50`}
@@ -272,6 +327,12 @@ export default function Project360Page() {
           {project.budget != null && (
             <span className="text-xs text-slate-500">Budget {money(project.budget)} · {Number(data?.budgetUsedPct || 0).toLocaleString('en-BD', { maximumFractionDigits: 1 })}% used</span>
           )}
+        </div>
+      )}
+
+      {/complete/i.test(project.status || '') && (
+        <div className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm text-slate-600">
+          This project is Completed{project.closedAt ? ` · closed ${fmtDate(project.closedAt)}` : ''}. New costs can still be recorded; check with accounts before adding them.
         </div>
       )}
 
@@ -718,6 +779,19 @@ export default function Project360Page() {
                 <KpiCard label="Still due" value={money(data.funding?.due)} hint="Committed minus received" icon={AlertTriangle} tone="amber" />
                 <KpiCard label="Net funding" value={money(data.funding?.net)} hint="Received minus payouts" icon={Building2} tone="forest" />
               </div>
+              <div className={`${cardClass} p-4`}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-800">Settle investors</h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Pay remaining principal and profit share from a listed Bank or Cash account, then mark the project Completed.
+                    </p>
+                  </div>
+                  <button type="button" className={btnPrimary} onClick={() => setCloseoutOpen(true)}>
+                    Settle investors
+                  </button>
+                </div>
+              </div>
               <MiniTable
                 columns={[
                   { key: 'investorName', label: 'Investor', render: (r) => r.investorName || '—' },
@@ -755,6 +829,13 @@ export default function Project360Page() {
           )}
         </>
       )}
+
+      <ProjectCloseoutModal
+        projectId={id}
+        open={closeoutOpen}
+        onClose={() => setCloseoutOpen(false)}
+        onChanged={() => setReloadKey((k) => k + 1)}
+      />
 
       <DeleteProjectModal
         project={pendingDelete ? { id: Number(id), name: project.name, code: project.code } : null}

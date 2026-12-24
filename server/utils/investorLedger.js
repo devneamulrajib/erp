@@ -71,8 +71,14 @@ async function nextVoucherNo(prefix) {
   const d = new Date();
   const stamp = `${String(d.getFullYear()).slice(-2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
   const full = `${prefix}${stamp}`;
-  const count = await Voucher.count({ where: { voucherNo: { [Op.like]: `${full}%` } } });
-  return `${full}-${String(count + 1).padStart(4, '0')}`;
+  const last = await Voucher.findOne({
+    where: { voucherNo: { [Op.like]: `${full}-%` } },
+    order: [['voucherNo', 'DESC']],
+    attributes: ['voucherNo'],
+  });
+  const match = String(last?.voucherNo || '').match(/-(\d+)$/);
+  const next = (match ? Number(match[1]) : 0) + 1;
+  return `${full}-${String(next).padStart(4, '0')}`;
 }
 
 /**

@@ -11,6 +11,8 @@ const Project = sequelize.define('Project', {
   budget: DataTypes.FLOAT,
   location: DataTypes.STRING,
   status: { type: DataTypes.STRING, defaultValue: 'Active' },
+  // Set when the project is closed after investor settlement. Added by migrate-project-closeout.js.
+  closedAt: { type: DataTypes.DATE, allowNull: true },
   area: DataTypes.STRING,
   assignUser: DataTypes.STRING,
   startDate: DataTypes.STRING,

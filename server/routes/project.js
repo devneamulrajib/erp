@@ -393,4 +393,80 @@ router.get('/:id/overview', auth, financeAccess, async (req, res) => {
   }
 });
 
+const {
+  projectSettlement, saveProfitShare, payInvestor, closeProject,
+} = require('../utils/projectSettlement');
+const { closeoutPdfBuffer, closeoutXlsxBuffer } = require('../utils/projectCloseoutReport');
+
+function sendCloseoutError(res, err) {
+  res.status(err.status || 500).json({ message: err.message });
+}
+
+// GET /api/projects/:id/settlement — investor closeout worksheet.
+router.get('/:id/settlement', auth, financeAccess, async (req, res) => {
+  try {
+    res.json(await projectSettlement(req.params.id, req.query));
+  } catch (err) {
+    sendCloseoutError(res, err);
+  }
+});
+
+// PUT /api/projects/:id/settlement/profit-share — edit one investor's profit share.
+router.put('/:id/settlement/profit-share', auth, financeAccess, async (req, res) => {
+  try {
+    res.json(await saveProfitShare(req.params.id, req.body.investmentId, req.body.profitShare));
+  } catch (err) {
+    sendCloseoutError(res, err);
+  }
+});
+
+// POST /api/projects/:id/settlement/pay — pay one investor from Bank / Cash.
+router.post('/:id/settlement/pay', auth, financeAccess, async (req, res) => {
+  try {
+    const who = req.user?.name || req.user?.username || req.user?.email || 'Admin';
+    res.status(201).json(await payInvestor(req.params.id, req.body, who));
+  } catch (err) {
+    sendCloseoutError(res, err);
+  }
+});
+
+// POST /api/projects/:id/close — mark Completed after every investor is settled.
+router.post('/:id/close', auth, financeAccess, async (req, res) => {
+  try {
+    res.json(await closeProject(req.params.id));
+  } catch (err) {
+    sendCloseoutError(res, err);
+  }
+});
+
+function fileSlug(name) {
+  return String(name || 'project').replace(/[^\w\-]+/g, '-').replace(/-+/g, '-').slice(0, 60);
+}
+
+// GET /api/projects/:id/closeout-report.pdf?from=&to=
+router.get('/:id/closeout-report.pdf', auth, financeAccess, async (req, res) => {
+  try {
+    const out = await closeoutPdfBuffer(req.params.id, req.query);
+    if (!out) return res.status(404).json({ message: 'Project not found' });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileSlug(out.report.project.name)}-closeout.pdf"`);
+    res.send(out.buffer);
+  } catch (err) {
+    sendCloseoutError(res, err);
+  }
+});
+
+// GET /api/projects/:id/closeout-report.xlsx?from=&to=
+router.get('/:id/closeout-report.xlsx', auth, financeAccess, async (req, res) => {
+  try {
+    const out = await closeoutXlsxBuffer(req.params.id, req.query);
+    if (!out) return res.status(404).json({ message: 'Project not found' });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileSlug(out.report.project.name)}-closeout.xlsx"`);
+    res.send(out.buffer);
+  } catch (err) {
+    sendCloseoutError(res, err);
+  }
+});
+
 module.exports = router;

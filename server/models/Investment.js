@@ -23,6 +23,8 @@ const Investment = sequelize.define('Investment', {
   notes: DataTypes.TEXT,
   voucherId: DataTypes.INTEGER,
   debitAccountId: DataTypes.INTEGER,
+  // Optional edited profit share used at project closeout. Added by migrate-project-closeout.js.
+  settlementProfitShare: { type: DataTypes.DECIMAL(15, 2), allowNull: true },
 }, { timestamps: true });
 
 module.exports = Investment;
