@@ -23,6 +23,7 @@ const createSuperAdmin = require('./seed/createSuperAdmin');
 const removeProjectTypeMigration = require('./utils/removeProjectTypeMigration');
 const { ensureBillPaymentAccountColumn } = require('./utils/ensureBillPaymentAccount');
 const { ensureSalePaymentAccountColumns } = require('./utils/ensureSalePaymentAccount');
+const { repairMismatchedBillTotals } = require('./utils/repairBillTotals');
 const { init: initSocket } = require('./utils/socket');
 
 const app = express();
@@ -103,6 +104,11 @@ sequelize.authenticate()
     await removeProjectTypeMigration();
     await ensureBillPaymentAccountColumn();
     await ensureSalePaymentAccountColumns();
+    try {
+      await repairMismatchedBillTotals();
+    } catch (err) {
+      console.error('Bill total repair could not run:', err.message);
+    }
     await createSuperAdmin();
   })
   .catch((err) => {
