@@ -1,1 +1,0 @@
-import{jt as e}from"./index-Dn7ifePk.js";var t=()=>e.get(`/projects`),n=t=>e.get(`/projects/${t}/delete-preview`),r=(t,{force:n}={})=>e.delete(`/projects/${t}`,{params:n?{force:!0}:{}}),i=t=>e.get(`/projects/tracking/summary`,{params:t}),a=(t,n)=>e.get(`/projects/${t}/overview`,{params:n});export{i as a,t as i,n,a as r,r as t};

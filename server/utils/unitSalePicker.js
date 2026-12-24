@@ -1,22 +1,23 @@
 // Classify flats and land plots for the Book-a-unit picker.
-// Available: no active sale. On installment: active sale with money still due.
-// Sold: active sale fully paid. Paid/due come from booking money plus
-// installment collections (receipts), not from a stale stored total.
+// Precedence: Sold (fully paid) > Due (active sale with due > 0) > Hold > Available.
+// Paid/due come from booking money plus installment collections (receipts),
+// not from a stale stored total.
 
 const { num, round2, recomputeFlatSalePaid } = require('./saleSafety');
 
 const PICKER_STATUS = {
   AVAILABLE: 'Available',
-  INSTALLMENT: 'On installment',
+  DUE: 'Due',
+  INSTALLMENT: 'Due',
   SOLD: 'Sold',
   HOLD: 'Hold',
 };
 
 const PICKER_SORT = {
   [PICKER_STATUS.AVAILABLE]: 0,
-  [PICKER_STATUS.INSTALLMENT]: 1,
-  [PICKER_STATUS.SOLD]: 2,
-  [PICKER_STATUS.HOLD]: 3,
+  [PICKER_STATUS.HOLD]: 1,
+  [PICKER_STATUS.DUE]: 2,
+  [PICKER_STATUS.SOLD]: 3,
 };
 
 function wantsIncludeSold(query = {}) {
@@ -76,22 +77,24 @@ function buyerNameFromSale(sale, fallback = '') {
   ).trim();
 }
 
+function holdMeta(flat = {}) {
+  const holdFor = String(flat.customer || flat.holdFor || '').trim();
+  const holdAt = flat.updatedAt || flat.holdAt || null;
+  return {
+    holdFor,
+    holdAt: holdAt ? String(holdAt) : null,
+  };
+}
+
+function emptyHold() {
+  return { holdFor: '', holdAt: null };
+}
+
 function classifyUnitSale(flat = {}) {
   const sale = pickActiveSale(flat.FlatSales || flat.sales || (flat.sale ? [flat.sale] : []));
   const unitStatus = String(flat.status || '');
 
   if (!sale) {
-    if (unitStatus === 'Hold') {
-      return {
-        pickerStatus: PICKER_STATUS.HOLD,
-        selectable: false,
-        saleId: null,
-        buyerName: '',
-        totalPrice: round2(flat.grandTotal),
-        totalPaid: 0,
-        dueAmount: 0,
-      };
-    }
     if (unitStatus === 'Sold') {
       return {
         pickerStatus: PICKER_STATUS.SOLD,
@@ -101,18 +104,32 @@ function classifyUnitSale(flat = {}) {
         totalPrice: round2(flat.grandTotal),
         totalPaid: round2(flat.paid),
         dueAmount: 0,
+        ...emptyHold(),
       };
     }
     if (unitStatus === 'Booked') {
       const due = Math.max(0, round2(flat.due != null ? flat.due : flat.grandTotal));
       return {
-        pickerStatus: due > 0 ? PICKER_STATUS.INSTALLMENT : PICKER_STATUS.SOLD,
+        pickerStatus: due > 0 ? PICKER_STATUS.DUE : PICKER_STATUS.SOLD,
         selectable: false,
         saleId: flat.sale?.id || null,
         buyerName: String(flat.soldTo || flat.customer || '').trim(),
         totalPrice: round2(flat.grandTotal),
         totalPaid: round2(flat.paid),
         dueAmount: due,
+        ...emptyHold(),
+      };
+    }
+    if (unitStatus === 'Hold') {
+      return {
+        pickerStatus: PICKER_STATUS.HOLD,
+        selectable: false,
+        saleId: null,
+        buyerName: '',
+        totalPrice: round2(flat.grandTotal),
+        totalPaid: 0,
+        dueAmount: 0,
+        ...holdMeta(flat),
       };
     }
     return {
@@ -123,11 +140,12 @@ function classifyUnitSale(flat = {}) {
       totalPrice: round2(flat.grandTotal),
       totalPaid: 0,
       dueAmount: 0,
+      ...emptyHold(),
     };
   }
 
   const money = saleMoneyFromReceipts(sale);
-  const pickerStatus = money.due > 0 ? PICKER_STATUS.INSTALLMENT : PICKER_STATUS.SOLD;
+  const pickerStatus = money.due > 0 ? PICKER_STATUS.DUE : PICKER_STATUS.SOLD;
   return {
     pickerStatus,
     selectable: false,
@@ -136,6 +154,7 @@ function classifyUnitSale(flat = {}) {
     totalPrice: money.grandTotal || round2(flat.grandTotal),
     totalPaid: money.paid,
     dueAmount: money.due,
+    ...emptyHold(),
   };
 }
 
@@ -158,6 +177,8 @@ function attachPickerSaleStatus(flat = {}) {
     totalPrice: classified.totalPrice,
     totalPaid: classified.totalPaid,
     dueAmount: classified.dueAmount,
+    holdFor: classified.holdFor,
+    holdAt: classified.holdAt,
     soldTo: classified.buyerName || flat.soldTo || '',
     paid: classified.saleId ? classified.totalPaid : flat.paid,
     due: classified.saleId ? classified.dueAmount : flat.due,

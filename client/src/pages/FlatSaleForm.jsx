@@ -13,7 +13,7 @@ import CompanyAccountPaymentFields, {
 } from '../components/CompanyAccountPaymentFields';
 import { accountsForMethod, defaultAccountId, findAccount } from '../utils/companyAccounts';
 import {
-  Accordion, ErrorBanner, Field, PageHeader, PageShell, StickyFormBar, StepCard,
+  Accordion, ConfirmDialog, ErrorBanner, Field, PageHeader, PageShell, StickyFormBar, StepCard,
   Toast, btnOutline, btnPrimary, cardClass, inputClass, listOf, num, scrollToField, todayISO, useToast,
 } from '../components/inventory/AdjustmentKit';
 import {
@@ -27,19 +27,49 @@ function asList(data) {
 
 const PICKER_FILTERS = [
   { id: 'All', label: 'All' },
-  { id: 'Available', label: 'Available' },
-  { id: 'On installment', label: 'On installment' },
-  { id: 'Sold', label: 'Sold' },
+  { id: 'Available', label: 'Available', dot: 'bg-emerald-500' },
+  { id: 'Hold', label: 'Hold', dot: 'bg-sky-500' },
+  { id: 'Due', label: 'Due', dot: 'bg-amber-500' },
+  { id: 'Sold', label: 'Sold', dot: 'bg-rose-500' },
 ];
 
-const PICKER_SORT = { Available: 0, 'On installment': 1, Sold: 2, Hold: 3 };
+const PICKER_SORT = { Available: 0, Hold: 1, Due: 2, Sold: 3 };
+
+const PICKER_CARD = {
+  Available: {
+    card: 'border-emerald-200 bg-emerald-50',
+    bar: 'bg-emerald-500',
+    pill: 'bg-emerald-100 text-emerald-800 ring-emerald-600/20',
+    price: 'text-emerald-700',
+  },
+  Hold: {
+    card: 'border-sky-200 bg-sky-50',
+    bar: 'bg-sky-500',
+    pill: 'bg-sky-100 text-sky-800 ring-sky-500/20',
+    price: 'text-sky-700',
+  },
+  Due: {
+    card: 'border-amber-200 bg-amber-50',
+    bar: 'bg-amber-500',
+    pill: 'bg-amber-100 text-amber-900 ring-amber-500/25',
+    price: 'text-amber-700',
+  },
+  Sold: {
+    card: 'border-rose-200 bg-rose-50',
+    bar: 'bg-rose-500',
+    pill: 'bg-rose-100 text-rose-800 ring-rose-500/20',
+    price: 'text-rose-700',
+  },
+};
 
 function pickerStatusOf(unit) {
-  if (unit?.pickerStatus) return unit.pickerStatus;
-  if (unit?.sale) return num(unit.dueAmount ?? unit.sale.due ?? unit.due) > 0 ? 'On installment' : 'Sold';
-  if (unit?.status === 'Hold') return 'Hold';
+  const raw = unit?.pickerStatus;
+  if (raw === 'On installment') return 'Due';
+  if (raw) return raw;
+  if (unit?.sale) return num(unit.dueAmount ?? unit.sale.due ?? unit.due) > 0 ? 'Due' : 'Sold';
   if (unit?.status === 'Sold') return 'Sold';
-  if (unit?.status === 'Booked') return num(unit.due) > 0 ? 'On installment' : 'Sold';
+  if (unit?.status === 'Booked') return num(unit.due) > 0 ? 'Due' : 'Sold';
+  if (unit?.status === 'Hold') return 'Hold';
   return 'Available';
 }
 
@@ -49,17 +79,21 @@ function isBookableUnit(unit, { isEdit, flatId } = {}) {
 }
 
 function PickerStatusPill({ status }) {
-  const styles = {
-    Available: 'bg-emerald-50 text-emerald-800 ring-emerald-600/15',
-    'On installment': 'bg-amber-50 text-amber-900 ring-amber-500/20',
-    Sold: 'bg-slate-100 text-slate-600 ring-slate-400/20',
-    Hold: 'bg-stone-100 text-stone-600 ring-stone-400/20',
-  };
+  const tone = PICKER_CARD[status] || PICKER_CARD.Sold;
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${styles[status] || styles.Sold}`}>
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${tone.pill}`}>
       {status}
     </span>
   );
+}
+
+function holdWhen(value) {
+  const s = String(value || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC',
+  });
 }
 
 function buildSchedule(count, start, frequency, totalDue) {
@@ -88,6 +122,8 @@ export default function FlatSaleForm() {
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
   const [unitQuery, setUnitQuery] = useState('');
   const [unitStatusFilter, setUnitStatusFilter] = useState('All');
+  const [pendingHold, setPendingHold] = useState(null);
+  const [releasingHold, setReleasingHold] = useState(false);
   const [customerQuery, setCustomerQuery] = useState('');
 
   const [date, setDate] = useState(todayISO());
@@ -228,7 +264,7 @@ export default function FlatSaleForm() {
   }, [flats, project, unitQuery, projects]);
 
   const unitCounts = useMemo(() => {
-    const counts = { All: scopedUnits.length, Available: 0, 'On installment': 0, Sold: 0 };
+    const counts = { All: scopedUnits.length, Available: 0, Hold: 0, Due: 0, Sold: 0 };
     scopedUnits.forEach((f) => {
       const status = pickerStatusOf(f);
       if (counts[status] != null) counts[status] += 1;
@@ -281,7 +317,7 @@ export default function FlatSaleForm() {
   function openExistingSale(f) {
     const saleId = f.saleId || f.sale?.id;
     if (!saleId) return;
-    if (pickerStatusOf(f) === 'On installment') {
+    if (pickerStatusOf(f) === 'Due') {
       const unit = f.flatLandNo || f.code || '';
       navigate(`/inventory-module/installment-report${unit ? `?unit=${encodeURIComponent(unit)}` : ''}`);
       return;
@@ -294,7 +330,26 @@ export default function FlatSaleForm() {
       pickUnit(f);
       return;
     }
+    if (pickerStatusOf(f) === 'Hold') {
+      setPendingHold(f);
+      return;
+    }
     openExistingSale(f);
+  }
+
+  async function releaseHold() {
+    if (!pendingHold) return;
+    setReleasingHold(true);
+    try {
+      await api.put(`/sell/units/${eid(pendingHold)}/hold`, { hold: false });
+      setToast({ type: 'ok', message: `${unitNo(pendingHold)} is available again.` });
+      setPendingHold(null);
+      await loadFlats();
+    } catch (err) {
+      setToast({ type: 'err', message: err.response?.data?.message || 'Could not release this hold.' });
+    } finally {
+      setReleasingHold(false);
+    }
   }
 
   function generateSchedule() {
@@ -398,7 +453,7 @@ export default function FlatSaleForm() {
       <form onSubmit={handleSubmit} className="space-y-5">
         {formError ? <ErrorBanner message={formError} /> : null}
 
-        <StepCard step={1} title="Choose a unit" hint="Available units can be booked. Units on installment or already sold open the existing sale." error={triedSave ? fieldErrors.flat || fieldErrors.project : undefined} name="flat">
+        <StepCard step={1} title="Choose a unit" hint="Available units can be booked. Hold, Due, and Sold units stay visible so you can tell them apart." error={triedSave ? fieldErrors.flat || fieldErrors.project : undefined} name="flat">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Chip active={!project} onClick={() => setProject('')}>All projects</Chip>
             {projects.map((p) => (
@@ -419,10 +474,11 @@ export default function FlatSaleForm() {
                   key={item.id}
                   type="button"
                   onClick={() => setUnitStatusFilter(item.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
                     active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
                   }`}
                 >
+                  {item.dot ? <span className={`size-1.5 rounded-full ${item.dot}`} /> : null}
                   {item.label} ({unitCounts[item.id] || 0})
                 </button>
               );
@@ -436,25 +492,25 @@ export default function FlatSaleForm() {
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {visibleUnits.map((f) => {
                 const status = pickerStatusOf(f);
+                const tone = PICKER_CARD[status] || PICKER_CARD.Available;
                 const bookable = isBookableUnit(f, { isEdit, flatId });
                 const active = bookable && String(eid(f)) === String(flatId);
                 const buyer = f.buyerName || f.soldTo || f.sale?.customerName || '';
                 const due = num(f.dueAmount ?? f.sale?.due ?? f.due);
                 const paid = num(f.totalPaid ?? f.sale?.paid ?? f.paid);
                 const total = num(f.totalPrice ?? f.sale?.grandTotal ?? f.grandTotal);
+                const heldFor = f.holdFor || f.customer || '';
+                const heldOn = holdWhen(f.holdAt || f.updatedAt);
                 return (
                   <button
                     key={eid(f)}
                     type="button"
                     onClick={() => onUnitClick(f)}
-                    className={`rounded-xl border p-3 text-left transition ${
-                      active
-                        ? 'border-[#0d5965] bg-[#f6f7f9] ring-2 ring-[#0d5965]/20'
-                        : bookable
-                          ? 'border-stone-200 bg-white hover:border-[#0d5965]/40'
-                          : 'border-stone-200 bg-white hover:border-stone-300'
+                    className={`relative overflow-hidden rounded-xl border p-3 pl-4 text-left transition ${tone.card} ${
+                      active ? 'ring-2 ring-[#0d5965]' : 'hover:border-[#0d5965]/35'
                     }`}
                   >
+                    <span className={`absolute inset-y-0 left-0 w-1 ${tone.bar}`} />
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-semibold text-slate-900">{unitNo(f)}</p>
@@ -462,20 +518,29 @@ export default function FlatSaleForm() {
                       </div>
                       <PickerStatusPill status={status} />
                     </div>
-                    {status === 'Available' || status === 'Hold' ? (
+                    {status === 'Available' ? (
                       <>
-                        <p className="mt-2 text-sm font-semibold tabular-nums text-[#0d5965]">{formatBdt(f.grandTotal)}</p>
+                        <p className={`mt-2 text-sm font-semibold tabular-nums ${tone.price}`}>{formatBdt(f.grandTotal)}</p>
+                        {f.size ? <p className="text-xs text-slate-400">{f.size} {unitType(f) === 'Land' ? 'units' : 'sqft'}</p> : null}
+                      </>
+                    ) : status === 'Hold' ? (
+                      <>
+                        <p className={`mt-2 text-sm font-semibold tabular-nums ${tone.price}`}>{formatBdt(f.grandTotal)}</p>
+                        <p className="mt-1 text-xs text-slate-600">
+                          {heldFor ? `Held for ${heldFor}` : 'On hold'}
+                          {heldOn ? ` · ${heldOn}` : ''}
+                        </p>
                         {f.size ? <p className="text-xs text-slate-400">{f.size} {unitType(f) === 'Land' ? 'units' : 'sqft'}</p> : null}
                       </>
                     ) : (
                       <>
                         {buyer ? <p className="mt-2 text-sm text-slate-700">{buyer}</p> : null}
-                        {status === 'On installment' ? (
-                          <p className="mt-1 text-sm font-semibold tabular-nums text-slate-800">Due {formatBdt(due)}</p>
+                        {status === 'Due' ? (
+                          <p className={`mt-1 text-sm font-semibold tabular-nums ${tone.price}`}>Due {formatBdt(due)}</p>
                         ) : (
-                          <p className="mt-1 text-sm text-slate-600">Fully paid</p>
+                          <p className={`mt-1 text-sm font-medium ${tone.price}`}>Fully paid</p>
                         )}
-                        <p className="text-xs tabular-nums text-slate-400">{formatBdt(paid)} paid of {formatBdt(total)}</p>
+                        <p className="text-xs tabular-nums text-slate-500">{formatBdt(paid)} paid of {formatBdt(total)}</p>
                         {f.size ? <p className="text-xs text-slate-400">{f.size} {unitType(f) === 'Land' ? 'units' : 'sqft'}</p> : null}
                       </>
                     )}
@@ -727,6 +792,19 @@ export default function FlatSaleForm() {
       </form>
 
       <CustomerAddModal open={customerModalOpen} onClose={() => setCustomerModalOpen(false)} onCreated={handleCustomerCreated} />
+      <ConfirmDialog
+        open={!!pendingHold}
+        title="This unit is on hold"
+        text={pendingHold ? [
+          `${unitNo(pendingHold)} cannot be booked until the hold is released.`,
+          pendingHold.holdFor || pendingHold.customer ? `Held for ${pendingHold.holdFor || pendingHold.customer}.` : '',
+          holdWhen(pendingHold.holdAt || pendingHold.updatedAt) ? `Held on ${holdWhen(pendingHold.holdAt || pendingHold.updatedAt)}.` : '',
+        ].filter(Boolean).join(' ') : ''}
+        confirmLabel="Release hold"
+        busy={releasingHold}
+        onConfirm={releaseHold}
+        onCancel={() => { if (!releasingHold) setPendingHold(null); }}
+      />
       <Toast toast={toast} onClose={() => setToast(null)} />
     </PageShell>
   );

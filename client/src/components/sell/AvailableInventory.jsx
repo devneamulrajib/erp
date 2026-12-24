@@ -23,6 +23,7 @@ import {
   stackingPlan,
   storeView,
   unitMetaLine,
+  unitStatusTone,
 } from '../../utils/sellInventory';
 
 const TYPE_TABS = [
@@ -78,13 +79,13 @@ function SellGhost({ item }) {
 }
 
 function ElevationCell({ item, onOpen }) {
-  const land = item.type === 'land';
+  const tone = unitStatusTone(item.status);
   return (
     <article
-      className="group relative flex cursor-pointer overflow-hidden rounded-lg border border-[#E2E8F0] bg-white transition hover:border-[#CBD5E1] hover:bg-[#F8FAFC]"
+      className={`group relative flex cursor-pointer overflow-hidden rounded-lg border transition ${tone.card}`}
       onClick={() => onOpen(item)}
     >
-      <span className={`w-[3px] shrink-0 ${land ? 'bg-[#D97706]' : 'bg-[#10B981]'}`} />
+      <span className={`w-[3px] shrink-0 ${tone.bar}`} />
       <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5">
         <span className="w-7 shrink-0 text-[11px] font-medium tabular-nums text-[#94A3B8]">
           {floorTag(item)}
@@ -107,13 +108,13 @@ function ElevationCell({ item, onOpen }) {
 }
 
 function FloorUnit({ item, onOpen }) {
-  const land = item.type === 'land';
+  const tone = unitStatusTone(item.status);
   return (
     <article
-      className="group flex min-w-0 cursor-pointer overflow-hidden rounded-lg border border-[#E2E8F0] bg-white transition hover:border-[#CBD5E1] hover:bg-[#F8FAFC]"
+      className={`group flex min-w-0 cursor-pointer overflow-hidden rounded-lg border transition ${tone.card}`}
       onClick={() => onOpen(item)}
     >
-      <span className={`w-[3px] shrink-0 ${land ? 'bg-[#D97706]' : 'bg-[#10B981]'}`} />
+      <span className={`w-[3px] shrink-0 ${tone.bar}`} />
       <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-medium text-[#0F172A]">{item.flatLandNo || item.label}</p>
@@ -134,12 +135,13 @@ function FloorUnit({ item, onOpen }) {
 
 function PlotCell({ item, onOpen }) {
   const block = blockLabel(item);
+  const tone = unitStatusTone(item.status);
   return (
     <article
-      className="group relative flex cursor-pointer overflow-hidden rounded-lg border border-[#E2E8F0] bg-white transition hover:border-[#CBD5E1] hover:bg-[#FFFBEB]"
+      className={`group relative flex cursor-pointer overflow-hidden rounded-lg border transition ${tone.card}`}
       onClick={() => onOpen(item)}
     >
-      <span className="w-[3px] shrink-0 bg-[#B45309]" />
+      <span className={`w-[3px] shrink-0 ${tone.bar}`} />
       <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-medium text-[#0F172A]">{item.label}</p>
@@ -159,6 +161,7 @@ function PlotCell({ item, onOpen }) {
 }
 
 function ListRow({ item, onOpen, onCopy }) {
+  const tone = unitStatusTone(item.status);
   const sub = item.kind === 'land'
     ? (item.location || 'Whole land')
     : [item.floorLabel, item.projectCode, blockLabel(item)].filter(Boolean).join(' · ');
@@ -169,7 +172,7 @@ function ListRow({ item, onOpen, onCopy }) {
     >
       <td className="px-4">
         <div className="flex items-center gap-2.5">
-          <span className={`size-1.5 shrink-0 rounded-full ${item.type === 'land' ? 'bg-[#D97706]' : 'bg-[#10B981]'}`} />
+          <span className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} />
           <div className="min-w-0">
             <p className="truncate text-[13px] font-medium text-[#0F172A]">{item.label}</p>
             <p className="truncate text-[12px] text-[#94A3B8]">{sub || '—'}</p>
@@ -291,7 +294,7 @@ function ProjectStack({ group, sort, collapsed, onToggle, canCollapse, onOpen })
             <div className={plan.floorRows.length || plan.singlePerFloor ? 'border-t border-[#E2E8F0]' : ''}>
               {plan.plotRows.map((row) => (
                 <div key={row.key} className="flex border-t border-[#E2E8F0] first:border-t-0">
-                  <div className="flex w-[72px] shrink-0 items-center justify-center bg-[#F8FAFC] text-[12px] font-medium tabular-nums text-[#B45309]">
+                  <div className="flex w-[72px] shrink-0 items-center justify-center bg-[#F8FAFC] text-[12px] font-medium tabular-nums text-[#475569]">
                     {row.tag}
                   </div>
                   <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 bg-white p-2 md:grid-cols-2 xl:grid-cols-3">
@@ -551,7 +554,7 @@ export default function AvailableInventory({ data, loading, onRefresh }) {
                 >
                   <span className="min-w-0">
                     <span className="flex items-center gap-2">
-                      <span className={`size-1.5 rounded-full ${item.type === 'land' ? 'bg-[#D97706]' : 'bg-[#10B981]'}`} />
+                      <span className={`size-1.5 rounded-full ${unitStatusTone(item.status).dot}`} />
                       <span className="truncate text-[13px] font-medium text-[#0F172A]">{item.label}</span>
                     </span>
                     <span className="mt-0.5 block truncate text-[12px] text-[#94A3B8]">

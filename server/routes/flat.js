@@ -188,7 +188,7 @@ router.get('/', auth, async (req, res) => {
     if (project) where.projectId = project;
     if (site) where.siteId = site;
     // Other callers still pass status=Available. The booking picker asks for
-    // includeSold=1 so sold and installment units come back with due amounts.
+    // includeSold=1 so Hold, Due, and Sold units come back with due amounts.
     if (status && !includeSold) where.status = status;
 
     const flats = await Flat.findAll({

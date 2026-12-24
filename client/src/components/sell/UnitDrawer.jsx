@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Check, Copy, X } from 'lucide-react';
-import { amountLabel, copyQuote, money, rateLabel } from '../../utils/sellInventory';
+import { amountLabel, copyQuote, money, rateLabel, unitStatusTone } from '../../utils/sellInventory';
 
 function Spec({ label, value }) {
   if (value == null || value === '' || value === false) return null;
@@ -64,7 +64,7 @@ export default function UnitDrawer({ item, onClose, onHold, holding }) {
         <header className="flex items-start justify-between gap-3 px-5 pb-4 pt-5">
           <div className="min-w-0">
             <p className="flex items-center gap-2 text-[12px] font-medium text-[#475569]">
-              <span className={`size-1.5 rounded-full ${land ? 'bg-[#D97706]' : 'bg-[#10B981]'}`} />
+              <span className={`size-1.5 rounded-full ${unitStatusTone(item.status).dot}`} />
               {land ? 'Available Land' : 'Available Flat'}
             </p>
             <h3 className="mt-2 text-[22px] font-semibold tracking-[-0.02em] text-[#0F172A]">{item.label}</h3>
