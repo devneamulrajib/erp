@@ -23,6 +23,11 @@ const MaterialRequisition = sequelize.define('MaterialRequisition', {
 
   status: { type: DataTypes.ENUM('Open', 'PartiallyConverted', 'Converted'), defaultValue: 'Open' },
 
+  // Approval Center reject. Pending vs approved still comes from the
+  // approvals rows; this flag is what separates a rejection from "still waiting".
+  rejected: { type: DataTypes.BOOLEAN, defaultValue: false },
+  rejectReason: { type: DataTypes.STRING, allowNull: true },
+
   // convertedTo was a single embedded subdoc in Mongoose ({ purchase, purchaseOrder })
   // — flattened into two FK columns per the "embedded subdoc -> columns" rule.
   convertedToPurchaseId: DataTypes.INTEGER,

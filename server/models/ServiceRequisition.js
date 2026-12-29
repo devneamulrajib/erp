@@ -31,6 +31,11 @@ const ServiceRequisition = sequelize.define('ServiceRequisition', {
   // 'draft' = saved but not sent for approval, 'submitted' = in approval flow.
   status: { type: DataTypes.STRING, defaultValue: 'submitted' },
 
+  // Approval Center reject. Kept off `status` so a rejected row stays
+  // "submitted" and still appears in Approval Center history.
+  rejected: { type: DataTypes.BOOLEAN, defaultValue: false },
+  rejectReason: { type: DataTypes.STRING, allowNull: true },
+
   // Several attachments are stored as a JSON array of names in a TEXT column.
   // Old rows that hold a single plain string are still read correctly.
   attachment: {

@@ -36,7 +36,7 @@ function StatusBadge({ status }) {
 }
 
 function isApproved(row) {
-  if (!row || row.status === 'draft') return false;
+  if (!row || row.status === 'draft' || row.rejected) return false;
   const approvals = row.approvals || [];
   return approvals.length > 0 && approvals.every((a) => a.approved);
 }
@@ -270,7 +270,7 @@ export default function ServiceRequisitionList() {
                       <td className="px-4 py-3.5"><PriorityBadge priority={row.priority} /></td>
                       <td className="px-4 py-3.5 font-medium text-slate-800">{num(row.grandTotal).toLocaleString()}</td>
                       <td className="px-4 py-3.5 text-slate-600">{row.addedBy || '-'}</td>
-                      <td className="px-4 py-3.5"><StatusBadge status={row.status} /></td>
+                      <td className="px-4 py-3.5">{row.rejected ? <span className="inline-block text-xs font-medium px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">Rejected</span> : <StatusBadge status={row.status} />}</td>
                       <td className="px-4 py-3.5">
                         {row.status === 'draft' ? (
                           <div className="text-xs text-slate-400">Not submitted</div>
