@@ -1,0 +1,92 @@
+// Office expense heads come from BudgetCategory. These tests cover which
+// Chart of Accounts rows should become office heads, without MySQL.
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const { groupsById } = require('./expenseAccountScope');
+const { isOfficeSpendingAccount } = require('./ensureOfficeExpenseHeads');
+
+const groups = [
+  { id: 1, code: '100', name: 'Assets', section: 'Assets', underId: null },
+  { id: 2, code: '110', name: 'Cash in Hand', section: 'Assets', underId: 1 },
+  { id: 3, code: '400', name: 'Income', section: 'Income', underId: null },
+  { id: 4, code: '410', name: 'Sales', section: 'Income', underId: 3 },
+  { id: 5, code: '500', name: 'Expense', section: 'Expense', underId: null },
+  { id: 6, code: '510', name: 'Office Expenses', section: 'Expense', underId: 5 },
+  { id: 7, code: '511', name: 'Utilities', section: 'Expense', underId: 6 },
+  { id: 8, code: '520', name: 'Indirect Expenses', section: 'Expense', underId: 5 },
+  { id: 9, code: '530', name: 'Administrative Expenses', section: 'Expense', underId: 5 },
+  { id: 10, code: '540', name: 'Direct expenses', section: 'Expense', underId: 5 },
+  { id: 11, code: '541', name: 'Contractor & Services', section: 'Expense', underId: 10, costCategory: 'contractor' },
+  { id: 12, code: '542', name: 'Labour', section: 'Expense', underId: 10, costCategory: 'labour' },
+  { id: 13, code: '543', name: 'Field Cash', section: 'Expense', underId: 10, costCategory: 'site' },
+  { id: 14, code: '544', name: 'Other Project Expenses', section: 'Expense', underId: 10, costCategory: 'other' },
+  { id: 15, code: '200', name: 'Liability', section: 'Liability', underId: null },
+  { id: 16, code: '550', name: 'Project Expenses', section: 'Expense', underId: 5 },
+];
+
+const byId = groupsById(groups);
+
+function account(partial) {
+  const group = groups.find((g) => g.id === partial.chartOfGroupId);
+  return {
+    contactType: 'Others',
+    chartOfGroup: group,
+    ...partial,
+  };
+}
+
+describe('isOfficeSpendingAccount', () => {
+  it('includes expense ledgers under Office, Indirect, and Administrative groups', () => {
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 21, name: 'Electricity Bill', chartOfGroupId: 6,
+    }), byId), true);
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 22, name: 'Internet Bill', chartOfGroupId: 7,
+    }), byId), true);
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 23, name: 'Stationery', chartOfGroupId: 8,
+    }), byId), true);
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 24, name: 'Office Tea', chartOfGroupId: 9,
+    }), byId), true);
+  });
+
+  it('includes a newly created office head that is not yet a budget category', () => {
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 99, name: 'Generator Fuel', chartOfGroupId: 6,
+    }), byId), true);
+  });
+
+  it('excludes income, asset, liability, and contact rows', () => {
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 1, name: 'Cash', chartOfGroupId: 2,
+    }), byId), false);
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 2, name: 'Sales Income', chartOfGroupId: 4,
+    }), byId), false);
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 3, name: 'Mr. Zobaer', contactType: 'Supplier', chartOfGroupId: 15,
+    }), byId), false);
+  });
+
+  it('excludes project cost category accounts used by Expense Entry', () => {
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 31, name: 'Site Labour', chartOfGroupId: 12,
+    }), byId), false);
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 32, name: 'Contractor Bill', chartOfGroupId: 11,
+    }), byId), false);
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 33, name: 'Field Advance', chartOfGroupId: 13,
+    }), byId), false);
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 34, name: 'Misc Project Cost', chartOfGroupId: 14,
+    }), byId), false);
+  });
+
+  it('does not treat a generic project expense group as an office head', () => {
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 41, name: 'Site Fuel', chartOfGroupId: 16,
+    }), byId), false);
+  });
+});

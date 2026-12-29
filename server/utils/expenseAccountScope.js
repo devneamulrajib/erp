@@ -7,7 +7,9 @@ const CONTACT_CODE = /^(CUS|SUP|INV)\d+/i;
 const CONTACT_GROUPS = new Set([
   'customer', 'customers', 'supplier', 'suppliers', 'investor', 'investors', 'contact', 'contacts',
 ]);
-const OFFICE_RE = /office/i;
+// Office spending groups: Office Expenses, Indirect Expenses, Administrative
+// Expenses, and any sub-group under those names.
+const OFFICE_RE = /office|indirect|administrative/i;
 
 const cleanText = (v) => String(v ?? '').trim();
 const norm = (v) => cleanText(v).replace(/\s+/g, ' ').toLowerCase();
@@ -498,5 +500,6 @@ module.exports = {
   assertNonOfficeCredit,
   createNonOfficeExpenseAccount,
   createNonOfficeExpenseGroup,
+  nextAccountCode,
   officeDebitMessage,
 };

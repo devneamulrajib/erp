@@ -41,7 +41,7 @@ import {
 } from '../api/officeExpense';
 import { getChartOfAccounts } from '../api/chartOfAccounts';
 import { getContacts } from '../api/contactAccounts';
-import { getBudgetCategories, getAccountDefaults } from '../api/budgetCategory';
+import { getBudgetCategories, getAccountDefaults, createOfficeExpenseHead } from '../api/budgetCategory';
 
 const METHODS = [
   { id: 'Cash', label: 'Cash' },
@@ -291,6 +291,7 @@ export default function OfficeExpensePage() {
   const [fileKey, setFileKey] = useState(0);
 
   const [submitting, setSubmitting] = useState(false);
+  const [creatingHead, setCreatingHead] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [actingId, setActingId] = useState(null);
@@ -608,6 +609,33 @@ export default function OfficeExpensePage() {
       setDrSource('');
       setDrMissing('');
       setDrTouched(false);
+    }
+  }
+
+  async function handleCreateHead(name) {
+    const clean = String(name || '').trim();
+    if (!clean) {
+      setFieldErrors((prev) => ({ ...prev, head: 'Enter a name for the new expense head.' }));
+      throw new Error('Enter a name for the new expense head.');
+    }
+    setCreatingHead(true);
+    setError('');
+    try {
+      const created = await createOfficeExpenseHead({ name: clean });
+      const [categories, chart] = await Promise.all([
+        getBudgetCategories(),
+        getChartOfAccounts(),
+      ]);
+      setBudgetCategories(Array.isArray(categories) ? categories : []);
+      setAccounts(chart?.data ?? chart ?? []);
+      if (created?.id) handleCategoryChange(String(created.id));
+      clearErr('head');
+      setNotice(`"${created?.name || clean}" is ready to use as an office expense head.`);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Could not create that expense head.');
+      throw err;
+    } finally {
+      setCreatingHead(false);
     }
   }
 
@@ -953,6 +981,9 @@ export default function OfficeExpensePage() {
                           options={headOptions}
                           placeholder="Select expense head"
                           invalid={!!fieldErrors.head}
+                          createLabel="+ Create new head"
+                          creating={creatingHead}
+                          onCreate={handleCreateHead}
                         />
                       </Field>
                       <Field label="Date">
@@ -1713,12 +1744,17 @@ function VendorSideDropdown({ value, options, onSelect }) {
   );
 }
 
-function Picker({ value, onChange, options, placeholder, invalid }) {
+function Picker({
+  value, onChange, options, placeholder, invalid, createLabel, creating, onCreate,
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const [creatingOpen, setCreatingOpen] = useState(false);
+  const [newName, setNewName] = useState('');
   const rootRef = useRef(null);
   const inputRef = useRef(null);
+  const createRef = useRef(null);
   const listRef = useRef(null);
 
   const selected = options.find((o) => String(o.value) === String(value ?? '') && String(value ?? '') !== '');
@@ -1743,6 +1779,8 @@ function Picker({ value, onChange, options, placeholder, invalid }) {
       if (rootRef.current && !rootRef.current.contains(e.target)) {
         setOpen(false);
         setQuery('');
+        setCreatingOpen(false);
+        setNewName('');
       }
     }
     document.addEventListener('mousedown', onDoc);
@@ -1763,6 +1801,8 @@ function Picker({ value, onChange, options, placeholder, invalid }) {
   function close() {
     setOpen(false);
     setQuery('');
+    setCreatingOpen(false);
+    setNewName('');
   }
 
   function choose(opt) {
@@ -1774,6 +1814,23 @@ function Picker({ value, onChange, options, placeholder, invalid }) {
     const idx = options.findIndex((o) => String(o.value) === String(value ?? ''));
     setActive(idx >= 0 ? idx : 0);
     setOpen(true);
+  }
+
+  function startCreate() {
+    setCreatingOpen(true);
+    setNewName(query.trim());
+    window.setTimeout(() => createRef.current?.focus(), 0);
+  }
+
+  async function submitCreate(e) {
+    e?.preventDefault?.();
+    if (!onCreate || creating) return;
+    try {
+      await onCreate(newName);
+      close();
+    } catch {
+      /* the page already shows the error */
+    }
   }
 
   function onKey(e) {
@@ -1795,6 +1852,7 @@ function Picker({ value, onChange, options, placeholder, invalid }) {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (filtered[active]) choose(filtered[active]);
+      else if (onCreate) startCreate();
     }
   }
 
@@ -1889,6 +1947,46 @@ function Picker({ value, onChange, options, placeholder, invalid }) {
               })
             )}
           </div>
+          {onCreate && (
+            <div className="border-t border-stone-100 p-2">
+              {creatingOpen ? (
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={createRef}
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        submitCreate(e);
+                      }
+                    }}
+                    placeholder="New head name"
+                    autoComplete="off"
+                    className="h-9 min-w-0 flex-1 rounded-md border border-stone-200 px-2.5 text-sm outline-none focus:border-forest/40 focus:ring-4 focus:ring-forest/10"
+                  />
+                  <button
+                    type="button"
+                    onClick={submitCreate}
+                    disabled={creating || !newName.trim()}
+                    className="inline-flex h-9 items-center rounded-md bg-forest px-3 text-xs font-semibold text-white disabled:opacity-60"
+                  >
+                    {creating ? 'Saving…' : 'Add'}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={startCreate}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm font-semibold text-forest hover:bg-forest-50"
+                >
+                  <Plus size={14} />
+                  {String(createLabel || 'Create new head').replace(/^\+\s*/, '')}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

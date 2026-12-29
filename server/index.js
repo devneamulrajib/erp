@@ -25,6 +25,7 @@ const { ensureBillPaymentAccountColumn } = require('./utils/ensureBillPaymentAcc
 const { ensureSalePaymentAccountColumns } = require('./utils/ensureSalePaymentAccount');
 const { ensureProjectCloseoutColumns } = require('./utils/ensureProjectCloseout');
 const { ensureProjectCostCategories } = require('./utils/ensureProjectCostCategories');
+const { ensureOfficeExpenseHeads } = require('./utils/ensureOfficeExpenseHeads');
 const { repairMismatchedBillTotals } = require('./utils/repairBillTotals');
 const { init: initSocket } = require('./utils/socket');
 
@@ -108,6 +109,11 @@ sequelize.authenticate()
     await ensureSalePaymentAccountColumns();
     await ensureProjectCloseoutColumns();
     await ensureProjectCostCategories();
+    try {
+      await ensureOfficeExpenseHeads();
+    } catch (err) {
+      console.error('Office expense heads could not be synced:', err.message);
+    }
     try {
       await repairMismatchedBillTotals();
     } catch (err) {

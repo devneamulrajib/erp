@@ -5,6 +5,10 @@ const { BudgetCategory } = require('../models/associations');
 const OfficeAccountDefault = require('../models/OfficeAccountDefault');
 const logActivity = require('../utils/activityLog');
 const { resolveChartName } = require('../utils/officeExpensePosting');
+const {
+  ensureOfficeExpenseHeads,
+  createOfficeExpenseHead,
+} = require('../utils/ensureOfficeExpenseHeads');
 
 const cleanAccount = (v) => {
   const s = String(v ?? '').trim();
@@ -29,6 +33,14 @@ async function checkDefaultDr(value, keep) {
 
 router.get('/', auth, async (req, res) => {
   try {
+    // Pull in Chart of Accounts office heads created since the last list,
+    // including accounts the owner just added under Office / Indirect /
+    // Administrative groups. Idempotent, so a refresh is enough.
+    try {
+      await ensureOfficeExpenseHeads();
+    } catch (syncErr) {
+      console.error('Office expense heads could not be synced:', syncErr.message);
+    }
     const items = await BudgetCategory.findAll({ order: [['name', 'ASC']] });
     res.json(items);
   } catch (err) {
@@ -77,6 +89,26 @@ router.put('/account-defaults', auth, requireAdmin, async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+});
+
+// Create an office expense head from Daily Expense Entry: ledger account in
+// the office group plus the matching BudgetCategory, then return the head.
+router.post('/quick-head', auth, async (req, res) => {
+  try {
+    const created = await createOfficeExpenseHead({ name: req.body?.name });
+    try {
+      await logActivity({
+        module: 'Category', action: 'Created',
+        message: `Created office expense head "${created.category.name}"`,
+        budgetCategoryId: created.category.parentId || created.category.id,
+        relatedType: 'BudgetCategory', relatedId: created.category.id,
+        performedBy: req.user?.name || 'Admin',
+      });
+    } catch { /* logging must never block a save */ }
+    res.status(201).json(created.category);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 

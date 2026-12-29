@@ -17,6 +17,8 @@ const groups = [
   { id: 6, code: '510', name: 'Office Expenses', section: 'Expense', underId: 5 },
   { id: 7, code: '511', name: 'Office Rent Heads', section: 'Expense', underId: 6 },
   { id: 8, code: '520', name: 'Project Expenses', section: 'Expense', underId: 5 },
+  { id: 11, code: '530', name: 'Indirect Expenses', section: 'Expense', underId: 5 },
+  { id: 12, code: '531', name: 'Staff Welfare', section: 'Expense', underId: 11 },
   { id: 9, code: '200', name: 'Liability', section: 'Liability', underId: null },
   { id: 10, code: '210', name: 'Suppliers', section: 'Liability', underId: 9 },
 ];
@@ -141,6 +143,15 @@ describe('isOfficeAccount / isSpentOnAccount', () => {
   it('flags a child group under Office Expenses even when the child name has no office word', () => {
     assert.equal(isOfficeAccount(officeHeads[1], officeNames, byId), true);
     assert.equal(isSpentOnAccount(officeHeads[1], officeNames, byId), false);
+  });
+
+  it('flags Indirect Expenses and nested administrative groups as office spending', () => {
+    const stationery = {
+      id: 51, code: '5301', name: 'Printer Toner', contactType: 'Others', chartOfGroupId: 12,
+      chartOfGroup: { id: 12, name: 'Staff Welfare', section: 'Expense', underId: 11 },
+    };
+    assert.equal(isOfficeAccount(stationery, officeNames, byId), true);
+    assert.equal(isSpentOnAccount(stationery, officeNames, byId), false);
   });
 
   it('allows a project expense head in a non-office Expense group', () => {
