@@ -8,6 +8,10 @@ export async function createBudgetCategory(payload) {
   const res = await api.post('/budget-categories', payload);
   return res.data;
 }
+export async function createOfficeExpenseHead(payload) {
+  const res = await api.post('/budget-categories/quick-head', payload);
+  return res.data;
+}
 export async function updateBudgetCategory(id, payload) {
   const res = await api.put(`/budget-categories/${id}`, payload);
   return res.data;

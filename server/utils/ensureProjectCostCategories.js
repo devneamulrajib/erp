@@ -143,7 +143,7 @@ async function ensureCategoryGroups() {
 }
 
 function isOfficeName(name) {
-  return /office/i.test(String(name || ''));
+  return /office|indirect|administrative/i.test(String(name || ''));
 }
 
 async function mapObviousAccounts(groupsByName) {

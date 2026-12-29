@@ -13,6 +13,15 @@ const {
   optionalDate,
   optionalText,
 } = require('../utils/customerChartGroup');
+const { syncOfficeHeadForAccount } = require('../utils/ensureOfficeExpenseHeads');
+
+async function syncOfficeHead(account) {
+  try {
+    await syncOfficeHeadForAccount(account);
+  } catch (err) {
+    console.error('Office expense head could not be synced from Chart of Accounts:', err.message);
+  }
+}
 
 const uploadDir = path.join(__dirname, '..', 'uploads', 'contacts');
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -31,7 +40,7 @@ const PREFIX_BY_TYPE = { Customer: 'CUS', Supplier: 'SUP', Investor: 'INV' };
 // Always pull the linked Chart of Group alongside each account, so the
 // frontend's `item.chartOfGroup.name` (used in tables and view modals)
 // is populated instead of coming back undefined.
-const GROUP_INCLUDE = { model: ChartOfGroup, as: 'chartOfGroup', attributes: ['id', 'name', 'section', 'underId'] };
+const GROUP_INCLUDE = { model: ChartOfGroup, as: 'chartOfGroup', attributes: ['id', 'name', 'section', 'underId', 'costCategory'] };
 
 // Ledger names must be unique: office-expense posting (and other lookups)
 // find an account by its name, so two heads with the same name break posting.
@@ -146,6 +155,7 @@ router.post('/', auth, upload.single('image'), async (req, res) => {
     });
 
     const populated = await ChartOfAccount.findByPk(created.id, { include: [GROUP_INCLUDE] });
+    await syncOfficeHead(populated);
     res.status(201).json(populated);
   } catch (err) {
     if (err.name === 'SequelizeUniqueConstraintError') return res.status(400).json({ message: 'Code already exists' });
@@ -189,6 +199,7 @@ router.put('/:id', auth, upload.single('image'), async (req, res) => {
 
     await item.save();
     const populated = await ChartOfAccount.findByPk(item.id, { include: [GROUP_INCLUDE] });
+    await syncOfficeHead(populated);
     res.json(populated);
   } catch (err) {
     if (err.name === 'SequelizeUniqueConstraintError') return res.status(400).json({ message: 'Code already exists' });
