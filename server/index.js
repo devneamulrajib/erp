@@ -26,6 +26,7 @@ const { ensureSalePaymentAccountColumns } = require('./utils/ensureSalePaymentAc
 const { ensureProjectCloseoutColumns } = require('./utils/ensureProjectCloseout');
 const { ensureProjectCostCategories } = require('./utils/ensureProjectCostCategories');
 const { ensureOfficeExpenseHeads } = require('./utils/ensureOfficeExpenseHeads');
+const { ensureRequisitionRejectColumns } = require('./utils/ensureRequisitionRejectColumns');
 const { repairMismatchedBillTotals } = require('./utils/repairBillTotals');
 const { init: initSocket } = require('./utils/socket');
 
@@ -109,6 +110,7 @@ sequelize.authenticate()
     await ensureSalePaymentAccountColumns();
     await ensureProjectCloseoutColumns();
     await ensureProjectCostCategories();
+    await ensureRequisitionRejectColumns();
     try {
       await ensureOfficeExpenseHeads();
     } catch (err) {
