@@ -363,7 +363,7 @@ function requisitionStatus(row) {
   const raw = row.status ? String(row.status) : '';
   const key = raw.toLowerCase();
 
-  if (key.includes('reject')) return { label: raw, tone: 'red' };
+  if (row.rejected || key.includes('reject')) return { label: 'Rejected', tone: 'red' };
   if (key.includes('convert')) return { label: raw, tone: 'sky' };
   if (key.includes('approve') || key.includes('complete') || key.includes('done')) return { label: raw, tone: 'emerald' };
 
@@ -913,6 +913,9 @@ export default function MaterialRequisitionList() {
                         <td className="px-2 py-3 whitespace-nowrap">
                           {(() => {
                             const approvals = row.approvals || [];
+                            if (row.rejected) {
+                              return <StatusBadge label="Rejected" tone="red" />;
+                            }
                             if (approvals.length === 0) {
                               return <StatusBadge label="Not Required" tone="slate" />;
                             }

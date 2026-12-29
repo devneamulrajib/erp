@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  Check, X, RefreshCw, Search, ShieldCheck, Paperclip, AlertCircle, Clock3,
+  Check, X, RefreshCw, Search, ShieldCheck, Paperclip, AlertCircle, Clock3, Eye,
 } from 'lucide-react';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
@@ -43,6 +44,7 @@ const TYPE_LABELS = {
 
 const money = (v) => `৳${Number(v || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 })}`;
 const todayDhaka = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+const itemKey = (item) => `${item.requestType}-${item.id}`;
 
 function ageLabel(value) {
   if (!value) return '';
@@ -66,6 +68,31 @@ function matchesSearch(item, q) {
     .includes(q);
 }
 
+function errorMessage(err, fallback) {
+  return err.response?.data?.message || err.message || fallback;
+}
+
+function Overlay({ children, onClose, labelledBy }) {
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[1000000] flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={labelledBy}
+    >
+      <button type="button" className="absolute inset-0" aria-label="Close" onClick={onClose} />
+      <div className="relative z-10 w-full">{children}</div>
+    </div>,
+    document.body,
+  );
+}
+
 export default function AdminApprovalCenter() {
   const [items, setItems] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -82,6 +109,15 @@ export default function AdminApprovalCenter() {
   const [rejectionReason, setRejectionReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [toast, setToast] = useState(null);
+
+  const showToast = (type, message) => setToast({ type, message });
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 4200);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const loadData = async () => {
     setLoading(true);
@@ -97,7 +133,9 @@ export default function AdminApprovalCenter() {
       setSummary(sum);
       setTodayActivity(today || { approved: [], rejected: [] });
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not load approvals.');
+      const message = errorMessage(err, 'Could not load approvals.');
+      setError(message);
+      showToast('err', message);
     } finally {
       setLoading(false);
     }
@@ -106,10 +144,17 @@ export default function AdminApprovalCenter() {
   useEffect(() => { loadData(); }, [statusFilter, typeFilter]);
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') setDrawer(null); };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (rejectionModal) {
+        setRejectionModal(null);
+        return;
+      }
+      setDrawer(null);
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [rejectionModal]);
 
   const q = search.trim().toLowerCase();
   const visible = useMemo(() => {
@@ -136,53 +181,97 @@ export default function AdminApprovalCenter() {
     });
   };
 
+  const chosenPending = () => visible.filter((item) => selected.has(itemKey(item)) && item.status === 'pending');
+
   const handleApprove = async (item) => {
     try {
       setSubmitting(true);
       await submitApprovalAction({ requestType: item.requestType, id: item.id, action: 'approved' });
       setDrawer(null);
+      showToast('ok', `Approved ${item.reference || item.title || 'request'}.`);
       await loadData();
     } catch (err) {
-      window.alert(err.response?.data?.message || 'Could not approve this.');
+      showToast('err', errorMessage(err, 'Could not approve this.'));
     } finally {
       setSubmitting(false);
     }
   };
 
+  const openReject = (target) => {
+    setToast(null);
+    setRejectionModal(target);
+    setRejectionReason('');
+  };
+
   const handleRejectSubmit = async () => {
-    if (!rejectionReason.trim()) return;
+    if (!rejectionModal) return;
+    const remarks = rejectionReason.trim();
+    if (!remarks) {
+      showToast('err', 'Enter a reason before rejecting.');
+      return;
+    }
     try {
       setSubmitting(true);
-      await submitApprovalAction({
-        requestType: rejectionModal.requestType,
-        id: rejectionModal.id,
-        action: 'rejected',
-        remarks: rejectionReason.trim(),
-      });
+      if (rejectionModal.bulk) {
+        const chosen = chosenPending();
+        if (!chosen.length) {
+          showToast('err', 'Select at least one pending request to reject.');
+          return;
+        }
+        const result = await submitBulkApprovalAction({
+          action: 'rejected',
+          remarks,
+          items: chosen.map((item) => ({ requestType: item.requestType, id: item.id })),
+        });
+        if (result?.failed) {
+          const firstFail = (result.results || []).find((r) => !r.ok);
+          showToast('err', firstFail?.message || `Rejected ${result.ok || 0}, ${result.failed} failed.`);
+        } else {
+          showToast('ok', `Rejected ${result?.ok ?? chosen.length} request${(result?.ok ?? chosen.length) === 1 ? '' : 's'}.`);
+        }
+        setSelected(new Set());
+      } else {
+        await submitApprovalAction({
+          requestType: rejectionModal.requestType,
+          id: rejectionModal.id,
+          action: 'rejected',
+          remarks,
+        });
+        showToast('ok', `Rejected ${rejectionModal.reference || rejectionModal.title || 'request'}.`);
+      }
       setRejectionModal(null);
       setRejectionReason('');
       setDrawer(null);
       await loadData();
     } catch (err) {
-      window.alert(err.response?.data?.message || 'Could not reject this.');
+      showToast('err', errorMessage(err, 'Could not reject this.'));
     } finally {
       setSubmitting(false);
     }
   };
 
   const bulkApprove = async () => {
-    const chosen = visible.filter((item) => selected.has(`${item.requestType}-${item.id}`) && item.status === 'pending');
-    if (!chosen.length) return;
+    const chosen = chosenPending();
+    if (!chosen.length) {
+      showToast('err', 'Select at least one pending request to approve.');
+      return;
+    }
     try {
       setSubmitting(true);
-      await submitBulkApprovalAction({
+      const result = await submitBulkApprovalAction({
         action: 'approved',
         items: chosen.map((item) => ({ requestType: item.requestType, id: item.id })),
       });
+      if (result?.failed) {
+        const firstFail = (result.results || []).find((r) => !r.ok);
+        showToast('err', firstFail?.message || `Approved ${result.ok || 0}, ${result.failed} failed.`);
+      } else {
+        showToast('ok', `Approved ${result?.ok ?? chosen.length} request${(result?.ok ?? chosen.length) === 1 ? '' : 's'}.`);
+      }
       setSelected(new Set());
       await loadData();
     } catch (err) {
-      window.alert(err.response?.data?.message || 'Bulk approve failed.');
+      showToast('err', errorMessage(err, 'Bulk approve failed.'));
     } finally {
       setSubmitting(false);
     }
@@ -196,6 +285,25 @@ export default function AdminApprovalCenter() {
     }
     return counts.find((c) => c.requestType === id)?.pending || 0;
   };
+
+  const renderActions = (item) => (
+    item.status === 'pending' ? (
+      <div className="flex flex-wrap justify-end gap-1">
+        <button type="button" onClick={() => setDrawer(item)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-700">
+          <Eye size={12} /> View
+        </button>
+        <button type="button" disabled={submitting} onClick={() => handleApprove(item)} className="rounded-lg bg-petrol-700 px-2 py-1 text-xs text-white disabled:opacity-50">Approve</button>
+        <button type="button" disabled={submitting} onClick={() => openReject(item)} className="rounded-lg border border-rose-200 px-2 py-1 text-xs text-rose-700 disabled:opacity-50">Reject</button>
+      </div>
+    ) : (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <button type="button" onClick={() => setDrawer(item)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-700">
+          <Eye size={12} /> View
+        </button>
+        <span className="text-xs capitalize text-slate-500">{item.status}</span>
+      </div>
+    )
+  );
 
   return (
     <div className="min-h-screen bg-cream text-slate-800">
@@ -241,11 +349,11 @@ export default function AdminApprovalCenter() {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title, employee, project, reference" className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-sm" />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg bg-slate-100 p-1 text-xs">
+            <div className="flex max-w-full flex-wrap rounded-lg bg-slate-100 p-1 text-xs">
               {STATUS_TABS.map((tab) => (
-                <button key={tab.id} type="button" onClick={() => { setStatusFilter(tab.id); setActivityTab(false); }} className={`rounded-md px-3 py-1.5 font-medium ${statusFilter === tab.id && !activityTab ? 'bg-white shadow-sm' : 'text-slate-500'}`}>{tab.label}</button>
+                <button key={tab.id} type="button" onClick={() => { setStatusFilter(tab.id); setActivityTab(false); }} className={`rounded-md px-3 py-1.5 font-medium whitespace-nowrap ${statusFilter === tab.id && !activityTab ? 'bg-white shadow-sm' : 'text-slate-500'}`}>{tab.label}</button>
               ))}
-              <button type="button" onClick={() => setActivityTab(true)} className={`rounded-md px-3 py-1.5 font-medium ${activityTab ? 'bg-white shadow-sm' : 'text-slate-500'}`}>Today&apos;s Approvals</button>
+              <button type="button" onClick={() => setActivityTab(true)} className={`rounded-md px-3 py-1.5 font-medium whitespace-nowrap ${activityTab ? 'bg-white shadow-sm' : 'text-slate-500'}`}>Today&apos;s Approvals</button>
             </div>
             <select value={sort} onChange={(e) => setSort(e.target.value)} className="h-9 rounded-lg border border-slate-200 px-2 text-xs">
               <option value="newest">Newest</option>
@@ -253,6 +361,7 @@ export default function AdminApprovalCenter() {
               <option value="amount">Highest amount</option>
             </select>
             <button type="button" disabled={submitting || selected.size === 0} onClick={bulkApprove} className="h-9 rounded-lg bg-petrol-700 px-3 text-xs font-semibold text-white disabled:opacity-40">Bulk approve</button>
+            <button type="button" disabled={submitting || selected.size === 0} onClick={() => openReject({ bulk: true })} className="h-9 rounded-lg border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 disabled:opacity-40">Bulk reject</button>
           </div>
         </div>
 
@@ -268,69 +377,102 @@ export default function AdminApprovalCenter() {
             })} />
           </section>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                  <th className="px-4 py-3 w-10" />
-                  <th className="px-4 py-3">Request</th>
-                  <th className="px-4 py-3">Requester</th>
-                  <th className="px-4 py-3">Project</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Age</th>
-                  <th className="px-4 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loading ? (
-                  <tr><td colSpan={7} className="py-10 text-center text-slate-400">Loading…</td></tr>
-                ) : visible.length === 0 ? (
-                  <tr><td colSpan={7} className="py-10 text-center text-slate-400">Nothing in this view.</td></tr>
-                ) : visible.map((item) => {
-                  const key = `${item.requestType}-${item.id}`;
-                  const age = ageLabel(item.createdAt || item.date);
-                  const overdue = age === '>24h' && item.status === 'pending';
-                  return (
-                    <tr key={key} className="hover:bg-slate-50/80">
-                      <td className="px-4 py-3">
-                        {item.status === 'pending' && <input type="checkbox" checked={selected.has(key)} onChange={() => toggle(key)} />}
-                      </td>
-                      <td className="px-4 py-3">
-                        <button type="button" onClick={() => setDrawer(item)} className="text-left">
-                          <div className="text-[11px] uppercase tracking-wide text-slate-400">{TYPE_LABELS[item.requestType] || item.typeLabel}</div>
-                          <div className="font-medium text-slate-900">{item.title || item.reference}</div>
-                          <div className="font-mono text-[11px] text-slate-400">{item.reference}</div>
-                        </button>
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">{item.requestedBy || '—'}</td>
-                      <td className="px-4 py-3 text-slate-600">{item.details?.project || item.category || '—'}</td>
-                      <td className="px-4 py-3 font-semibold tabular-nums">{money(item.amount)}</td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${overdue ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
-                          <Clock3 size={11} /> {age || '—'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {item.status === 'pending' ? (
-                          <div className="flex justify-end gap-1">
-                            <button type="button" disabled={submitting} onClick={() => handleApprove(item)} className="rounded-lg bg-petrol-700 px-2 py-1 text-xs text-white">Approve</button>
-                            <button type="button" disabled={submitting} onClick={() => { setRejectionModal(item); setRejectionReason(''); }} className="rounded-lg border border-rose-200 px-2 py-1 text-xs text-rose-700">Reject</button>
+          <>
+            <div className="space-y-3 sm:hidden">
+              {loading ? (
+                <div className="rounded-2xl border border-slate-200 bg-white py-10 text-center text-slate-400">Loading…</div>
+              ) : visible.length === 0 ? (
+                <div className="rounded-2xl border border-slate-200 bg-white py-10 text-center text-slate-400">Nothing in this view.</div>
+              ) : visible.map((item) => {
+                const key = itemKey(item);
+                const age = ageLabel(item.createdAt || item.date);
+                const overdue = age === '>24h' && item.status === 'pending';
+                return (
+                  <article key={key} className="rounded-2xl border border-slate-200 bg-white p-4">
+                    <div className="flex items-start gap-3">
+                      {item.status === 'pending' && (
+                        <input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={selected.has(key)} onChange={() => toggle(key)} aria-label={`Select ${item.reference || item.title}`} />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] uppercase tracking-wide text-slate-400">{TYPE_LABELS[item.requestType] || item.typeLabel}</div>
+                        <div className="font-medium text-slate-900">{item.title || item.reference}</div>
+                        <div className="font-mono text-[11px] text-slate-400">{item.reference}</div>
+                        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-600">
+                          <div><dt className="text-slate-400">Requester</dt><dd>{item.requestedBy || '—'}</dd></div>
+                          <div><dt className="text-slate-400">Project</dt><dd>{item.details?.project || item.category || '—'}</dd></div>
+                          <div><dt className="text-slate-400">Amount</dt><dd className="font-semibold tabular-nums text-slate-900">{money(item.amount)}</dd></div>
+                          <div>
+                            <dt className="text-slate-400">Age</dt>
+                            <dd>
+                              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${overdue ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
+                                <Clock3 size={11} /> {age || '—'}
+                              </span>
+                            </dd>
                           </div>
-                        ) : (
-                          <span className="text-xs capitalize text-slate-500">{item.status}</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </dl>
+                        <div className="mt-3">{renderActions(item)}</div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white sm:block">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 w-10" />
+                    <th className="px-4 py-3">Request</th>
+                    <th className="px-4 py-3">Requester</th>
+                    <th className="px-4 py-3">Project</th>
+                    <th className="px-4 py-3">Amount</th>
+                    <th className="px-4 py-3">Age</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loading ? (
+                    <tr><td colSpan={7} className="py-10 text-center text-slate-400">Loading…</td></tr>
+                  ) : visible.length === 0 ? (
+                    <tr><td colSpan={7} className="py-10 text-center text-slate-400">Nothing in this view.</td></tr>
+                  ) : visible.map((item) => {
+                    const key = itemKey(item);
+                    const age = ageLabel(item.createdAt || item.date);
+                    const overdue = age === '>24h' && item.status === 'pending';
+                    return (
+                      <tr key={key} className="hover:bg-slate-50/80">
+                        <td className="px-4 py-3">
+                          {item.status === 'pending' && <input type="checkbox" checked={selected.has(key)} onChange={() => toggle(key)} />}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button type="button" onClick={() => setDrawer(item)} className="text-left">
+                            <div className="text-[11px] uppercase tracking-wide text-slate-400">{TYPE_LABELS[item.requestType] || item.typeLabel}</div>
+                            <div className="font-medium text-slate-900">{item.title || item.reference}</div>
+                            <div className="font-mono text-[11px] text-slate-400">{item.reference}</div>
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">{item.requestedBy || '—'}</td>
+                        <td className="px-4 py-3 text-slate-600">{item.details?.project || item.category || '—'}</td>
+                        <td className="px-4 py-3 font-semibold tabular-nums">{money(item.amount)}</td>
+                        <td className="px-4 py-3">
+                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${overdue ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
+                            <Clock3 size={11} /> {age || '—'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">{renderActions(item)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </main>
 
-      {drawer && (
-        <div className="fixed inset-0 z-[100000] flex justify-end bg-slate-900/40">
+      {drawer && createPortal(
+        <div className="fixed inset-0 z-[1000000] flex justify-end bg-slate-900/40">
           <button type="button" className="h-full flex-1" onClick={() => setDrawer(null)} aria-label="Close details" />
           <aside className="h-full w-full max-w-md overflow-y-auto bg-white p-5 shadow-xl">
             <div className="mb-3 flex items-start justify-between">
@@ -352,26 +494,44 @@ export default function AdminApprovalCenter() {
               {drawer.attachment && <a href={resolveFileUrl(drawer.attachment)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-petrol-700"><Paperclip size={13} /> Attachment</a>}
             </dl>
             {drawer.status === 'pending' && (
-              <div className="mt-5 flex gap-2">
-                <button type="button" onClick={() => handleApprove(drawer)} className="inline-flex items-center gap-1 rounded-lg bg-petrol-700 px-3 py-2 text-sm text-white"><Check size={14} /> Approve</button>
-                <button type="button" onClick={() => { setRejectionModal(drawer); setRejectionReason(''); }} className="rounded-lg border border-rose-200 px-3 py-2 text-sm text-rose-700">Reject</button>
+              <div className="mt-5 flex flex-wrap gap-2">
+                <button type="button" disabled={submitting} onClick={() => handleApprove(drawer)} className="inline-flex items-center gap-1 rounded-lg bg-petrol-700 px-3 py-2 text-sm text-white disabled:opacity-50"><Check size={14} /> Approve</button>
+                <button type="button" disabled={submitting} onClick={() => openReject(drawer)} className="rounded-lg border border-rose-200 px-3 py-2 text-sm text-rose-700 disabled:opacity-50">Reject</button>
               </div>
             )}
           </aside>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {rejectionModal && (
-        <div className="fixed inset-0 z-[100010] flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-            <h3 className="text-base font-semibold">Reject this request</h3>
+        <Overlay onClose={() => setRejectionModal(null)} labelledBy="reject-title">
+          <div className="mx-auto w-full max-w-md rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl">
+            <h3 id="reject-title" className="text-base font-semibold">
+              {rejectionModal.bulk ? 'Reject selected requests' : 'Reject this request'}
+            </h3>
             <textarea rows={3} value={rejectionReason} onChange={(e) => setRejectionReason(e.target.value)} placeholder="Reason for rejection" className="mt-3 w-full rounded-xl border border-slate-200 p-3 text-sm" />
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" onClick={() => setRejectionModal(null)} className="rounded-lg border px-3 py-2 text-sm">Cancel</button>
               <button type="button" disabled={submitting || !rejectionReason.trim()} onClick={handleRejectSubmit} className="rounded-lg bg-rose-600 px-3 py-2 text-sm text-white disabled:opacity-50">Reject</button>
             </div>
           </div>
-        </div>
+        </Overlay>
+      )}
+
+      {toast && createPortal(
+        <div className="fixed top-4 left-1/2 z-[999990] w-[min(24rem,calc(100%-2rem))] -translate-x-1/2">
+          <div className={`flex max-w-sm items-start gap-3 rounded-xl border px-4 py-3 shadow-lg ${toast.type === 'err' ? 'border-rose-200 bg-white text-slate-800' : 'border-emerald-200 bg-white text-slate-800'}`}>
+            <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full ${toast.type === 'err' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>
+              {toast.type === 'err' ? <AlertCircle className="size-3.5" /> : <Check className="size-3.5" />}
+            </span>
+            <p className="text-sm font-medium">{toast.message}</p>
+            <button type="button" onClick={() => setToast(null)} className="ml-1 text-slate-400 hover:text-slate-700" aria-label="Dismiss">
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -390,19 +550,21 @@ function Kpi({ label, value, sub, warn }) {
 function ActivityTable({ rows }) {
   if (!rows.length) return <p className="text-sm text-slate-400">Nothing approved or rejected today.</p>;
   return (
-    <table className="w-full text-sm">
-      <thead><tr className="text-left text-xs uppercase text-slate-400"><th className="py-2">Time</th><th>Category</th><th>Title</th><th>Amount</th><th>Status</th></tr></thead>
-      <tbody>
-        {rows.map((item) => (
-          <tr key={`${item.requestType}-${item.id}-${item.status}`} className="border-t border-slate-100">
-            <td className="py-2 text-xs text-slate-500">{item.decidedAt ? new Date(item.decidedAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
-            <td>{item.typeLabel}</td>
-            <td>{item.title}</td>
-            <td>{money(item.amount)}</td>
-            <td className="capitalize">{item.status}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead><tr className="text-left text-xs uppercase text-slate-400"><th className="py-2">Time</th><th>Category</th><th>Title</th><th>Amount</th><th>Status</th></tr></thead>
+        <tbody>
+          {rows.map((item) => (
+            <tr key={`${item.requestType}-${item.id}-${item.status}`} className="border-t border-slate-100">
+              <td className="py-2 text-xs text-slate-500">{item.decidedAt ? new Date(item.decidedAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+              <td>{item.typeLabel}</td>
+              <td>{item.title}</td>
+              <td>{money(item.amount)}</td>
+              <td className="capitalize">{item.status}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

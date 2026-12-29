@@ -282,7 +282,8 @@ async function listApprovals({ status = 'pending', type } = {}) {
       }
     }
 
-    const approvalState = (rows) => {
+    const approvalState = (rows, rejected) => {
+      if (rejected) return 'rejected';
       const apps = rows || [];
       if (!apps.length) return 'pending';
       if (apps.every((x) => x.approved)) return 'approved';
@@ -299,7 +300,7 @@ async function listApprovals({ status = 'pending', type } = {}) {
           order: [['createdAt', 'DESC']],
         });
         rows.forEach((r) => {
-          const itemStatus = approvalState(r.approvals);
+          const itemStatus = approvalState(r.approvals, r.rejected);
           if (targetStatus === 'all' || itemStatus === targetStatus) {
             results.push({
               id: r.id,
@@ -311,8 +312,11 @@ async function listApprovals({ status = 'pending', type } = {}) {
               amount: Number(r.subtotal || 0),
               requestedBy: r.addedBy || 'Staff',
               date: r.date || r.createdAt,
+              createdAt: r.createdAt,
+              updatedAt: r.updatedAt,
+              decidedAt: itemStatus === 'pending' ? null : r.updatedAt,
               status: itemStatus,
-              details: { project: r.project?.name, note: r.note },
+              details: { project: r.project?.name, note: r.note, reason: r.rejectReason },
             });
           }
         });
@@ -332,7 +336,7 @@ async function listApprovals({ status = 'pending', type } = {}) {
           order: [['createdAt', 'DESC']],
         });
         rows.forEach((r) => {
-          const itemStatus = approvalState(r.approvals);
+          const itemStatus = approvalState(r.approvals, r.rejected);
           if (targetStatus === 'all' || itemStatus === targetStatus) {
             results.push({
               id: r.id,
@@ -344,8 +348,11 @@ async function listApprovals({ status = 'pending', type } = {}) {
               amount: Number(r.grandTotal || r.subtotal || 0),
               requestedBy: r.addedBy || 'Staff',
               date: r.date || r.createdAt,
+              createdAt: r.createdAt,
+              updatedAt: r.updatedAt,
+              decidedAt: itemStatus === 'pending' ? null : r.updatedAt,
               status: itemStatus,
-              details: { project: r.project?.name, remarks: r.remarks },
+              details: { project: r.project?.name, remarks: r.remarks, reason: r.rejectReason },
             });
           }
         });
@@ -727,6 +734,9 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
     if (requestType === 'MaterialRequisition') {
       const row = await MaterialRequisition.findByPk(id, { include: [{ model: MaterialRequisitionApproval, as: 'approvals' }] });
       if (!row) return res.status(404).json({ message: 'Record not found' });
+      if (row.rejected && action === 'approved') {
+        return res.status(400).json({ message: 'This material requisition was rejected and cannot be approved' });
+      }
       if (!(row.approvals || []).length) {
         await MaterialRequisitionApproval.create({ name: adminName, approved: action === 'approved', materialRequisitionId: row.id });
       } else {
@@ -735,10 +745,15 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
           { where: { materialRequisitionId: row.id } },
         );
       }
-      if (action === 'rejected') {
-        row.note = `${row.note ? `${row.note} | ` : ''}Rejected: ${remarks || 'Rejected by Admin'}`;
-        await row.save();
+      if (action === 'approved') {
+        row.rejected = false;
+        row.rejectReason = null;
+      } else {
+        row.rejected = true;
+        row.rejectReason = String(remarks || 'Rejected by Admin').slice(0, 255);
+        row.note = `${row.note ? `${row.note} | ` : ''}Rejected: ${row.rejectReason}`;
       }
+      await row.save();
       return res.json({ success: true, message: `Material requisition ${action}` });
     }
 
@@ -746,6 +761,9 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
       const row = await ServiceRequisition.findByPk(id, { include: [{ model: ServiceRequisitionApproval, as: 'approvals' }] });
       if (!row) return res.status(404).json({ message: 'Record not found' });
       if (row.status === 'draft') return res.status(400).json({ message: 'Submit the requisition before approving it' });
+      if (row.rejected && action === 'approved') {
+        return res.status(400).json({ message: 'This service requisition was rejected and cannot be approved' });
+      }
       if (!(row.approvals || []).length) {
         await ServiceRequisitionApproval.create({ name: adminName, approved: action === 'approved', serviceRequisitionId: row.id });
       } else {
@@ -754,10 +772,15 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
           { where: { serviceRequisitionId: row.id } },
         );
       }
-      if (action === 'rejected') {
-        row.remarks = `${row.remarks ? `${row.remarks} | ` : ''}Rejected: ${remarks || 'Rejected by Admin'}`;
-        await row.save();
+      if (action === 'approved') {
+        row.rejected = false;
+        row.rejectReason = null;
+      } else {
+        row.rejected = true;
+        row.rejectReason = String(remarks || 'Rejected by Admin').slice(0, 255);
+        row.remarks = `${row.remarks ? `${row.remarks} | ` : ''}Rejected: ${row.rejectReason}`;
       }
+      await row.save();
       return res.json({ success: true, message: `Service requisition ${action}` });
     }
 
@@ -849,12 +872,16 @@ router.post('/bulk-action', auth, requireAdmin, async (req, res) => {
         results.push({ requestType: item.requestType, id: item.id, ok: false, message: err.message });
       }
     }
-    res.json({
-      action,
-      ok: results.filter((r) => r.ok).length,
-      failed: results.filter((r) => !r.ok).length,
-      results,
-    });
+    const ok = results.filter((r) => r.ok).length;
+    const failed = results.filter((r) => !r.ok).length;
+    const payload = { action, ok, failed, results };
+    if (failed && !ok) {
+      return res.status(400).json({ ...payload, message: results[0]?.message || 'Bulk action failed' });
+    }
+    if (failed) {
+      return res.status(207).json({ ...payload, message: `${ok} succeeded, ${failed} failed` });
+    }
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

@@ -106,7 +106,7 @@ function acknowledgeBlockReason(order) {
 }
 
 function isServiceRequisitionApproved(requisition) {
-  if (!requisition || requisition.status === 'draft') return false;
+  if (!requisition || requisition.status === 'draft' || requisition.rejected) return false;
   const approvals = requisition.approvals || requisition.ServiceRequisitionApprovals || [];
   return approvals.length > 0 && approvals.every((a) => a && a.approved);
 }
