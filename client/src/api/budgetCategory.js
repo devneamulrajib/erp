@@ -12,6 +12,14 @@ export async function createOfficeExpenseHead(payload) {
   const res = await api.post('/budget-categories/quick-head', payload);
   return res.data;
 }
+export async function getOfficeExpenseHeadGroups() {
+  const res = await api.get('/budget-categories/head-groups');
+  return res.data;
+}
+export async function createOfficeExpenseGroup(payload) {
+  const res = await api.post('/budget-categories/quick-group', payload);
+  return res.data;
+}
 export async function updateBudgetCategory(id, payload) {
   const res = await api.put(`/budget-categories/${id}`, payload);
   return res.data;

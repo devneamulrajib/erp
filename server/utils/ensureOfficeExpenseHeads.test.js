@@ -22,6 +22,8 @@ const groups = [
   { id: 14, code: '544', name: 'Other Project Expenses', section: 'Expense', underId: 10, costCategory: 'other' },
   { id: 15, code: '200', name: 'Liability', section: 'Liability', underId: null },
   { id: 16, code: '550', name: 'Project Expenses', section: 'Expense', underId: 5 },
+  { id: 17, code: '560', name: 'Transportation & Communication Cost', section: 'Expense', underId: 5 },
+  { id: 18, code: '561', name: 'Local Travel', section: 'Expense', underId: 17 },
 ];
 
 const byId = groupsById(groups);
@@ -48,6 +50,18 @@ describe('isOfficeSpendingAccount', () => {
     }), byId), true);
     assert.equal(isOfficeSpendingAccount(account({
       id: 24, name: 'Office Tea', chartOfGroupId: 9,
+    }), byId), true);
+  });
+
+  it('includes expense ledgers under any Expense group, including Transportation', () => {
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 36, name: 'Convenyence', chartOfGroupId: 17,
+    }), byId), true);
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 37, name: 'CNG Fare', chartOfGroupId: 18,
+    }), byId), true);
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 38, name: 'Company Travel', chartOfGroupId: 5,
     }), byId), true);
   });
 
@@ -84,9 +98,9 @@ describe('isOfficeSpendingAccount', () => {
     }), byId), false);
   });
 
-  it('does not treat a generic project expense group as an office head', () => {
+  it('includes a generic project expense group that is not a project cost category', () => {
     assert.equal(isOfficeSpendingAccount(account({
       id: 41, name: 'Site Fuel', chartOfGroupId: 16,
-    }), byId), false);
+    }), byId), true);
   });
 });
