@@ -41,7 +41,13 @@ import {
 } from '../api/officeExpense';
 import { getChartOfAccounts } from '../api/chartOfAccounts';
 import { getContacts } from '../api/contactAccounts';
-import { getBudgetCategories, getAccountDefaults, createOfficeExpenseHead } from '../api/budgetCategory';
+import {
+  getBudgetCategories,
+  getAccountDefaults,
+  createOfficeExpenseHead,
+  getOfficeExpenseHeadGroups,
+  createOfficeExpenseGroup,
+} from '../api/budgetCategory';
 
 const METHODS = [
   { id: 'Cash', label: 'Cash' },
@@ -292,6 +298,13 @@ export default function OfficeExpensePage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [creatingHead, setCreatingHead] = useState(false);
+  const [headCreateOpen, setHeadCreateOpen] = useState(false);
+  const [headGroups, setHeadGroups] = useState([]);
+  const [defaultHeadGroupId, setDefaultHeadGroupId] = useState('');
+  const [newHeadName, setNewHeadName] = useState('');
+  const [newHeadGroupId, setNewHeadGroupId] = useState('');
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [actingId, setActingId] = useState(null);
@@ -324,10 +337,35 @@ export default function OfficeExpensePage() {
       })
       .catch(() => setVendors([]));
     getBudgetCategories().then(setBudgetCategories).catch(() => {});
+    getOfficeExpenseHeadGroups()
+      .then((data) => {
+        const groups = Array.isArray(data?.groups) ? data.groups : [];
+        setHeadGroups(groups);
+        const fallback = data?.defaultGroupId ? String(data.defaultGroupId) : (groups[0] ? String(groups[0].id) : '');
+        setDefaultHeadGroupId(fallback);
+        setNewHeadGroupId((current) => current || fallback);
+      })
+      .catch(() => {});
     getAccountDefaults()
       .then(setAccountDefaults)
       .catch(() => {})
       .finally(() => setDefaultsLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    function refreshHeads() {
+      getBudgetCategories().then(setBudgetCategories).catch(() => {});
+      getChartOfAccounts().then((res) => setAccounts(res?.data ?? res ?? [])).catch(() => {});
+      getOfficeExpenseHeadGroups()
+        .then((data) => {
+          const groups = Array.isArray(data?.groups) ? data.groups : [];
+          setHeadGroups(groups);
+          if (data?.defaultGroupId) setDefaultHeadGroupId(String(data.defaultGroupId));
+        })
+        .catch(() => {});
+    }
+    window.addEventListener('focus', refreshHeads);
+    return () => window.removeEventListener('focus', refreshHeads);
   }, []);
 
   useEffect(() => {
@@ -612,28 +650,72 @@ export default function OfficeExpensePage() {
     }
   }
 
-  async function handleCreateHead(name) {
-    const clean = String(name || '').trim();
+  function openHeadCreate(prefill) {
+    setHeadCreateOpen(true);
+    setCreatingGroup(false);
+    setNewHeadName(String(prefill || '').trim());
+    setNewGroupName('');
+    setNewHeadGroupId(defaultHeadGroupId || (headGroups[0] ? String(headGroups[0].id) : ''));
+    setError('');
+  }
+
+  async function handleCreateGroup() {
+    const clean = newGroupName.trim();
     if (!clean) {
-      setFieldErrors((prev) => ({ ...prev, head: 'Enter a name for the new expense head.' }));
-      throw new Error('Enter a name for the new expense head.');
+      setFieldErrors((prev) => ({ ...prev, head: 'Enter a name for the new expense group.' }));
+      return;
     }
     setCreatingHead(true);
     setError('');
     try {
-      const created = await createOfficeExpenseHead({ name: clean });
-      const [categories, chart] = await Promise.all([
+      const created = await createOfficeExpenseGroup({
+        name: clean,
+        underId: newHeadGroupId || defaultHeadGroupId || undefined,
+      });
+      const data = await getOfficeExpenseHeadGroups();
+      const groups = Array.isArray(data?.groups) ? data.groups : [];
+      setHeadGroups(groups);
+      if (created?.id) setNewHeadGroupId(String(created.id));
+      setCreatingGroup(false);
+      setNewGroupName('');
+      clearErr('head');
+      setNotice(`"${created?.name || clean}" is saved in Chart of Groups.`);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Could not create that expense group.');
+    } finally {
+      setCreatingHead(false);
+    }
+  }
+
+  async function handleCreateHead(e) {
+    e?.preventDefault?.();
+    const clean = newHeadName.trim();
+    if (!clean) {
+      setFieldErrors((prev) => ({ ...prev, head: 'Enter a name for the new expense head.' }));
+      return;
+    }
+    setCreatingHead(true);
+    setError('');
+    try {
+      const created = await createOfficeExpenseHead({
+        name: clean,
+        chartOfGroupId: newHeadGroupId || defaultHeadGroupId || undefined,
+      });
+      const [categories, chart, groupData] = await Promise.all([
         getBudgetCategories(),
         getChartOfAccounts(),
+        getOfficeExpenseHeadGroups(),
       ]);
       setBudgetCategories(Array.isArray(categories) ? categories : []);
       setAccounts(chart?.data ?? chart ?? []);
+      setHeadGroups(Array.isArray(groupData?.groups) ? groupData.groups : []);
       if (created?.id) handleCategoryChange(String(created.id));
       clearErr('head');
+      setHeadCreateOpen(false);
+      setNewHeadName('');
       setNotice(`"${created?.name || clean}" is ready to use as an office expense head.`);
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Could not create that expense head.');
-      throw err;
     } finally {
       setCreatingHead(false);
     }
@@ -982,8 +1064,7 @@ export default function OfficeExpensePage() {
                           placeholder="Select expense head"
                           invalid={!!fieldErrors.head}
                           createLabel="+ Create new head"
-                          creating={creatingHead}
-                          onCreate={handleCreateHead}
+                          onStartCreate={openHeadCreate}
                         />
                       </Field>
                       <Field label="Date">
@@ -1001,6 +1082,84 @@ export default function OfficeExpensePage() {
                         </p>
                       </div>
                     </div>
+                    {headCreateOpen && (
+                      <div className="mt-4 rounded-lg border border-stone-200 bg-stone-50 p-3.5">
+                        <p className="mb-2 text-[12px] font-medium text-slate-600">New expense head</p>
+                        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                          <input
+                            value={newHeadName}
+                            onChange={(e) => setNewHeadName(e.target.value)}
+                            placeholder="Head name"
+                            autoComplete="off"
+                            className={inputClass}
+                          />
+                          <select
+                            value={newHeadGroupId}
+                            onChange={(e) => setNewHeadGroupId(e.target.value)}
+                            className={inputClass}
+                          >
+                            <option value="">Select expense group</option>
+                            {headGroups.map((g) => (
+                              <option key={g.id} value={g.id}>{g.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                        {creatingGroup ? (
+                          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                            <input
+                              value={newGroupName}
+                              onChange={(e) => setNewGroupName(e.target.value)}
+                              placeholder="New group name"
+                              autoComplete="off"
+                              className={`${inputClass} min-w-0 sm:flex-1`}
+                            />
+                            <button
+                              type="button"
+                              onClick={handleCreateGroup}
+                              disabled={creatingHead || !newGroupName.trim()}
+                              className={btnPrimary}
+                            >
+                              {creatingHead ? 'Saving…' : 'Save group'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setCreatingGroup(false); setNewGroupName(''); }}
+                              className={btnOutline}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setCreatingGroup(true)}
+                            className="mt-2 text-[12px] font-semibold text-forest hover:underline"
+                          >
+                            + Create new group
+                          </button>
+                        )}
+                        <div className="mt-3 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleCreateHead}
+                            disabled={creatingHead || !newHeadName.trim()}
+                            className={btnPrimary}
+                          >
+                            {creatingHead ? 'Saving…' : 'Add head'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setHeadCreateOpen(false); setCreatingGroup(false); }}
+                            className={btnOutline}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                        <p className="mt-2 text-[11px] text-slate-500">
+                          Saved in Chart of Accounts under the selected group, with a unique code assigned automatically.
+                        </p>
+                      </div>
+                    )}
                     <Field label="Paid to" className="mt-5">
                       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
                         <input
@@ -1745,7 +1904,7 @@ function VendorSideDropdown({ value, options, onSelect }) {
 }
 
 function Picker({
-  value, onChange, options, placeholder, invalid, createLabel, creating, onCreate,
+  value, onChange, options, placeholder, invalid, createLabel, creating, onCreate, onStartCreate,
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -1817,6 +1976,11 @@ function Picker({
   }
 
   function startCreate() {
+    if (onStartCreate) {
+      close();
+      onStartCreate(query.trim());
+      return;
+    }
     setCreatingOpen(true);
     setNewName(query.trim());
     window.setTimeout(() => createRef.current?.focus(), 0);
@@ -1852,7 +2016,7 @@ function Picker({
     if (e.key === 'Enter') {
       e.preventDefault();
       if (filtered[active]) choose(filtered[active]);
-      else if (onCreate) startCreate();
+      else if (onCreate || onStartCreate) startCreate();
     }
   }
 
@@ -1947,7 +2111,7 @@ function Picker({
               })
             )}
           </div>
-          {onCreate && (
+          {(onCreate || onStartCreate) && (
             <div className="border-t border-stone-100 p-2">
               {creatingOpen ? (
                 <div className="flex items-center gap-2">

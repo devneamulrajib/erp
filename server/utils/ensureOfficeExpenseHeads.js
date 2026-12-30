@@ -2,9 +2,10 @@
 // Office Expense Entry lists BudgetCategory rows, not ledger accounts, so a
 // head created only in Chart of Accounts would otherwise never appear.
 //
-// An office spending account is an active expense ledger under Office /
-// Indirect / Administrative expense groups (and their sub-groups). Income,
-// asset, liability, contact, payment, and project-cost accounts are skipped.
+// An office spending account is an active expense ledger under any Expense
+// group, at any depth (Office Expenses, Transportation & Communication Cost,
+// and so on). Income, asset, liability, contact, payment, and project-cost
+// accounts are skipped.
 const sequelize = require('../config/db');
 const {
   norm,
@@ -13,7 +14,6 @@ const {
   isPaymentAccount,
   isExpenseSection,
   isIncomeSection,
-  isOfficeGroup,
   nextAccountCode,
 } = require('./expenseAccountScope');
 const { groupCostCategory, normalizeCostCategory } = require('./projectCostCategory');
@@ -72,6 +72,10 @@ function isProjectCostAccount(account, byId) {
   return !!groupCostCategory(group, byId);
 }
 
+function isProjectCostGroup(group, byId) {
+  return !!groupCostCategory(asPlain(group), byId);
+}
+
 function isOfficeSpendingAccount(account, byId) {
   const row = asPlain(account);
   if (!row?.name) return false;
@@ -80,9 +84,15 @@ function isOfficeSpendingAccount(account, byId) {
   if (isIncomeSection(row, byId)) return false;
   if (!isExpenseSection(row, byId)) return false;
   if (isProjectCostAccount(row, byId)) return false;
-  const group = asPlain(row.chartOfGroup)
-    || (row.chartOfGroupId != null ? byId.get(Number(row.chartOfGroupId)) : null);
-  return isOfficeGroup(group, byId);
+  return true;
+}
+
+function isOfficeHeadGroup(group, byId) {
+  const row = asPlain(group);
+  if (!row?.id) return false;
+  if (!isExpenseSection({ chartOfGroup: row, chartOfGroupId: row.id }, byId)) return false;
+  if (isProjectCostGroup(row, byId)) return false;
+  return true;
 }
 
 function findCategoryByName(categories, name) {
@@ -143,7 +153,7 @@ async function ensureOfficeExpenseGroup() {
     .find(Boolean);
   if (preferred) return preferred;
 
-  const officeLike = groups.find((g) => isOfficeGroup(g, byId) && !/^expenses?$/i.test(g.name || ''));
+  const officeLike = groups.find((g) => isOfficeHeadGroup(g, byId) && !/^expenses?$/i.test(g.name || ''));
   if (officeLike) return officeLike;
 
   const root = await ensureExpenseRoot();
@@ -153,6 +163,84 @@ async function ensureOfficeExpenseGroup() {
     underId: root.id,
     section: root.section || 'Expense',
   });
+}
+
+function serializeHeadGroup(group) {
+  const row = asPlain(group) || {};
+  return {
+    id: row.id,
+    code: row.code || '',
+    name: row.name,
+    section: row.section || '',
+    underId: row.underId ?? null,
+  };
+}
+
+async function listOfficeHeadGroups() {
+  const { groups, byId } = await loadChartRows();
+  const defaultGroup = await ensureOfficeExpenseGroup();
+  const items = groups
+    .filter((g) => isOfficeHeadGroup(g, byId))
+    .map(serializeHeadGroup)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    groups: items,
+    defaultGroupId: defaultGroup?.id || items[0]?.id || null,
+  };
+}
+
+async function resolveHeadGroup(chartOfGroupId) {
+  const ChartOfGroup = require('../models/ChartOfGroup');
+  if (!chartOfGroupId) return ensureOfficeExpenseGroup();
+  const group = await ChartOfGroup.findByPk(chartOfGroupId);
+  if (!group) {
+    const err = new Error('Choose an expense group from Chart of Accounts.');
+    err.status = 400;
+    throw err;
+  }
+  const { byId } = await loadChartRows();
+  if (!isOfficeHeadGroup(group, byId)) {
+    const err = new Error('New expense heads must sit in an Expense group.');
+    err.status = 400;
+    throw err;
+  }
+  return group;
+}
+
+async function createOfficeExpenseGroup({ name, underId }) {
+  const { ChartOfGroup } = require('../models/associations');
+  const cleanName = cleanText(name).replace(/\s+/g, ' ');
+  if (!cleanName) {
+    const err = new Error('Group name is required');
+    err.status = 400;
+    throw err;
+  }
+
+  const clash = (await ChartOfGroup.findAll()).find((g) => norm(g.name) === norm(cleanName));
+  if (clash) {
+    const err = new Error(`A group named "${clash.name}" already exists.`);
+    err.status = 409;
+    throw err;
+  }
+
+  const parent = underId
+    ? await resolveHeadGroup(underId)
+    : await ensureExpenseRoot();
+  const { byId } = await loadChartRows();
+  if (!isExpenseSection({ chartOfGroup: parent, chartOfGroupId: parent.id }, byId)
+    && !/^expenses?$/i.test(parent.name || '')) {
+    const err = new Error('A new expense group must sit under an Expense group.');
+    err.status = 400;
+    throw err;
+  }
+
+  const group = await ChartOfGroup.create({
+    code: await nextGroupCode(),
+    name: cleanName,
+    underId: parent.id,
+    section: parent.section || 'Expense',
+  });
+  return serializeHeadGroup(group);
 }
 
 async function linkOrCreateCategory(account, categories) {
@@ -213,7 +301,9 @@ async function ensureOfficeExpenseHeads() {
   return inflight;
 }
 
-async function createOfficeExpenseHead({ name }) {
+async function createOfficeExpenseHead({
+  name, chartOfGroupId, newGroupName, newGroupUnderId,
+} = {}) {
   const { ChartOfAccount, ChartOfGroup, BudgetCategory } = require('../models/associations');
   const cleanName = cleanText(name).replace(/\s+/g, ' ');
   if (!cleanName) {
@@ -236,7 +326,17 @@ async function createOfficeExpenseHead({ name }) {
     return { category, account: clash, createdAccount: false };
   }
 
-  const group = await ensureOfficeExpenseGroup();
+  let group;
+  if (cleanText(newGroupName)) {
+    group = await createOfficeExpenseGroup({
+      name: newGroupName,
+      underId: newGroupUnderId || chartOfGroupId || null,
+    });
+    group = await ChartOfGroup.findByPk(group.id);
+  } else {
+    group = await resolveHeadGroup(chartOfGroupId);
+  }
+
   const created = await ChartOfAccount.create({
     chartOfGroupId: group.id,
     code: await nextAccountCode(),
@@ -259,10 +359,13 @@ async function createOfficeExpenseHead({ name }) {
 
 module.exports = {
   isOfficeSpendingAccount,
+  isOfficeHeadGroup,
   isProjectCostAccount,
   ensureDefaultDrAccountColumn,
   ensureOfficeExpenseGroup,
   ensureOfficeExpenseHeads,
   syncOfficeHeadForAccount,
   createOfficeExpenseHead,
+  createOfficeExpenseGroup,
+  listOfficeHeadGroups,
 };

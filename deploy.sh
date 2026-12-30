@@ -48,7 +48,11 @@ npm install --production
 echo "Packages installed"
 
 # ---------- 5. Run new migrations (each file runs only once) ----------
-# New in this release: migrate-site-manager-grn.js
+# New in this release: migrate-office-expense-all-expense-heads.js
+#   Backfill Office Expense heads from every Expense ledger in Chart of
+#   Accounts, including groups such as Transportation & Communication Cost.
+#   Safe to re-run.
+# Previous: migrate-site-manager-grn.js
 #   Site manager profiles, project/site assignments, and goods receipts (GRN).
 #   Also adds bill payment override columns. Safe to re-run.
 # Previous: migrate-bank-cash-accounts.js

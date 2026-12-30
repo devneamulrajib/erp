@@ -1,7 +1,7 @@
 // Backfill Office Expense heads from Chart of Accounts.
 // Creates a BudgetCategory (with default debit account) for every active
-// expense ledger under Office / Indirect / Administrative groups, including
-// nested sub-groups. Safe to run more than once:
+// expense ledger under any Expense group, at any depth. Safe to run more
+// than once:
 //   node migrate-office-expense-heads.js
 require('dotenv').config();
 require('./models/associations');

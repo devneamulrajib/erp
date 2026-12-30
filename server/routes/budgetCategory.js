@@ -8,6 +8,8 @@ const { resolveChartName } = require('../utils/officeExpensePosting');
 const {
   ensureOfficeExpenseHeads,
   createOfficeExpenseHead,
+  createOfficeExpenseGroup,
+  listOfficeHeadGroups,
 } = require('../utils/ensureOfficeExpenseHeads');
 
 const cleanAccount = (v) => {
@@ -33,9 +35,9 @@ async function checkDefaultDr(value, keep) {
 
 router.get('/', auth, async (req, res) => {
   try {
-    // Pull in Chart of Accounts office heads created since the last list,
-    // including accounts the owner just added under Office / Indirect /
-    // Administrative groups. Idempotent, so a refresh is enough.
+    // Pull in Chart of Accounts expense heads created since the last list,
+    // including accounts the owner just added under any Expense group.
+    // Idempotent, so a refresh is enough.
     try {
       await ensureOfficeExpenseHeads();
     } catch (syncErr) {
@@ -92,11 +94,47 @@ router.put('/account-defaults', auth, requireAdmin, async (req, res) => {
   }
 });
 
+// Expense groups a new office head can sit under, plus the default group.
+router.get('/head-groups', auth, async (req, res) => {
+  try {
+    res.json(await listOfficeHeadGroups());
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+// Create an expense group from Daily Expense Entry and save it in Chart of
+// Groups so a new head can sit under it.
+router.post('/quick-group', auth, async (req, res) => {
+  try {
+    const created = await createOfficeExpenseGroup({
+      name: req.body?.name,
+      underId: req.body?.underId || req.body?.chartOfGroupId || null,
+    });
+    try {
+      await logActivity({
+        module: 'Category', action: 'Created',
+        message: `Created expense group "${created.name}"`,
+        relatedType: 'ChartOfGroup', relatedId: created.id,
+        performedBy: req.user?.name || 'Admin',
+      });
+    } catch { /* logging must never block a save */ }
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
 // Create an office expense head from Daily Expense Entry: ledger account in
-// the office group plus the matching BudgetCategory, then return the head.
+// the chosen Expense group plus the matching BudgetCategory, then return the head.
 router.post('/quick-head', auth, async (req, res) => {
   try {
-    const created = await createOfficeExpenseHead({ name: req.body?.name });
+    const created = await createOfficeExpenseHead({
+      name: req.body?.name,
+      chartOfGroupId: req.body?.chartOfGroupId || req.body?.chartOfGroup || null,
+      newGroupName: req.body?.newGroupName || null,
+      newGroupUnderId: req.body?.newGroupUnderId || null,
+    });
     try {
       await logActivity({
         module: 'Category', action: 'Created',

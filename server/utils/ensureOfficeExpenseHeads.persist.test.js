@@ -52,6 +52,7 @@ describe('office expense heads from Chart of Accounts', () => {
   let server;
   let officeGroupId;
   let labourGroupId;
+  let transportGroupId;
   let cashName = 'Cash';
 
   before(async () => {
@@ -86,6 +87,16 @@ describe('office expense heads from Chart of Accounts', () => {
       officeGroupId = office.id;
       const labour = await ChartOfGroup.findOne({ where: { name: 'Labour' } });
       labourGroupId = labour?.id || null;
+      let transport = await ChartOfGroup.findOne({ where: { name: 'Transportation & Communication Cost' } });
+      if (!transport) {
+        transport = await ChartOfGroup.create({
+          code: `TC${stamp}`.slice(0, 12),
+          name: 'Transportation & Communication Cost',
+          underId: expenseRoot.id,
+          section: 'Expense',
+        });
+      }
+      transportGroupId = transport.id;
 
       let cashGroup = await ChartOfGroup.findOne({ where: { name: 'Cash in Hand' } });
       if (!cashGroup) {
@@ -150,6 +161,32 @@ describe('office expense heads from Chart of Accounts', () => {
     assert.equal(listed.status, 200, listed.body?.message);
     const head = (listed.body || []).find((c) => c.name === name);
     assert.ok(head, 'new office ledger should appear as an expense head');
+    assert.equal(head.defaultDrAccount, name);
+  });
+
+  it('lists a Transportation ledger after it is created in Chart of Accounts', async (t) => {
+    if (!ready) {
+      t.skip('MySQL is not available');
+      return;
+    }
+    const stamp = Date.now().toString().slice(-6);
+    const name = `Convenyence ${stamp}`;
+    const created = await request(server, {
+      method: 'POST',
+      path: '/api/chart-of-accounts',
+      body: {
+        chartOfGroup: transportGroupId,
+        code: `60${stamp}`,
+        name,
+        contactType: 'Others',
+      },
+    });
+    assert.equal(created.status, 201, created.body?.message);
+
+    const listed = await request(server, { method: 'GET', path: '/api/budget-categories' });
+    assert.equal(listed.status, 200, listed.body?.message);
+    const head = (listed.body || []).find((c) => c.name === name);
+    assert.ok(head, 'Transportation ledger should appear as an expense head');
     assert.equal(head.defaultDrAccount, name);
   });
 
@@ -223,6 +260,44 @@ describe('office expense heads from Chart of Accounts', () => {
     const account = await ChartOfAccount.findOne({ where: { name } });
     assert.ok(account, 'inline create should add the ledger account');
     assert.equal(Number(account.chartOfGroupId), Number(officeGroupId));
+  });
+
+  it('creates a head under the chosen group and can add a new expense group', async (t) => {
+    if (!ready) {
+      t.skip('MySQL is not available');
+      return;
+    }
+    const stamp = Date.now().toString().slice(-6);
+    const groupName = `Travel Cost ${stamp}`;
+    const headName = `Ride Share ${stamp}`;
+
+    const groups = await request(server, { method: 'GET', path: '/api/budget-categories/head-groups' });
+    assert.equal(groups.status, 200, groups.body?.message);
+    assert.ok((groups.body?.groups || []).some((g) => Number(g.id) === Number(transportGroupId)));
+
+    const createdGroup = await request(server, {
+      method: 'POST',
+      path: '/api/budget-categories/quick-group',
+      body: { name: groupName, underId: transportGroupId },
+    });
+    assert.equal(createdGroup.status, 201, createdGroup.body?.message);
+    assert.equal(createdGroup.body.name, groupName);
+
+    const { ChartOfGroup, ChartOfAccount } = require('../models/associations');
+    const savedGroup = await ChartOfGroup.findOne({ where: { name: groupName } });
+    assert.ok(savedGroup, 'inline group create should save a Chart of Group');
+    assert.equal(Number(savedGroup.underId), Number(transportGroupId));
+
+    const createdHead = await request(server, {
+      method: 'POST',
+      path: '/api/budget-categories/quick-head',
+      body: { name: headName, chartOfGroupId: savedGroup.id },
+    });
+    assert.equal(createdHead.status, 201, createdHead.body?.message);
+    const account = await ChartOfAccount.findOne({ where: { name: headName } });
+    assert.ok(account, 'inline create should add the ledger under the chosen group');
+    assert.equal(Number(account.chartOfGroupId), Number(savedGroup.id));
+    assert.ok(account.code, 'new ledger should get an auto-generated code');
   });
 
   it('posts an office expense on a newly created head to Dr expense and Cr cash', async (t) => {
