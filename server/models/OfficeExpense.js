@@ -27,6 +27,8 @@ const OfficeExpense = sequelize.define('OfficeExpense', {
   billNo: { type: DataTypes.STRING, defaultValue: '' }, // supplier bill / invoice number
   paymentMethod: { type: DataTypes.STRING, defaultValue: '' }, // Cash | Bank | Cheque
   paymentRef: { type: DataTypes.STRING, defaultValue: '' }, // cheque no. / bank txn ref
+  // Project / cost center. NULL means Head Office. Added by migrate-office-expense-project.js.
+  projectId: { type: DataTypes.INTEGER, allowNull: true, defaultValue: null },
 }, { timestamps: true });
 
 module.exports = OfficeExpense;

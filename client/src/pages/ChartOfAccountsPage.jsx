@@ -14,7 +14,7 @@ const COLUMNS = [
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Name' },
   { key: 'openingBalance', label: 'Opening Balance' },
-  { key: 'under', label: 'Under' },
+  { key: 'under', label: 'Department' },
   { key: 'action', label: 'Action' },
 ];
 
@@ -197,13 +197,13 @@ export default function ChartOfAccountsPage() {
                 <span>entries</span>
               </div>
               <div className="flex items-center gap-2 text-sm text-slate-500">
-                <span>Under</span>
+                <span>Department</span>
                 <select
                   value={groupFilter}
                   onChange={(e) => setGroupFilter(e.target.value)}
                   className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 max-w-[160px]"
                 >
-                  <option value="">All groups</option>
+                  <option value="">All departments</option>
                   {groupOptions.map((g) => (
                     <option key={g.id} value={g.id}>{g.name}</option>
                   ))}
@@ -240,7 +240,7 @@ export default function ChartOfAccountsPage() {
                   {visibleColumns.code && <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Code</th>}
                   {visibleColumns.name && <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Name</th>}
                   {visibleColumns.openingBalance && <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Opening Balance</th>}
-                  {visibleColumns.under && <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Under</th>}
+                  {visibleColumns.under && <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Department</th>}
                   {visibleColumns.action && <th className="px-5 py-3 text-right font-medium text-xs uppercase tracking-wide">Action</th>}
                 </tr>
               </thead>
@@ -360,7 +360,7 @@ export default function ChartOfAccountsPage() {
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">Chart of Group</label>
+              <label className="block text-xs font-medium text-slate-500 mb-1.5">Department</label>
               <select
                 required
                 value={form.chartOfGroup}

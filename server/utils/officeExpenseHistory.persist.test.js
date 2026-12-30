@@ -61,6 +61,8 @@ describe('office expense history after save', () => {
       const sequelize = require('../config/db');
       await sequelize.authenticate();
       await sequelize.sync();
+      const { ensureOfficeExpenseColumns } = require('./ensureOfficeExpenseColumns');
+      await ensureOfficeExpenseColumns();
 
       const { ChartOfGroup, ChartOfAccount, BudgetCategory } = require('../models/associations');
       const stamp = Date.now().toString().slice(-8);
@@ -152,6 +154,8 @@ describe('office expense history after save', () => {
     });
     assert.equal(saved.status, 201, saved.body?.message);
     assert.equal(saved.body.title, title);
+    assert.equal(saved.body.projectId, null);
+    assert.ok(saved.body.departmentName, 'saved expense should include its department');
 
     const listed = await request(server, { method: 'GET', path: '/api/office-expenses' });
     assert.equal(listed.status, 200, listed.body?.message);

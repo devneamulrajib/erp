@@ -13,6 +13,7 @@ const {
   OfficeExpense,
   BudgetCategory,
   MonthlyBudget,
+  Project,
 } = require('../models/associations');
 const MonthlyBudgetCashReceipt = require('../models/MonthlyBudgetCashReceipt');
 const logActivity = require('../utils/activityLog');
@@ -27,6 +28,8 @@ const {
   unpostExpense,
   syncLedger,
 } = require('../utils/officeExpensePosting');
+const { serializeOfficeExpensePayload, parseProjectId } = require('../utils/officeExpenseDepartment');
+const { ensureOfficeExpenseColumns } = require('../utils/ensureOfficeExpenseColumns');
 
 // Ledger rule:
 //   approved  -> journal entry is on the ledger
@@ -174,7 +177,18 @@ function nextUtcDay(day) {
   return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + 1));
 }
 
-const listInclude = [{ model: BudgetCategory, as: 'budgetCategory' }];
+const listInclude = [
+  { model: BudgetCategory, as: 'budgetCategory' },
+  { model: Project, as: 'project', attributes: ['id', 'name', 'code'], required: false },
+];
+
+async function readyOfficeExpenseTable() {
+  try {
+    await ensureOfficeExpenseColumns();
+  } catch (err) {
+    console.error('Office expense columns could not be ensured:', err.message);
+  }
+}
 
 // Summary for the Office Expense List when it loads one page at a time:
 // - amount / approved / pending / rejected over the filtered period
@@ -385,6 +399,7 @@ router.get('/report', auth, async (req, res) => {
 // List expenses. `from` / `to` are YYYY-MM-DD and both days are included.
 router.get('/', auth, async (req, res) => {
   try {
+    await readyOfficeExpenseTable();
     const { budgetCategory, from, to, fromTs, toTs } = req.query;
     const where = {};
     if (budgetCategory) where.budgetCategoryId = budgetCategory;
@@ -414,7 +429,7 @@ router.get('/', auth, async (req, res) => {
       include: listInclude,
       order: [['date', 'DESC'], ['id', 'DESC']],
     }, req.query, { totals: () => officeExpenseTotals(where, req.query.tz) });
-    res.json(rows);
+    res.json(await serializeOfficeExpensePayload(rows));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -422,9 +437,10 @@ router.get('/', auth, async (req, res) => {
 
 router.get('/:id', auth, async (req, res) => {
   try {
+    await readyOfficeExpenseTable();
     const row = await OfficeExpense.findByPk(req.params.id, { include: listInclude });
     if (!row) return res.status(404).json({ message: 'Not found' });
-    res.json(row);
+    res.json(await serializeOfficeExpensePayload(row));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -435,9 +451,10 @@ router.get('/:id', auth, async (req, res) => {
 // ledger step fails, nothing is saved and the error is returned.
 router.post('/', auth, upload.single('attachment'), async (req, res) => {
   try {
+    await readyOfficeExpenseTable();
     const {
       title, budgetCategory, amount, reference, date,
-      paidTo, billNo, paymentMethod, paymentRef,
+      paidTo, billNo, paymentMethod, paymentRef, projectId,
     } = req.body;
     const { drAccount, crAccount, problems } = await applyAccountDefaults(req.body);
 
@@ -477,6 +494,7 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
         billNo: cleanText(billNo),
         paymentMethod: cleanMethod(paymentMethod),
         paymentRef: cleanText(paymentRef),
+        projectId: parseProjectId(projectId) ?? null,
       }, { transaction: t });
 
       // Check both accounts exist even while pending, so approval cannot fail later.
@@ -512,7 +530,8 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
       ));
     }
 
-    res.status(201).json({ ...officeExpense.toJSON(), budgetWarning });
+    const saved = await OfficeExpense.findByPk(officeExpense.id, { include: listInclude });
+    res.status(201).json({ ...(await serializeOfficeExpensePayload(saved || officeExpense)), budgetWarning });
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message });
   }
@@ -569,6 +588,7 @@ router.patch('/:id/status', auth, requireAdmin, async (req, res) => {
 // from the new values in the same transaction.
 router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
   try {
+    await readyOfficeExpenseTable();
     const isNonAdmin = !isAdminRole(req.user);
     let previousAmount = 0;
 
@@ -603,6 +623,10 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
       if (req.body.budgetCategory !== undefined) {
         if (!req.body.budgetCategory) throw fail('Office Budget Category is required');
         row.budgetCategoryId = req.body.budgetCategory;
+      }
+
+      if (req.body.projectId !== undefined) {
+        row.projectId = parseProjectId(req.body.projectId);
       }
 
       if (!(Number(row.amount) > 0)) throw fail('Amount must be greater than 0');
@@ -663,7 +687,8 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
       ));
     }
 
-    res.json({ ...officeExpense.toJSON(), budgetWarning });
+    const saved = await OfficeExpense.findByPk(officeExpense.id, { include: listInclude });
+    res.json({ ...(await serializeOfficeExpensePayload(saved || officeExpense)), budgetWarning });
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message });
   }

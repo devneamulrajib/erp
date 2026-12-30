@@ -97,7 +97,7 @@ export default function IncomeStatementPage() {
             ]}
           />
           <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">Income Statement</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Revenue vs expense for the selected period, by Chart of Group section</p>
+          <p className="text-sm text-slate-500 mt-0.5">Revenue vs expense for the selected period, by Department section</p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4 mb-6">
@@ -143,7 +143,7 @@ export default function IncomeStatementPage() {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 mb-6">
               <h2 className="text-sm font-semibold text-slate-700 mb-3">Classify sections</h2>
               <p className="text-xs text-slate-500 mb-4">
-                Section names come from your Chart of Group's top-level names. Mark each as Revenue, Expense, or ignore (e.g. Asset/Liability sections shouldn't be in a P&amp;L).
+                Section names come from your Department top-level names. Mark each as Revenue, Expense, or ignore (e.g. Asset/Liability sections shouldn't be in a P&amp;L).
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {sections.map((s) => (

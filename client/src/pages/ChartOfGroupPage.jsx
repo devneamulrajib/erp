@@ -51,7 +51,7 @@ export default function ChartOfGroupPage() {
       const data = await getChartOfGroups();
       setGroups(Array.isArray(data) ? data : []);
     } catch (err) {
-      console.error('Failed to load chart of groups', err);
+      console.error('Failed to load departments', err);
     } finally {
       setLoading(false);
     }
@@ -104,14 +104,14 @@ export default function ChartOfGroupPage() {
       setModalOpen(false);
       await load();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save chart of group');
+      setError(err.response?.data?.message || 'Failed to save department');
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(group) {
-    if (!window.confirm(`Delete chart of group "${group.name}"?`)) return;
+    if (!window.confirm(`Delete department "${group.name}"?`)) return;
     try {
       await deleteChartOfGroup(group.id);
       await load();
@@ -149,11 +149,11 @@ export default function ChartOfGroupPage() {
               items={[
                 { label: 'Home', to: '/dashboard' },
                 { label: 'Accounts Module', to: '/accounts-module/chart-of-accounts' },
-                { label: 'Chart Of Group' },
+                { label: 'Department' },
               ]}
             />
-            <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">Chart of Group</h1>
-            <p className="text-sm text-slate-500 mt-0.5">Manage the account groups used to organize your chart of accounts</p>
+            <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">Department</h1>
+            <p className="text-sm text-slate-500 mt-0.5">Manage the departments used to organize your chart of accounts</p>
           </div>
           <div className="flex items-center gap-2">
             <Link
@@ -161,14 +161,14 @@ export default function ChartOfGroupPage() {
               className="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm transition-colors"
             >
               <Network size={16} strokeWidth={2.5} />
-              Group Hierarchy
+              Department Hierarchy
             </Link>
             <button
               onClick={openAddModal}
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-indigo-600/20 transition-colors"
             >
               <Plus size={16} strokeWidth={2.5} />
-              Chart of Group Add
+              Add Department
             </button>
           </div>
         </div>
@@ -180,7 +180,7 @@ export default function ChartOfGroupPage() {
         {/* Summary strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
           <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Groups</div>
+            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Departments</div>
             <div className="text-xl font-semibold text-slate-900">{groups.length}</div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 col-span-2 sm:col-span-2">
@@ -222,7 +222,7 @@ export default function ChartOfGroupPage() {
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search groups..."
+                  placeholder="Search departments..."
                   className="border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm w-64 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
                 />
               </div>
@@ -252,7 +252,7 @@ export default function ChartOfGroupPage() {
                     <td colSpan={6} className="text-center py-16">
                       <div className="flex flex-col items-center gap-2 text-slate-400">
                         <LayoutGrid size={28} strokeWidth={1.5} />
-                        <p className="text-sm">No chart of groups found. Try adjusting your search, or add one.</p>
+                        <p className="text-sm">No departments found. Try adjusting your search, or add one.</p>
                       </div>
                     </td>
                   </tr>
@@ -351,7 +351,7 @@ export default function ChartOfGroupPage() {
         </div>
       </div>
 
-      <Modal open={modalOpen} title={editingId ? 'Edit Chart of Group' : 'Chart of Group'} onClose={closeModal}>
+      <Modal open={modalOpen} title={editingId ? 'Edit Department' : 'Department'} onClose={closeModal}>
         <form onSubmit={handleSubmit}>
           {error && (
             <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
@@ -369,10 +369,10 @@ export default function ChartOfGroupPage() {
               <p className="text-xs text-slate-400 mt-1">Auto-generated</p>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">Chart of Group Name</label>
+              <label className="block text-xs font-medium text-slate-500 mb-1.5">Department Name</label>
               <input
                 required
-                placeholder="Chart of Group Name"
+                placeholder="Department Name"
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
@@ -386,12 +386,12 @@ export default function ChartOfGroupPage() {
               onChange={(e) => setForm((f) => ({ ...f, under: e.target.value }))}
               className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
             >
-              <option value="">None (top-level group)</option>
+              <option value="">None (top-level department)</option>
               {groups.filter((g) => String(g.id) !== String(editingId || '')).map((g) => (
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
             </select>
-            <p className="text-xs text-slate-400 mt-1">The section is inherited from the parent group.</p>
+            <p className="text-xs text-slate-400 mt-1">The section is inherited from the parent department.</p>
           </div>
           <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
             <button
