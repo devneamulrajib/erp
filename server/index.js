@@ -87,6 +87,16 @@ app.use('/api', rateLimit({
 // Middleware
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// Authenticated ERP lists must never be reused from a browser or LiteSpeed
+// cache. A stale GET /office-expenses after save hides the new row.
+app.set('etag', false);
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET') {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.set('Pragma', 'no-cache');
+  }
+  next();
+});
 // Investor documents stay private: they are only served through the
 // authenticated portal/admin download routes, never as public static files.
 app.use('/uploads', (req, res, next) => {

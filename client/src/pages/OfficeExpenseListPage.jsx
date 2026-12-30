@@ -182,6 +182,7 @@ export default function OfficeExpenseListPage() {
       console.error('Failed to load office expenses:', error);
       setRows([]);
       setServerPage(null);
+      window.alert(error.response?.data?.message || 'Could not load office expenses.');
     } finally {
       setLoading(false);
     }

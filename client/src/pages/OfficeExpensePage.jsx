@@ -416,8 +416,11 @@ export default function OfficeExpensePage() {
   const loadSideData = useCallback(() => {
     const today = todayStr();
     getOfficeExpenses({ from: today, to: today })
-      .then((rows) => setTodayRows(Array.isArray(rows) ? rows : []))
-      .catch(() => setTodayRows([]));
+      .then((rows) => setTodayRows(Array.isArray(rows) ? rows : (rows?.rows || [])))
+      .catch((err) => {
+        setTodayRows([]);
+        setError(err.response?.data?.message || 'Could not load today\'s expenses.');
+      });
     getOfficeExpenseSummary({ date: today }).then(setSummary).catch(() => {});
   }, []);
 
@@ -425,9 +428,10 @@ export default function OfficeExpensePage() {
     setListLoading(true);
     try {
       const rows = await getOfficeExpenses({ from: listFrom || undefined, to: listTo || undefined });
-      setListRows(Array.isArray(rows) ? rows : []);
-    } catch {
+      setListRows(Array.isArray(rows) ? rows : (rows?.rows || []));
+    } catch (err) {
       setListRows([]);
+      setError(err.response?.data?.message || 'Could not load expense history.');
     } finally {
       setListLoading(false);
     }

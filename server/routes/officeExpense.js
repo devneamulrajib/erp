@@ -162,11 +162,27 @@ async function getBudgetStatus(budgetCategoryId, dateValue, excludeId) {
   };
 }
 
-// Parses "YYYY-MM-DD" as a local date (same approach as the rest of this file),
-// so the server timezone can't shift the day.
+// Parses "YYYY-MM-DD" as a UTC calendar day, so a Dhaka or UTC server
+// filters the same stored expense date.
 function parseDay(value) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
+}
+
+function nextUtcDay(day) {
+  return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + 1));
+}
+
+// Date-only form values are stored at noon UTC so the calendar day stays
+// the same in Asia/Dhaka (UTC+6) and on a UTC server.
+function normalizeExpenseDate(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
+  if (m) return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
+  if (value) {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return new Date();
 }
 
 const listInclude = [{ model: BudgetCategory, as: 'budgetCategory' }];
@@ -238,11 +254,13 @@ router.get('/budget-status', auth, async (req, res) => {
 router.get('/summary', auth, async (req, res) => {
   try {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(req.query.date || ''));
-    const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
-    const dayStart = new Date(base.getFullYear(), base.getMonth(), base.getDate());
-    const dayEnd = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1);
-    const monthStart = new Date(base.getFullYear(), base.getMonth(), 1);
-    const monthEnd = new Date(base.getFullYear(), base.getMonth() + 1, 1);
+    const base = m
+      ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+      : new Date();
+    const dayStart = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate()));
+    const dayEnd = nextUtcDay(dayStart);
+    const monthStart = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), 1));
+    const monthEnd = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + 1, 1));
     const notRejected = { status: { [Op.ne]: 'rejected' } };
 
     const [todayTotal, todayCount, monthTotal, pendingTotal, pendingCount] = await Promise.all([
@@ -389,7 +407,7 @@ router.get('/', auth, async (req, res) => {
       if (fromDay) where.date[Op.gte] = fromDay;
       // End date is inclusive: everything before the start of the NEXT day.
       if (toDay) {
-        where.date[Op.lt] = new Date(toDay.getFullYear(), toDay.getMonth(), toDay.getDate() + 1);
+        where.date[Op.lt] = nextUtcDay(toDay);
       }
     }
     // Exact period bounds from the browser (its local midnight), sent by the
@@ -462,7 +480,7 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
         crAccount,
         amount: Number(amount),
         reference: finalReference,
-        date: date || Date.now(),
+        date: normalizeExpenseDate(date),
         status: initialStatus,
         addedBy: req.user?.name || (isAccountant ? 'Accountant' : 'Admin'),
         attachment: req.file ? `/uploads/office-expenses/${req.file.filename}` : '',
@@ -585,7 +603,8 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
       }
 
       fields.forEach((key) => {
-        if (req.body[key] !== undefined) row[key] = req.body[key];
+        if (req.body[key] === undefined) return;
+        row[key] = key === 'date' ? normalizeExpenseDate(req.body[key]) : req.body[key];
       });
 
       if (req.body.paymentMethod !== undefined) {
