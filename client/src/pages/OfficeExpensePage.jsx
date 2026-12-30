@@ -40,6 +40,7 @@ import {
   deleteOfficeExpense,
 } from '../api/officeExpense';
 import { getChartOfAccounts } from '../api/chartOfAccounts';
+import { dhakaDayKey, dhakaToday, formatDhakaDate, isIgnorableLoadError } from '../utils/officeExpenseDate';
 import { getContacts } from '../api/contactAccounts';
 import {
   getBudgetCategories,
@@ -91,9 +92,7 @@ const STATUS = {
 // ---------- helpers ----------
 
 function todayStr() {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 10);
+  return dhakaToday();
 }
 
 function readStore(key, fallback) {
@@ -127,17 +126,11 @@ const money0 = (v) =>
   Number(v || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 });
 
 function fmtDate(value) {
-  if (!value) return '—';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return formatDhakaDate(value);
 }
 
 function fmtInputDate(value) {
-  if (!value) return '—';
-  const [y, m, d] = String(value).slice(0, 10).split('-').map(Number);
-  if (!y || !m || !d) return fmtDate(value);
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return formatDhakaDate(value);
 }
 
 function fmtDateTime(value) {
@@ -395,7 +388,7 @@ export default function OfficeExpensePage() {
       setCrAccount(e.crAccount || '');
       setAmount(e.amount ?? '');
       setReference(e.reference || '');
-      setDate(e.date ? new Date(e.date).toISOString().slice(0, 10) : '');
+      setDate(e.date ? dhakaDayKey(e.date) : '');
       setAttachmentUrl(e.attachment || '');
       setStatus(e.status || '');
       setAddedBy(e.addedBy || '');
@@ -413,36 +406,48 @@ export default function OfficeExpensePage() {
 
   // ----- side data -----
 
-  const loadSideData = useCallback(() => {
+  const loadSideData = useCallback((signal) => {
     const today = todayStr();
-    getOfficeExpenses({ from: today, to: today })
-      .then((rows) => setTodayRows(Array.isArray(rows) ? rows : (rows?.rows || [])))
+    getOfficeExpenses({ from: today, to: today }, { signal })
+      .then((rows) => {
+        if (signal?.aborted) return;
+        setTodayRows(Array.isArray(rows) ? rows : (rows?.rows || []));
+      })
       .catch((err) => {
+        if (signal?.aborted || isIgnorableLoadError(err)) return;
         setTodayRows([]);
         setError(err.response?.data?.message || 'Could not load today\'s expenses.');
       });
-    getOfficeExpenseSummary({ date: today }).then(setSummary).catch(() => {});
+    getOfficeExpenseSummary({ date: today }, { signal }).then((data) => {
+      if (!signal?.aborted) setSummary(data);
+    }).catch(() => {});
   }, []);
 
-  const loadList = useCallback(async () => {
+  const loadList = useCallback(async (signal) => {
     setListLoading(true);
     try {
-      const rows = await getOfficeExpenses({ from: listFrom || undefined, to: listTo || undefined });
+      const rows = await getOfficeExpenses({ from: listFrom || undefined, to: listTo || undefined }, { signal });
+      if (signal?.aborted) return;
       setListRows(Array.isArray(rows) ? rows : (rows?.rows || []));
     } catch (err) {
+      if (signal?.aborted || isIgnorableLoadError(err)) return;
       setListRows([]);
       setError(err.response?.data?.message || 'Could not load expense history.');
     } finally {
-      setListLoading(false);
+      if (!signal?.aborted) setListLoading(false);
     }
   }, [listFrom, listTo]);
 
   useEffect(() => {
-    loadSideData();
+    const controller = new AbortController();
+    loadSideData(controller.signal);
+    return () => controller.abort();
   }, [loadSideData]);
 
   useEffect(() => {
-    loadList();
+    const controller = new AbortController();
+    loadList(controller.signal);
+    return () => controller.abort();
   }, [loadList]);
 
   const refreshAll = useCallback(() => {
@@ -1498,7 +1503,7 @@ export default function OfficeExpensePage() {
                                 <span className="mr-1.5 text-xs tabular-nums text-slate-400">{i + 1}</span>
                                 {r.budgetCategory?.name || '—'}
                               </p>
-                              <p className="truncate pl-4 text-xs text-slate-500">{r.paidTo || '—'}</p>
+                              <p className="truncate pl-4 text-xs text-slate-500">{fmtDate(r.date)}{r.paidTo ? ` · ${r.paidTo}` : ''}</p>
                             </div>
                             <div className="shrink-0 text-right">
                               <p className="text-sm font-semibold tabular-nums text-slate-950">৳ {money0(r.amount)}</p>
