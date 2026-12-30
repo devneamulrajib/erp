@@ -12,11 +12,17 @@ const {
   groupsById,
   isContactAccount,
   isPaymentAccount,
-  isExpenseSection,
-  isIncomeSection,
   nextAccountCode,
 } = require('./expenseAccountScope');
 const { groupCostCategory, normalizeCostCategory } = require('./projectCostCategory');
+
+const NATURE_KEYS = [
+  'section', 'nature', 'type', 'accountType', 'account_type',
+  'groupType', 'group_type', 'chartOfSection', 'chart_of_section',
+];
+const PARENT_KEYS = ['underId', 'under_id', 'under', 'parentId', 'parent_id', 'chartOfGroupId'];
+const GROUP_FK_KEYS = ['chartOfGroupId', 'chart_of_group_id', 'chartGroupId', 'chart_group_id', 'groupId', 'group_id'];
+const KNOWN_SECTIONS = /^(assets?|liabilit(?:y|ies)|income|expenses?|equity|capital|revenue)$/i;
 
 const PREFERRED_GROUP_NAMES = [
   'office expenses',
@@ -64,35 +70,195 @@ async function ensureDefaultDrAccountColumn() {
   return true;
 }
 
+function firstValue(row, keys) {
+  if (!row) return null;
+  for (const key of keys) {
+    if (row[key] != null && row[key] !== '') return row[key];
+  }
+  return null;
+}
+
+function parentIdOf(row) {
+  const raw = firstValue(row, PARENT_KEYS.filter((k) => k !== 'chartOfGroupId'));
+  if (raw == null || raw === '') return null;
+  const id = Number(raw);
+  return Number.isFinite(id) ? id : null;
+}
+
+function groupIdOf(account) {
+  const raw = firstValue(account, GROUP_FK_KEYS);
+  if (raw == null || raw === '') return account?.chartOfGroup?.id ?? null;
+  const id = Number(raw);
+  return Number.isFinite(id) ? id : null;
+}
+
+function natureText(row) {
+  const raw = firstValue(row, NATURE_KEYS);
+  return raw == null ? '' : String(raw).trim();
+}
+
+function natureKind(text) {
+  const n = norm(text);
+  if (!n) return '';
+  if (n.includes('expense') || n === 'indirect' || n.includes('indirect expense') || n.includes('direct expense')) {
+    return 'expense';
+  }
+  if (n.includes('income') || n.includes('revenue')) return 'income';
+  if (n.includes('asset')) return 'asset';
+  if (n.includes('liabilit')) return 'liability';
+  if (n.includes('equity') || n.includes('capital')) return 'equity';
+  return '';
+}
+
+function numericCode(code) {
+  const raw = String(code || '').trim();
+  if (!/^\d+$/.test(raw)) return '';
+  return raw.replace(/^0+/, '') || '0';
+}
+
+function expenseCode(code) {
+  const digits = numericCode(code);
+  return digits.startsWith('5') || digits.startsWith('6');
+}
+
+function codeFamily(code) {
+  const digits = numericCode(code);
+  return digits ? digits[0] : '';
+}
+
+function normalizeGroup(group) {
+  const row = { ...(asPlain(group) || {}) };
+  const parent = parentIdOf(row);
+  row.underId = parent;
+  if (!row.section) row.section = natureText(row);
+  return row;
+}
+
+function groupChain(account, byId) {
+  const chain = [];
+  const seen = new Set();
+  const row = asPlain(account) || {};
+  let current = asPlain(row.chartOfGroup) || null;
+  if (!current) {
+    const gid = groupIdOf(row);
+    if (gid != null) current = byId.get(Number(gid)) || null;
+  } else if (current.id == null && groupIdOf(row) != null) {
+    current = byId.get(Number(groupIdOf(row))) || current;
+  }
+  if (current) current = normalizeGroup(current);
+  while (current && current.id != null && !seen.has(Number(current.id))) {
+    seen.add(Number(current.id));
+    chain.push(current);
+    const pid = parentIdOf(current);
+    current = pid != null ? normalizeGroup(byId.get(Number(pid)) || {}) : null;
+    if (current && current.id == null) current = null;
+  }
+  return chain;
+}
+
+function groupLooksExpense(group, byId) {
+  const chain = group?.id != null
+    ? groupChain({ chartOfGroup: normalizeGroup(group), chartOfGroupId: group.id }, byId)
+    : [];
+  for (const g of chain) {
+    const nature = natureText(g);
+    const kind = natureKind(nature);
+    if (kind === 'expense') return true;
+    if (kind && kind !== 'expense') return false;
+    if (/^expenses?$/i.test(g.name || '')) return true;
+    if (expenseCode(g.code)) return true;
+    // Chart of Group Add stores section as the group name when Under is empty.
+    const nonExpenseCode = /^[1-4]/.test(codeFamily(g.code));
+    // Chart of Group Add stores section as the group name when Under is empty.
+    if (!nonExpenseCode && nature && norm(nature) === norm(g.name) && !KNOWN_SECTIONS.test(nature)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function accountLooksExpense(account, byId) {
+  const row = asPlain(account) || {};
+  const ownKind = natureKind(natureText(row));
+  if (ownKind === 'expense') return true;
+  if (ownKind && ownKind !== 'expense') return false;
+  if (groupLooksExpense(row.chartOfGroup || { id: groupIdOf(row) }, byId)) return true;
+  const chain = groupChain(row, byId);
+  if (chain.some((g) => groupLooksExpense(g, byId) || /^expenses?$/i.test(g.name || '') || natureKind(natureText(g)) === 'expense')) {
+    return true;
+  }
+  return expenseCode(row.code);
+}
+
+function accountLooksNonExpense(account, byId) {
+  const row = asPlain(account) || {};
+  const ownKind = natureKind(natureText(row));
+  if (ownKind && ownKind !== 'expense') return ownKind;
+  const chain = groupChain(row, byId);
+  for (const g of chain) {
+    const kind = natureKind(natureText(g));
+    if (kind && kind !== 'expense') return kind;
+    if (/^(assets?|liabilit(?:y|ies)|income|equity)$/i.test(g.name || '')) return norm(g.name);
+  }
+  const family = codeFamily(row.code);
+  if (family === '1') return 'asset';
+  if (family === '2') return 'liability';
+  if (family === '3') return 'equity';
+  if (family === '4') return 'income';
+  return '';
+}
+
 function isProjectCostAccount(account, byId) {
   const row = asPlain(account) || {};
   if (normalizeCostCategory(row.costCategory)) return true;
   const group = asPlain(row.chartOfGroup)
-    || (row.chartOfGroupId != null ? byId.get(Number(row.chartOfGroupId)) : null);
+    || (groupIdOf(row) != null ? byId.get(Number(groupIdOf(row))) : null);
   return !!groupCostCategory(group, byId);
 }
 
 function isProjectCostGroup(group, byId) {
-  return !!groupCostCategory(asPlain(group), byId);
+  return !!groupCostCategory(normalizeGroup(group), byId);
+}
+
+function classifyOfficeHead(account, byId) {
+  const row = asPlain(account) || {};
+  const label = `${row.id || '?'} ${row.code || ''} ${row.name || ''}`.trim();
+  if (!row?.name) return { ok: false, reason: 'missing name', label };
+  if (isContactAccount(row)) return { ok: false, reason: 'contact account', label };
+  if (isPaymentAccount(row)) return { ok: false, reason: 'payment / cash / bank account', label };
+  const nonExpense = accountLooksNonExpense(row, byId);
+  if (nonExpense) return { ok: false, reason: `${nonExpense} account`, label };
+  if (isProjectCostAccount(row, byId)) return { ok: false, reason: 'project cost account', label };
+  if (!accountLooksExpense(row, byId)) {
+    const group = row.chartOfGroup || byId.get(Number(groupIdOf(row))) || {};
+    return {
+      ok: false,
+      reason: `not detected as expense (group "${group.name || ''}", section "${natureText(group)}", code ${row.code || ''})`,
+      label,
+    };
+  }
+  return { ok: true, reason: 'expense ledger', label };
 }
 
 function isOfficeSpendingAccount(account, byId) {
-  const row = asPlain(account);
-  if (!row?.name) return false;
-  if (isContactAccount(row)) return false;
-  if (isPaymentAccount(row)) return false;
-  if (isIncomeSection(row, byId)) return false;
-  if (!isExpenseSection(row, byId)) return false;
-  if (isProjectCostAccount(row, byId)) return false;
-  return true;
+  return classifyOfficeHead(account, byId).ok;
 }
 
 function isOfficeHeadGroup(group, byId) {
-  const row = asPlain(group);
+  const row = normalizeGroup(group);
   if (!row?.id) return false;
-  if (!isExpenseSection({ chartOfGroup: row, chartOfGroupId: row.id }, byId)) return false;
   if (isProjectCostGroup(row, byId)) return false;
-  return true;
+  const kind = natureKind(natureText(row));
+  if (kind && kind !== 'expense') return false;
+  if (groupLooksExpense(row, byId)) return true;
+  if (expenseCode(row.code)) return true;
+  const nature = natureText(row);
+  const nonExpenseCode = /^[1-4]/.test(codeFamily(row.code));
+  // User-created roots keep section = group name and often have no parent.
+  if (!nonExpenseCode && nature && norm(nature) === norm(row.name) && !KNOWN_SECTIONS.test(nature)) {
+    return true;
+  }
+  return false;
 }
 
 function findCategoryByName(categories, name) {
@@ -102,18 +268,36 @@ function findCategoryByName(categories, name) {
 }
 
 async function loadChartRows() {
-  const { ChartOfAccount, ChartOfGroup } = require('../models/associations');
-  const [accounts, groups] = await Promise.all([
-    ChartOfAccount.findAll({
-      include: [{
-        model: ChartOfGroup,
-        as: 'chartOfGroup',
-        attributes: ['id', 'name', 'section', 'underId', 'costCategory'],
-      }],
-    }),
-    ChartOfGroup.findAll({ attributes: ['id', 'code', 'name', 'section', 'underId', 'costCategory'] }),
-  ]);
-  return { accounts, groups, byId: groupsById(groups) };
+  const groupTable = await tableName(['chart_of_groups', 'chartofgroups']);
+  const accountTable = await tableName(['chartofaccounts', 'chart_of_accounts']);
+  if (!groupTable || !accountTable) {
+    const { ChartOfAccount, ChartOfGroup } = require('../models/associations');
+    const [accounts, groups] = await Promise.all([
+      ChartOfAccount.findAll({
+        include: [{
+          model: ChartOfGroup,
+          as: 'chartOfGroup',
+        }],
+      }),
+      ChartOfGroup.findAll(),
+    ]);
+    const plainGroups = groups.map(normalizeGroup);
+    return { accounts, groups: plainGroups, byId: groupsById(plainGroups) };
+  }
+
+  const [groupRows] = await sequelize.query(`SELECT * FROM \`${groupTable}\``);
+  const [accountRows] = await sequelize.query(`SELECT * FROM \`${accountTable}\``);
+  const groups = groupRows.map(normalizeGroup);
+  const byId = groupsById(groups);
+  const accounts = accountRows.map((row) => {
+    const gid = groupIdOf(row);
+    return {
+      ...row,
+      chartOfGroupId: gid,
+      chartOfGroup: gid != null ? byId.get(Number(gid)) || null : null,
+    };
+  });
+  return { accounts, groups, byId };
 }
 
 async function nextGroupCode() {
@@ -227,8 +411,7 @@ async function createOfficeExpenseGroup({ name, underId }) {
     ? await resolveHeadGroup(underId)
     : await ensureExpenseRoot();
   const { byId } = await loadChartRows();
-  if (!isExpenseSection({ chartOfGroup: parent, chartOfGroupId: parent.id }, byId)
-    && !/^expenses?$/i.test(parent.name || '')) {
+  if (!isOfficeHeadGroup(parent, byId) && !/^expenses?$/i.test(parent.name || '')) {
     const err = new Error('A new expense group must sit under an Expense group.');
     err.status = 400;
     throw err;
@@ -279,7 +462,19 @@ async function syncOfficeHeadForAccount(account) {
   return category;
 }
 
-async function ensureOfficeExpenseHeads() {
+function printOfficeHeadDiagnostics(report) {
+  const considered = report?.considered || [];
+  const skipped = report?.skipped || [];
+  console.log(`[office-heads] considered ${considered.length}, skipped ${skipped.length}`);
+  considered.forEach((row) => {
+    console.log(`[office-heads] considered ${row.label} — ${row.reason}`);
+  });
+  skipped.forEach((row) => {
+    console.log(`[office-heads] skipped ${row.label} — ${row.reason}`);
+  });
+}
+
+async function ensureOfficeExpenseHeads({ diagnose = false } = {}) {
   if (inflight) return inflight;
   inflight = (async () => {
     await ensureDefaultDrAccountColumn();
@@ -288,13 +483,24 @@ async function ensureOfficeExpenseHeads() {
     const categories = await BudgetCategory.findAll();
     let created = 0;
     let linked = 0;
+    const considered = [];
+    const skipped = [];
     for (const account of accounts) {
-      if (!isOfficeSpendingAccount(account, byId)) continue;
+      const verdict = classifyOfficeHead(account, byId);
+      if (!verdict.ok) {
+        skipped.push(verdict);
+        continue;
+      }
+      considered.push(verdict);
       const result = await linkOrCreateCategory(account, categories);
       if (result.created) created += 1;
       else linked += 1;
     }
-    return { created, linked, total: categories.length };
+    const result = {
+      created, linked, total: categories.length, considered, skipped,
+    };
+    if (diagnose) printOfficeHeadDiagnostics(result);
+    return result;
   })().finally(() => {
     inflight = null;
   });
@@ -361,6 +567,8 @@ module.exports = {
   isOfficeSpendingAccount,
   isOfficeHeadGroup,
   isProjectCostAccount,
+  classifyOfficeHead,
+  printOfficeHeadDiagnostics,
   ensureDefaultDrAccountColumn,
   ensureOfficeExpenseGroup,
   ensureOfficeExpenseHeads,

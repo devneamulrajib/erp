@@ -48,7 +48,11 @@ npm install --production
 echo "Packages installed"
 
 # ---------- 5. Run new migrations (each file runs only once) ----------
-# New in this release: migrate-office-expense-all-expense-heads.js
+# New in this release: migrate-office-expense-heads-prod-detect.js
+#   Re-scan Chart of Accounts with production-tolerant expense detection
+#   (user-created groups, 5xxx/6xxx codes) and print considered/skipped ledgers.
+#   Safe to re-run.
+# Previous: migrate-office-expense-all-expense-heads.js
 #   Backfill Office Expense heads from every Expense ledger in Chart of
 #   Accounts, including groups such as Transportation & Communication Cost.
 #   Safe to re-run.

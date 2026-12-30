@@ -19,7 +19,7 @@ const COLUMNS = [
 ];
 
 const ALL_VISIBLE = { sl: true, code: true, name: true, under: true, section: true, action: true };
-const EMPTY_FORM = { code: '', name: '' };
+const EMPTY_FORM = { code: '', name: '', under: '' };
 
 // Looks at existing group codes, finds the highest numeric value, and
 // returns the next one, zero-padded to 4 digits (e.g. 0001, 0002, ...).
@@ -70,7 +70,7 @@ export default function ChartOfGroupPage() {
 
   function openAddModal() {
     setEditingId(null);
-    setForm({ code: generateNextCode(groups), name: '' });
+    setForm({ code: generateNextCode(groups), name: '', under: '' });
     setError('');
     setModalOpen(true);
   }
@@ -80,6 +80,7 @@ export default function ChartOfGroupPage() {
     setForm({
       code: group.code || '',
       name: group.name || '',
+      under: group.underId || '',
     });
     setError('');
     setModalOpen(true);
@@ -377,6 +378,20 @@ export default function ChartOfGroupPage() {
                 className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
               />
             </div>
+          </div>
+          <div className="mb-5">
+            <label className="block text-xs font-medium text-slate-500 mb-1.5">Under</label>
+            <select
+              value={form.under}
+              onChange={(e) => setForm((f) => ({ ...f, under: e.target.value }))}
+              className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+            >
+              <option value="">None (top-level group)</option>
+              {groups.filter((g) => String(g.id) !== String(editingId || '')).map((g) => (
+                <option key={g.id} value={g.id}>{g.name}</option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-400 mt-1">The section is inherited from the parent group.</p>
           </div>
           <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
             <button

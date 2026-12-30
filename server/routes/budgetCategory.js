@@ -44,6 +44,8 @@ router.get('/', auth, async (req, res) => {
       console.error('Office expense heads could not be synced:', syncErr.message);
     }
     const items = await BudgetCategory.findAll({ order: [['name', 'ASC']] });
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.set('Pragma', 'no-cache');
     res.json(items);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -91,6 +93,24 @@ router.put('/account-defaults', auth, requireAdmin, async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+});
+
+// Admin-only: which Chart of Accounts ledgers became office heads, and why
+// the rest were skipped. Same report the production migration prints.
+router.get('/head-sync-report', auth, requireAdmin, async (req, res) => {
+  try {
+    const result = await ensureOfficeExpenseHeads({ diagnose: false });
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      created: result.created,
+      linked: result.linked,
+      total: result.total,
+      considered: result.considered,
+      skipped: result.skipped,
+    });
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 

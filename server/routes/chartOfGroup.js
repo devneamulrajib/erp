@@ -3,6 +3,18 @@ const auth = require('../middleware/auth');
 const ChartOfGroup = require('../models/ChartOfGroup');
 const ChartOfAccount = require('../models/ChartOfAccount');
 
+function sectionFromCode(code) {
+  const raw = String(code || '').trim();
+  if (!/^\d+$/.test(raw)) return null;
+  const digits = raw.replace(/^0+/, '') || '0';
+  if (digits.startsWith('1')) return 'Assets';
+  if (digits.startsWith('2')) return 'Liability';
+  if (digits.startsWith('3')) return "Owner's Equity";
+  if (digits.startsWith('4')) return 'Income';
+  if (digits.startsWith('5') || digits.startsWith('6')) return 'Expense';
+  return null;
+}
+
 // Walk up the `under` chain to find the top-level section name.
 async function resolveSection(underId) {
   if (!underId) return null;
@@ -13,7 +25,12 @@ async function resolveSection(underId) {
     current = await ChartOfGroup.findByPk(current.underId);
     if (!current) break;
   }
-  return current ? current.section || current.name : null;
+  if (!current) return null;
+  const nature = current.section || current.name;
+  if (/^(assets?|liabilit(?:y|ies)|income|expenses?|equity|owner'?s equity|capital)$/i.test(String(nature || ''))) {
+    return current.section || current.name;
+  }
+  return sectionFromCode(current.code) || current.section || current.name;
 }
 
 router.get('/', auth, async (req, res) => {
@@ -88,7 +105,9 @@ router.post('/', auth, async (req, res) => {
     const { code, name, under } = req.body;
     if (!code || !name) return res.status(400).json({ message: 'Code and name are required' });
 
-    const section = under ? await resolveSection(under) : name;
+    const section = under
+      ? await resolveSection(under)
+      : (sectionFromCode(code) || name);
 
     const group = await ChartOfGroup.create({
       code,
@@ -116,7 +135,9 @@ router.put('/:id', auth, async (req, res) => {
     if (name !== undefined) group.name = name;
     if (under !== undefined) {
       group.underId = under || null;
-      group.section = under ? await resolveSection(under) : group.name;
+      group.section = under
+        ? await resolveSection(under)
+        : (sectionFromCode(group.code) || group.name);
     }
 
     await group.save();
