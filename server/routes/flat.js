@@ -31,6 +31,7 @@ const includeSales = [
   {
     model: FlatSale,
     include: [
+      { model: Customer, as: 'customer', attributes: ['id', 'name'] },
       { model: ChartOfAccount, attributes: ['id', 'name'] },
       { model: CrmClient, attributes: ['id', 'name', 'customerId'], include: [{ model: Customer, attributes: ['id', 'name'] }] },
     ],
@@ -41,6 +42,7 @@ const includeSalesWithReceipts = [
   {
     model: FlatSale,
     include: [
+      { model: Customer, as: 'customer', attributes: ['id', 'name'] },
       { model: ChartOfAccount, attributes: ['id', 'name'] },
       { model: CrmClient, attributes: ['id', 'name', 'customerId'], include: [{ model: Customer, attributes: ['id', 'name'] }] },
       { model: FlatSaleInstallment, include: [{ model: FlatSaleInstallmentPayment }] },
@@ -62,6 +64,8 @@ function customerNameFromSale(sale, customersById) {
   if (!sale) return '';
   const customer = customersById.get(Number(sale.customerId));
   return customer?.name
+    || sale.customer?.name
+    || sale.Customer?.name
     || sale.CrmClient?.Customer?.name
     || sale.ChartOfAccount?.name
     || sale.CrmClient?.name
@@ -80,6 +84,9 @@ async function serializeFlats(rows) {
 
   return json.map((flat) => {
     const structure = inferFlatStructure(flat);
+    (flat.FlatSales || []).forEach((row) => {
+      row.customerName = customerNameFromSale(row, customersById);
+    });
     const sale = pickSale(flat.FlatSales);
     const soldTo = customerNameFromSale(sale, customersById);
     return {

@@ -4,7 +4,7 @@ const { Op } = require('sequelize');
 const { buildMoneyReceiptPdf, receiptNoFor } = require('../utils/moneyReceiptPdf');
 const {
   FlatSale, FlatSaleInstallment, FlatSaleInstallmentPayment,
-  Flat, Project, Site, ChartOfAccount,
+  Flat, Project, Site, ChartOfAccount, Customer,
 } = require('../models/associations');
 const CrmClient = require('../models/CrmClient');
 const { syncFlatSale, unpost } = require('../utils/operationalPosting');
@@ -20,6 +20,7 @@ const {
   accountNameMap,
 } = require('../utils/salePaymentAccounts');
 const { ensureSalePaymentAccountColumns } = require('../utils/ensureSalePaymentAccount');
+const { attachFlatSaleCustomers } = require('../utils/flatSaleCustomer');
 
 async function markSoldIfPaid(sale) {
   if (!shouldMarkSold(sale.due)) return;
@@ -38,7 +39,8 @@ const includeAll = [
   { model: Project, attributes: ['name'] },
   { model: Site, attributes: ['name'] },
   { model: Flat },
-  { model: ChartOfAccount },
+  { model: Customer, as: 'customer', attributes: ['id', 'code', 'name', 'mobile', 'email', 'address'] },
+  { model: ChartOfAccount, attributes: ['id', 'name', 'code', 'mobile'] },
   { model: FlatSaleInstallment, include: [{ model: FlatSaleInstallmentPayment }] },
 ];
 
@@ -77,19 +79,18 @@ router.get('/', auth, async (req, res) => {
         { model: Project, attributes: ['name'] },
         { model: Site, attributes: ['name'] },
         { model: Flat, attributes: ['flatLandNo'] },
-        { model: ChartOfAccount, attributes: ['name'] },
+        { model: Customer, as: 'customer', attributes: ['id', 'name', 'code', 'mobile'] },
+        { model: ChartOfAccount, attributes: ['id', 'name'] },
       ],
       order: [['createdAt', 'DESC']],
     });
 
-    const names = await accountNameMap(sales.map((sale) => sale.bankAccountId));
-    res.json(sales.map((sale) => {
-      const plain = sale.get({ plain: true });
-      return {
-        ...plain,
-        accountName: plain.bankAccountId ? (names[plain.bankAccountId] || null) : null,
-      };
-    }));
+    const withCustomers = await attachFlatSaleCustomers(sales);
+    const names = await accountNameMap(withCustomers.map((sale) => sale.bankAccountId));
+    res.json(withCustomers.map((sale) => ({
+      ...sale,
+      accountName: sale.bankAccountId ? (names[sale.bankAccountId] || null) : null,
+    })));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -108,7 +109,8 @@ router.get('/installment-report', auth, async (req, res) => {
       include: [
         { model: Project, attributes: ['name'] },
         { model: Flat, attributes: ['flatLandNo'] },
-        { model: ChartOfAccount, attributes: ['name'] },
+        { model: Customer, as: 'customer', attributes: ['id', 'name'] },
+        { model: ChartOfAccount, attributes: ['id', 'name'] },
         { model: FlatSaleInstallment, include: [{ model: FlatSaleInstallmentPayment }] },
       ],
     });
@@ -120,9 +122,10 @@ router.get('/installment-report', auth, async (req, res) => {
       });
     });
     const names = await accountNameMap(paymentIds);
+    const salesWithCustomers = await attachFlatSaleCustomers(sales);
 
     const rows = [];
-    sales.forEach((sale) => {
+    salesWithCustomers.forEach((sale) => {
       (sale.FlatSaleInstallments || []).forEach((inst) => {
         if (from && inst.date && inst.date < from) return;
         if (to && inst.date && inst.date > to) return;
@@ -133,7 +136,7 @@ router.get('/installment-report', auth, async (req, res) => {
           installmentId: inst.id,
           project: sale.Project,
           flat: sale.Flat,
-          customerName: sale.ChartOfAccount?.name || '-',
+          customerName: sale.customerName || sale.customer?.name || sale.Customer?.name || '-',
           totalValue: sale.grandTotal,
           paid: sale.paid,
           due: sale.due,
@@ -206,7 +209,7 @@ router.put('/:saleId/installments/:installmentId/pay', auth, async (req, res) =>
     await syncFlatSale(sale, { addedBy: req.user?.name });
 
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
-    res.json(await attachSalePaymentAccounts(populated));
+    res.json(await attachFlatSaleCustomers(await attachSalePaymentAccounts(populated)));
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message });
   }
@@ -221,7 +224,8 @@ router.get('/:saleId/installments/:installmentId/receipt', auth, async (req, res
       include: [
         { model: Project, attributes: ['name'] },
         { model: Flat, attributes: ['flatLandNo'] },
-        { model: ChartOfAccount, attributes: ['name'] },
+        { model: Customer, as: 'customer', attributes: ['id', 'name'] },
+        { model: ChartOfAccount, attributes: ['id', 'name'] },
         { model: FlatSaleInstallment, attributes: ['id', 'date', 'type', 'amount', 'recovered'] },
       ],
     });
@@ -246,13 +250,14 @@ router.get('/:saleId/installments/:installmentId/receipt', auth, async (req, res
     const fileName = `Money-Receipt-${receiptNoFor(payment)}.pdf`;
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `${req.query.inline ? 'inline' : 'attachment'}; filename="${fileName}"`);
+    const saleJson = await attachFlatSaleCustomers(sale);
     buildMoneyReceiptPdf({
       payment: paymentJson,
       installment: installment.toJSON(),
       installmentNo: index + 1,
       installmentCount: installments.length,
-      sale: sale.toJSON(),
-      buyer: sale.ChartOfAccount?.name,
+      sale: saleJson,
+      buyer: saleJson.customerName || saleJson.customer?.name,
       project: sale.Project?.name,
       unit: sale.Flat?.flatLandNo,
       receivedBy: payment.receivedBy || sale.collectionOfficer || '',
@@ -267,7 +272,7 @@ router.get('/:id', auth, async (req, res) => {
   try {
     const sale = await FlatSale.findByPk(req.params.id, { include: includeAll });
     if (!sale) return res.status(404).json({ message: 'Not found' });
-    res.json(await attachSalePaymentAccounts(sale));
+    res.json(await attachFlatSaleCustomers(await attachSalePaymentAccounts(sale)));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -362,7 +367,7 @@ router.post('/', auth, async (req, res) => {
     await flatDoc.save();
 
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
-    res.status(201).json(await attachSalePaymentAccounts(populated));
+    res.status(201).json(await attachFlatSaleCustomers(await attachSalePaymentAccounts(populated)));
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message });
   }
@@ -451,7 +456,7 @@ router.put('/:id', auth, async (req, res) => {
     await markSoldIfPaid(sale);
     await syncFlatSale(sale, { addedBy: req.user?.name });
     const populated = await FlatSale.findByPk(sale.id, { include: includeAll });
-    res.json(await attachSalePaymentAccounts(populated));
+    res.json(await attachFlatSaleCustomers(await attachSalePaymentAccounts(populated)));
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message });
   }

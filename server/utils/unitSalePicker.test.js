@@ -105,6 +105,23 @@ describe('picker status classification', () => {
     assert.equal(row.dueAmount, 7600000);
   });
 
+  it('uses the booked Customer name instead of a ledger that shares the id', () => {
+    const row = classifyUnitSale({
+      status: 'Booked',
+      soldTo: 'Rahim Uddin',
+      grandTotal: 5000000,
+      FlatSales: [{
+        id: 1,
+        customerId: 1,
+        bookingMoney: 0,
+        grandTotal: 5000000,
+        ChartOfAccount: { id: 1, name: 'Cash in Hand' },
+        FlatSaleInstallments: [],
+      }],
+    });
+    assert.equal(row.buyerName, 'Rahim Uddin');
+  });
+
   it('marks a fully paid sale as Sold even if stored due is stale', () => {
     const row = classifyUnitSale({
       status: 'Booked',

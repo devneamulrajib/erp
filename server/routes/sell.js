@@ -92,6 +92,7 @@ router.get('/summary', auth, async (req, res) => {
     const LandSale = load('LandSale');
     const Project = load('Project');
     const ChartOfAccount = load('ChartOfAccount');
+    const Customer = load('Customer');
 
     const today = T.todayStr();
     const until = T.addDays(today, 30);
@@ -154,11 +155,20 @@ router.get('/summary', auth, async (req, res) => {
     const soldValue = round2(flatValue + landValue);
     const received = round2(flatReceived + landReceived);
 
-    const buyerIds = [...new Set(landSales.map((s) => s.buyerId).concat(flatSales.map((s) => s.customerId)).filter(Boolean))];
-    const buyers = buyerIds.length && ChartOfAccount
-      ? await ChartOfAccount.findAll({ where: { id: { [Op.in]: buyerIds } }, attributes: ['id', 'name'], raw: true }).catch(() => [])
+    const landBuyerIds = [...new Set(landSales.map((s) => s.buyerId).filter(Boolean))];
+    const flatBuyerIds = [...new Set(flatSales.map((s) => s.customerId).filter(Boolean))];
+    const buyers = landBuyerIds.length && ChartOfAccount
+      ? await ChartOfAccount.findAll({ where: { id: { [Op.in]: landBuyerIds } }, attributes: ['id', 'name'], raw: true }).catch(() => [])
       : [];
     const buyerName = new Map(buyers.map((b) => [b.id, b.name]));
+    const flatCustomers = flatBuyerIds.length && Customer
+      ? await Customer.findAll({ where: { id: { [Op.in]: flatBuyerIds } }, attributes: ['id', 'name'], raw: true }).catch(() => [])
+      : [];
+    const flatLedgers = flatBuyerIds.length && ChartOfAccount
+      ? await ChartOfAccount.findAll({ where: { id: { [Op.in]: flatBuyerIds } }, attributes: ['id', 'name'], raw: true }).catch(() => [])
+      : [];
+    const flatBuyerName = new Map(flatLedgers.map((b) => [b.id, b.name]));
+    flatCustomers.forEach((c) => flatBuyerName.set(c.id, c.name));
 
     const recent = [
       ...flatSales.map((s) => ({
@@ -166,7 +176,7 @@ router.get('/summary', auth, async (req, res) => {
         id: s.id,
         date: ymd(s.date) || String(s.createdAt || '').slice(0, 10),
         code: s.code || '',
-        name: buyerName.get(s.customerId) || '',
+        name: flatBuyerName.get(s.customerId) || '',
         project: projectById.get(s.projectId)?.name || '',
         amount: num(s.grandTotal),
         received: num(s.paid),

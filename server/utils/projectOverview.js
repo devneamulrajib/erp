@@ -30,6 +30,7 @@ const ContractorBill = load('ContractorBill');
 const LabourBill = load('LabourBill');
 const Party = load('Party');
 const ChartOfAccount = load('ChartOfAccount');
+const Customer = load('Customer');
 const Project = load('Project');
 
 const num = (v) => Number(v) || 0;
@@ -255,10 +256,14 @@ async function projectOverview(id, query = {}) {
   const saleById = new Map(sales.map((s) => [s.id, s]));
 
   const customerIds = [...new Set(sales.map((s) => s.customerId).filter(Boolean))];
-  const customers = customerIds.length && ChartOfAccount
+  const customerRows = customerIds.length && Customer
+    ? await rows(Customer, { id: { [Op.in]: customerIds } }, { attributes: ['id', 'name'] })
+    : [];
+  const ledgerRows = customerIds.length && ChartOfAccount
     ? await rows(ChartOfAccount, { id: { [Op.in]: customerIds } }, { attributes: ['id', 'name'] })
     : [];
-  const customerName = new Map(customers.map((c) => [c.id, c.name]));
+  const customerName = new Map(ledgerRows.map((c) => [c.id, c.name]));
+  customerRows.forEach((c) => customerName.set(c.id, c.name));
 
   const installmentRows = installments.map((inst) => {
     const sale = saleById.get(inst.flatSaleId) || {};

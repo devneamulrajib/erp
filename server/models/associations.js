@@ -338,6 +338,10 @@ FlatSale.belongsTo(Flat, { foreignKey: 'flatId' });
 
 ChartOfAccount.hasMany(FlatSale, { foreignKey: 'customerId' });
 FlatSale.belongsTo(ChartOfAccount, { foreignKey: 'customerId' });
+// Booking stores Customer.id. ChartOfAccount is kept as a fallback for older
+// rows that pointed at a ledger id instead.
+Customer.hasMany(FlatSale, { foreignKey: 'customerId', constraints: false });
+FlatSale.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId', constraints: false });
 
 // ---- MaterialUsage ----
 MaterialUsage.hasMany(MaterialUsageItem, { foreignKey: 'materialUsageId', onDelete: 'CASCADE' });

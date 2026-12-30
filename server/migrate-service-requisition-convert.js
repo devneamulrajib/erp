@@ -1,52 +1,37 @@
 // Run from the server/ folder:  node migrate-service-requisition-convert.js
 //
-// Adds convertedToWorkorderId / convertedToBillId on ServiceRequisitions so an
-// approved requisition can be turned into a contractor work order or bill once.
-// Safe to run more than once: it only adds columns that are missing.
+// Adds convertedToWorkorderId / convertedToBillId on the service requisition
+// table so an approved requisition can be turned into a contractor work order
+// or bill once. Safe to run more than once.
 require('dotenv').config();
-const { DataTypes } = require('sequelize');
 const sequelize = require('./config/db');
-
-const TABLE = 'servicerequisitions';
-
-const COLUMNS = {
-  convertedToWorkorderId: { type: DataTypes.INTEGER, allowNull: true },
-  convertedToBillId: { type: DataTypes.INTEGER, allowNull: true },
-};
+const {
+  findServiceRequisitionTable,
+  ensureServiceRequisitionColumns,
+} = require('./utils/ensureServiceRequisitionColumns');
 
 async function migrate() {
-  const qi = sequelize.getQueryInterface();
-
-  let existing;
-  try {
-    existing = await qi.describeTable(TABLE);
-  } catch (err) {
-    try {
-      existing = await qi.describeTable('ServiceRequisitions');
-    } catch (err2) {
-      console.error(
-        `Could not find table "${TABLE}" or "ServiceRequisitions". Run node check-table-names.js to see the real name.`,
-      );
-      process.exit(1);
-    }
+  const table = await findServiceRequisitionTable();
+  if (!table) {
+    console.log('Service requisition table is not in this database yet. Nothing to migrate.');
+    await sequelize.close();
+    process.exit(0);
   }
 
-  const tableName = existing ? (await qi.describeTable(TABLE).then(() => TABLE).catch(() => 'ServiceRequisitions')) : TABLE;
-
-  for (const [name, definition] of Object.entries(COLUMNS)) {
-    if (existing[name]) {
-      console.log(`- ${name}: already exists, skipped`);
-      continue;
-    }
-    await qi.addColumn(tableName, name, definition);
-    console.log(`+ ${name}: added`);
+  const result = await ensureServiceRequisitionColumns();
+  if (!result.added.length) {
+    console.log(`- ${table}: convert columns already exist, skipped`);
+  } else {
+    console.log(`Updated ${table}: ${result.added.join(', ')}`);
   }
 
   console.log('Migration finished.');
+  await sequelize.close();
   process.exit(0);
 }
 
-migrate().catch((err) => {
+migrate().catch(async (err) => {
   console.error('Migration failed:', err.message);
+  try { await sequelize.close(); } catch { /* ignore */ }
   process.exit(1);
 });
