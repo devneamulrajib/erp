@@ -5,10 +5,11 @@ const noCache = {
   headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
 };
 
-export async function getOfficeExpenses(params = {}) {
+export async function getOfficeExpenses(params = {}, config = {}) {
   const res = await api.get('/office-expenses', {
     params: { ...params, _: Date.now() },
-    ...noCache,
+    headers: noCache.headers,
+    signal: config.signal,
   });
   return res.data;
 }
@@ -32,10 +33,11 @@ export async function getOfficeExpenseBudgetStatus(params = {}) {
 
 // params: { date } (YYYY-MM-DD, defaults to today on the server)
 // Returns { today: { total, count }, month: { total }, pending: { total, count }, autoApproveAdmin }
-export async function getOfficeExpenseSummary(params = {}) {
+export async function getOfficeExpenseSummary(params = {}, config = {}) {
   const res = await api.get('/office-expenses/summary', {
     params: { ...params, _: Date.now() },
-    ...noCache,
+    headers: noCache.headers,
+    signal: config.signal,
   });
   return res.data;
 }

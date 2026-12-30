@@ -16,6 +16,15 @@ import {
   updateOfficeExpenseStatus,
 } from '../api/officeExpense';
 import { readPage } from '../utils/serverPage';
+import {
+  DHAKA_TZ_OFFSET_MINUTES,
+  dhakaDayKey,
+  dhakaMidnightIso,
+  dhakaMonthKey,
+  dhakaToday,
+  formatDhakaDate,
+  isIgnorableLoadError,
+} from '../utils/officeExpenseDate';
 
 // ---- Status Styling ----
 const STATUS = {
@@ -68,22 +77,14 @@ const textValue = (value) => {
 
 const money = (value) => Number(value || 0).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const formatDate = (value) => {
-  if (!value) return '—';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-};
+const formatDate = (value) => formatDhakaDate(value);
 
-// ---- Date helpers (all use the same local-time view the table displays) ----
+// ---- Date helpers (Asia/Dhaka calendar day, same view the table displays) ----
 const pad2 = (n) => String(n).padStart(2, '0');
 
 // "YYYY-MM-DD" for a stored date, or '' when invalid
 function dayKeyOf(value) {
-  if (!value) return '';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return dhakaDayKey(value);
 }
 
 // "YYYY-MM" for a stored date, or '' when invalid
@@ -92,24 +93,23 @@ function monthKeyOf(value) {
   return day ? day.slice(0, 7) : '';
 }
 
-// Local-midnight bounds of the chosen period as ISO strings for the server
+// Dhaka-midnight bounds of the chosen period as ISO strings for the server
 // (fromTs inclusive, toTs exclusive); {} for 'all months'.
 function periodBoundsOf(rangeActive, fromDate, toDate, monthValue) {
   const day = (key, plus = 0) => {
     const [y, m, d] = key.split('-').map(Number);
-    return new Date(y, m - 1, d + plus).toISOString();
+    return dhakaMidnightIso(y, m, d + plus);
   };
   if (rangeActive) {
     return { fromTs: fromDate ? day(fromDate) : undefined, toTs: toDate ? day(toDate, 1) : undefined };
   }
   if (monthValue === 'all') return {};
   const [y, m] = monthValue.split('-').map(Number);
-  return { fromTs: new Date(y, m - 1, 1).toISOString(), toTs: new Date(y, m, 1).toISOString() };
+  return { fromTs: dhakaMidnightIso(y, m, 1), toTs: dhakaMidnightIso(y, m + 1, 1) };
 }
 
 function currentMonthKey() {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+  return dhakaMonthKey(dhakaToday());
 }
 
 function shiftMonthKey(key, delta) {
@@ -141,6 +141,7 @@ export default function OfficeExpenseListPage() {
   // The table / stats only use the rows inside the chosen period.
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   // Period: a month ('YYYY-MM') or 'all'. A custom From/To range overrides it.
   const [monthValue, setMonthValue] = useState(currentMonthKey());
@@ -169,26 +170,33 @@ export default function OfficeExpenseListPage() {
     ? JSON.stringify({ page, limit: pageSize, ...periodBoundsOf(!!(fromDate || toDate), fromDate, toDate, monthValue) })
     : '';
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal) => {
     setLoading(true);
+    setLoadError('');
     try {
       const data = fetchArgs
-        ? await getOfficeExpenses({ ...JSON.parse(fetchArgs), tz: new Date().getTimezoneOffset() })
-        : await getOfficeExpenses();
+        ? await getOfficeExpenses({ ...JSON.parse(fetchArgs), tz: DHAKA_TZ_OFFSET_MINUTES }, { signal })
+        : await getOfficeExpenses({}, { signal });
+      if (signal?.aborted) return;
       const result = readPage(data);
       setRows(result.rows);
       setServerPage(result.paged ? { total: result.total, totals: result.totals || {} } : null);
     } catch (error) {
+      if (signal?.aborted || isIgnorableLoadError(error)) return;
       console.error('Failed to load office expenses:', error);
       setRows([]);
       setServerPage(null);
-      window.alert(error.response?.data?.message || 'Could not load office expenses.');
+      setLoadError(error.response?.data?.message || 'Could not load office expenses.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [fetchArgs]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
 
   // First load only: if the current month has no records, jump to the latest month that does.
   useEffect(() => {
@@ -452,6 +460,12 @@ export default function OfficeExpenseListPage() {
             </button>
           </div>
         </div>
+
+        {loadError && (
+          <div role="alert" className="mb-4 rounded-xl border border-rose-100 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
+            {loadError}
+          </div>
+        )}
 
         {/* Summary strip (+ trend when there is enough history) */}
         <section className="mb-5 grid gap-4 lg:grid-cols-12">

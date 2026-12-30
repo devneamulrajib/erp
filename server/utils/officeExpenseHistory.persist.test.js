@@ -175,6 +175,22 @@ describe('office expense history after save', () => {
 
     const oldRows = await request(server, { method: 'GET', path: '/api/office-expenses' });
     assert.ok((oldRows.body || []).length >= 1, 'existing expenses should still list');
+
+    const shown = new Date(saved.body.date).toLocaleDateString('en-GB', {
+      timeZone: 'Asia/Dhaka',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    assert.equal(shown, '30 Dec 2026');
+    assert.equal(new Date(saved.body.date).toISOString(), '2026-12-30T12:00:00.000Z');
+
+    const january = await request(server, {
+      method: 'GET',
+      path: '/api/office-expenses?from=2026-01-30&to=2026-01-30',
+    });
+    assert.equal(january.status, 200, january.body?.message);
+    assert.equal((january.body || []).some((row) => row.id === saved.body.id), false);
   });
 
   it('returns the save error instead of a silent failure', async (t) => {
@@ -195,5 +211,27 @@ describe('office expense history after save', () => {
     });
     assert.equal(failed.status, 400);
     assert.match(String(failed.body?.message || ''), /category|head|required/i);
+  });
+
+  it('rejects a date that is not a calendar day', async (t) => {
+    if (!ready) {
+      t.skip('MySQL is not available');
+      return;
+    }
+    const failed = await request(server, {
+      method: 'POST',
+      path: '/api/office-expenses',
+      body: {
+        title: 'Bad date',
+        budgetCategory: headId,
+        amount: 50,
+        date: '30/12/2026',
+        paymentMethod: 'Cash',
+        drAccount: (await require('../models/BudgetCategory').findByPk(headId)).name,
+        crAccount: cashName,
+      },
+    });
+    assert.equal(failed.status, 400);
+    assert.match(String(failed.body?.message || ''), /YYYY-MM-DD/);
   });
 });

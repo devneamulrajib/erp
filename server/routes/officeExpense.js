@@ -17,6 +17,7 @@ const {
 const MonthlyBudgetCashReceipt = require('../models/MonthlyBudgetCashReceipt');
 const logActivity = require('../utils/activityLog');
 const { notifyAdmin, notifyAccountant } = require('../utils/notify');
+const { normalizeExpenseDate } = require('../utils/officeExpenseDate');
 const {
   cleanText,
   cleanMethod,
@@ -171,18 +172,6 @@ function parseDay(value) {
 
 function nextUtcDay(day) {
   return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + 1));
-}
-
-// Date-only form values are stored at noon UTC so the calendar day stays
-// the same in Asia/Dhaka (UTC+6) and on a UTC server.
-function normalizeExpenseDate(value) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
-  if (m) return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
-  if (value) {
-    const parsed = new Date(value);
-    if (!Number.isNaN(parsed.getTime())) return parsed;
-  }
-  return new Date();
 }
 
 const listInclude = [{ model: BudgetCategory, as: 'budgetCategory' }];
