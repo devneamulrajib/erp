@@ -211,7 +211,7 @@ export default function FlatSaleForm() {
       setProject(String(sale.projectId || eid(sale.Project || sale.project) || ''));
       setFlatId(String(sale.flatId || eid(sale.Flat || sale.flat) || ''));
       setCollectionOfficer(sale.collectionOfficer || '');
-      setCustomerId(String(sale.customerId || eid(sale.ChartOfAccount || sale.customer) || ''));
+      setCustomerId(String(sale.customerId || eid(sale.Customer || sale.customer || sale.ChartOfAccount) || ''));
       setCrmClientId(sale.crmClientId ? String(sale.crmClientId) : '');
       setSalesBy(sale.salesBy || '');
       setLedger(sale.ledger || 'Flat Sales');

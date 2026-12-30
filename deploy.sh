@@ -48,7 +48,10 @@ npm install --production
 echo "Packages installed"
 
 # ---------- 5. Run new migrations (each file runs only once) ----------
-# New in this release: migrate-office-expense-heads-prod-detect.js
+# New in this release: migrate-service-requisition-v2.js
+#   Adds supplierId (and other missing columns) on the real lowercase
+#   servicerequisitions table. Safe to re-run. Also runs on server boot.
+# Previous: migrate-office-expense-heads-prod-detect.js
 #   Re-scan Chart of Accounts with production-tolerant expense detection
 #   (user-created groups, 5xxx/6xxx codes) and print considered/skipped ledgers.
 #   Safe to re-run.

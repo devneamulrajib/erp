@@ -83,7 +83,10 @@ export function unitNo(row) {
 }
 
 export function customerName(row) {
-  return named(row?.ChartOfAccount || row?.customer) || row?.customerName || '—';
+  return row?.customerName
+    || named(row?.Customer || row?.customer)
+    || named(row?.ChartOfAccount)
+    || '—';
 }
 
 export function unitType(u) {
@@ -105,7 +108,7 @@ export function saleOf(row) {
     id: eid(row),
     project: row.Project || row.project,
     flat: row.Flat || row.flat,
-    customer: row.ChartOfAccount || row.customer,
+    customer: row.Customer || row.customer || row.ChartOfAccount,
     installments: row.FlatSaleInstallments || row.installments || [],
   };
 }

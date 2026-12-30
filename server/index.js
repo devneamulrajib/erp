@@ -27,6 +27,7 @@ const { ensureProjectCloseoutColumns } = require('./utils/ensureProjectCloseout'
 const { ensureProjectCostCategories } = require('./utils/ensureProjectCostCategories');
 const { ensureOfficeExpenseHeads } = require('./utils/ensureOfficeExpenseHeads');
 const { ensureRequisitionRejectColumns } = require('./utils/ensureRequisitionRejectColumns');
+const { ensureServiceRequisitionColumns } = require('./utils/ensureServiceRequisitionColumns');
 const { repairMismatchedBillTotals } = require('./utils/repairBillTotals');
 const { init: initSocket } = require('./utils/socket');
 
@@ -111,6 +112,7 @@ sequelize.authenticate()
     await ensureProjectCloseoutColumns();
     await ensureProjectCostCategories();
     await ensureRequisitionRejectColumns();
+    await ensureServiceRequisitionColumns();
     try {
       await ensureOfficeExpenseHeads();
     } catch (err) {

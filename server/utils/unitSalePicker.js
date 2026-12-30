@@ -68,11 +68,12 @@ function buyerNameFromSale(sale, fallback = '') {
   if (!sale) return String(fallback || '').trim();
   return String(
     sale.customerName
-    || sale.ChartOfAccount?.name
+    || sale.Customer?.name
     || sale.customer?.name
+    || fallback
     || sale.CrmClient?.Customer?.name
     || sale.CrmClient?.name
-    || fallback
+    || sale.ChartOfAccount?.name
     || '',
   ).trim();
 }
