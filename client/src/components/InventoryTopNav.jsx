@@ -36,6 +36,7 @@ const NAV_ITEMS = [
       { key: 'purchase-list', label: 'Purchase List', route: '/inventory-module/purchase-list' },
       { key: 'purchase-order', label: 'Purchase Order', route: '/procurement-module/purchase-order' },
       { key: 'purchase-order-list', label: 'Purchase Order List', route: '/procurement-module/purchase-order-list' },
+      { key: 'goods-receipts', label: 'Goods Receipts', route: '/procurement-module/goods-receipts' },
     ],
   },
   {

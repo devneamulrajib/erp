@@ -320,10 +320,35 @@ router.put('/:id', auth, async (req, res) => {
         ? cleanItems(req.body.items)
         : await BillLineItem.findAll({ where: { billId: bill.id } });
       const pre = computeTotals(req.body, preItems);
-      if (paymentsExceedBillTotal(pre.paid, pre.grandTotal)) {
+      if (paymentsExceedBillTotal(pre.paid, pre.grandTotal) && !req.body.paymentOverride) {
         return res.status(400).json({
           message: `Total payments (${pre.paid.toLocaleString()}) can't exceed the bill total (${pre.grandTotal.toLocaleString()})`,
         });
+      }
+      const { PurchaseOrder } = require('../models/associations');
+      const { receiptSummaryForPo, poHasReceipts } = require('../utils/grnService');
+      const { paymentCapMessage } = require('../utils/grnMath');
+      const linkedPo = await PurchaseOrder.findOne({
+        where: { convertedToBillId: bill.id },
+        include: [{ model: require('../models/associations').PurchaseOrderItem, as: 'items' }],
+      });
+      if (linkedPo && await poHasReceipts(linkedPo.id)) {
+        const summary = await receiptSummaryForPo(linkedPo);
+        const capProblem = paymentCapMessage({
+          paid: pre.paid,
+          payableAmount: summary.payableAmount,
+          orderedAmount: summary.orderedAmount,
+          override: !!req.body.paymentOverride,
+          overrideReason: req.body.paymentOverrideReason,
+        });
+        if (capProblem) {
+          return res.status(400).json({ message: capProblem, needsOverride: !req.body.paymentOverride });
+        }
+        if (req.body.paymentOverride) {
+          bill.paymentOverrideReason = String(req.body.paymentOverrideReason || '').slice(0, 255);
+          bill.paymentOverrideBy = req.user?.name || 'Admin';
+          bill.paymentOverrideAt = new Date();
+        }
       }
       await ensureBillPaymentAccountColumn();
       const existingPayments = await BillPayment.findAll({ where: { billId: bill.id } });
@@ -375,7 +400,10 @@ router.put('/:id', auth, async (req, res) => {
     const totals = computeTotals(req.body, items);
     const { derivedStatus, ...totalFields } = totals;
     Object.assign(bill, totalFields);
-    if (req.body.status === undefined) {
+    if (req.body.paymentOverride && Number(bill.paid) > Number(bill.grandTotal)) {
+      bill.due = 0;
+      bill.status = 'Paid';
+    } else if (req.body.status === undefined) {
       bill.status = derivedStatus;
     }
 

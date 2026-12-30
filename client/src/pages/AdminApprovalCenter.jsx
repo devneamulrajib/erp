@@ -21,6 +21,7 @@ const CATEGORIES = [
   { id: 'MaterialRequisition', label: 'Material Req' },
   { id: 'ServiceRequisition', label: 'Service Req' },
   { id: 'FundRequisition', label: 'Fund Req' },
+  { id: 'GoodsReceipt', label: 'Goods Receipt' },
   { id: 'OfficeExpense', label: 'Expenses' },
   { id: 'Expense', label: 'Site Expenses' },
   { id: 'EmployeeAdvance', label: 'Salary Advances/Loans' },
@@ -39,6 +40,7 @@ const TYPE_LABELS = {
   MaterialRequisition: 'Material requisition',
   ServiceRequisition: 'Service requisition',
   FundRequisition: 'Fund requisition',
+  GoodsReceipt: 'Goods receipt',
   EmployeeAdvance: 'Advance / Loan',
 };
 

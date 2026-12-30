@@ -31,6 +31,9 @@ const Bill = sequelize.define('Bill', {
   due: { type: DataTypes.FLOAT, defaultValue: 0 },
 
   addedBy: DataTypes.STRING,
+  paymentOverrideReason: { type: DataTypes.STRING, allowNull: true },
+  paymentOverrideBy: { type: DataTypes.STRING, allowNull: true },
+  paymentOverrideAt: { type: DataTypes.DATE, allowNull: true },
 }, { timestamps: true });
 
 module.exports = Bill;

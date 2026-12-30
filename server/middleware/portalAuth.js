@@ -3,7 +3,7 @@ const { isPortalAccountActive } = require('../utils/portalSecurity');
 
 async function loadPortalAccount(role, id) {
   const {
-    ChartOfAccount, Customer, Party, Employee, Investor,
+    ChartOfAccount, Customer, Party, Employee, Investor, SiteManager,
   } = require('../models/associations');
 
   if (['customer', 'supplier', 'vendor'].includes(role)) {
@@ -25,6 +25,9 @@ async function loadPortalAccount(role, id) {
   }
   if (role === 'investor') {
     return Investor.findByPk(id);
+  }
+  if (role === 'site_manager') {
+    return SiteManager.findByPk(id);
   }
   return null;
 }
@@ -59,7 +62,7 @@ function portalAuth(req, res, next) {
       req.portalUser = {
         id: userId,
         customerId: userId, // backwards-compatibility
-        role: decoded.role, // 'customer' | 'supplier' | 'vendor' | 'employee' | 'investor'
+        role: decoded.role, // 'customer' | 'supplier' | 'vendor' | 'employee' | 'investor' | 'site_manager'
         name: decoded.name,
         accountType: decoded.role,
       };

@@ -1,7 +1,7 @@
 // Shared portal security and Phase 5 helpers. Routes call these so the
 // same rules can be unit-tested without booting MySQL.
 
-const PORTAL_ROLES = ['customer', 'supplier', 'vendor', 'employee', 'investor'];
+const PORTAL_ROLES = ['customer', 'supplier', 'vendor', 'employee', 'investor', 'site_manager'];
 
 const OFFICE_REQUEST_STATUSES = ['Pending', 'In Progress', 'Resolved'];
 
@@ -35,6 +35,7 @@ function isAccountInactive(account, role) {
   const status = String(account?.status || '').toLowerCase();
   if (role === 'employee' && status === 'inactive') return true;
   if (role === 'investor' && status === 'inactive') return true;
+  if (role === 'site_manager' && status === 'inactive') return true;
   return false;
 }
 

@@ -5,7 +5,7 @@ const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize');
 
 // Models
-const { Customer, Party, Employee, Investor, ChartOfAccount } = require('../models/associations');
+const { Customer, Party, Employee, Investor, ChartOfAccount, SiteManager } = require('../models/associations');
 // Middleware & Utilities
 const { portalAuth } = require('../middleware/portalAuth'); // named export
 const limiter = require('../utils/attemptLimiter'); // exports: check, fail, clear
@@ -121,6 +121,14 @@ router.post('/login', async (req, res) => {
       }
     }
 
+    // 5. Check Site Manager
+    if (!user) {
+      user = await findForLogin(SiteManager, identifier);
+      if (user) {
+        role = 'site_manager';
+      }
+    }
+
     const fields = user ? readPortalFields(user) : null;
 
     // Check if user exists and has a configured portal password
@@ -231,6 +239,27 @@ router.get('/me', portalAuth, async (req, res) => {
           attributes: pick(Employee, [...common, 'designation', 'department'])
         });
         break;
+      }
+
+      case 'site_manager': {
+        const manager = await SiteManager.findByPk(id, {
+          attributes: ['id', 'name', 'phone', 'email', 'portalUsername', 'portalLastLogin', 'status', 'photo'],
+        });
+        if (!manager) {
+          return res.status(404).json({ message: 'User record not found.' });
+        }
+        const data = manager.toJSON();
+        return res.json({
+          id: data.id,
+          name: data.name,
+          phone: data.phone,
+          email: data.email,
+          photo: data.photo,
+          portal_username: data.portalUsername,
+          portal_last_login: data.portalLastLogin,
+          status: data.status,
+          role,
+        });
       }
 
       case 'investor': {

@@ -27,7 +27,8 @@ function receiveLines(orders) {
     const list = items.length ? items : [{ itemName: '—', unit: '', purchaseQty: 0, quantity: 0, rate: 0, amount: num(po.grandTotal) }];
     list.forEach((it, i) => {
       const ord = orderedQty(it);
-      const rec = received ? ord : 0;
+      const line = (po.receiptSummary?.lines || []).find((l) => Number(l.purchaseOrderItemId) === Number(it.id));
+      const rec = line ? num(line.received) : (received ? ord : 0);
       rows.push({
         __id: `${eid(po)}-${i}`,
         date: po.date,

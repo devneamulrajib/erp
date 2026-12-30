@@ -9,6 +9,9 @@ const {
   ChartOfAccount, Project, Site, Bill, BillPayment, BillLineItem,
 } = require('../models/associations');
 const { lineAmount, round2, applyComputedTotals } = require('../utils/billTotals');
+const {
+  attachReceiptSummaries, receiptSummaryForPo, poHasReceipts, generateBillFromAccepted,
+} = require('../utils/grnService');
 
 function generateCode() {
   return 'PO-' + Math.floor(100000 + Math.random() * 900000);
@@ -153,7 +156,15 @@ router.get('/', auth, async (req, res) => {
       order: [['createdAt', 'DESC']],
     }, req.query, { totals: () => purchaseOrderTotals(where) });
 
-    res.json(overlayOrderList(orders));
+    const listed = overlayOrderList(orders);
+    if (Array.isArray(listed)) {
+      return res.json(await attachReceiptSummaries(listed));
+    }
+    if (listed && Array.isArray(listed.rows)) {
+      listed.rows = await attachReceiptSummaries(listed.rows);
+      return res.json(listed);
+    }
+    res.json(listed);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -163,7 +174,9 @@ router.get('/:id', auth, async (req, res) => {
   try {
     const order = await PurchaseOrder.findByPk(req.params.id, { include: includes });
     if (!order) return res.status(404).json({ message: 'Not found' });
-    res.json(overlayOrderBills(order));
+    const plain = overlayOrderBills(order);
+    const [withSummary] = await attachReceiptSummaries([plain]);
+    res.json(withSummary);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -359,7 +372,12 @@ router.patch('/:id/confirm-delivery', auth, async (req, res) => {
     await order.save();
 
     let bill = null;
-    if (!order.convertedToBillId) {
+    if (await poHasReceipts(order.id)) {
+      const summary = await receiptSummaryForPo(order);
+      if (summary.approvedCount) {
+        bill = await generateBillFromAccepted(order, summary, req.user?.name || 'Admin');
+      }
+    } else if (!order.convertedToBillId) {
       bill = await generateBillFromOrder(order, req.user?.name || 'Admin');
     }
 
@@ -386,9 +404,19 @@ router.post('/:id/create-bill', auth, async (req, res) => {
     if (order.convertedToBillId) {
       return res.status(400).json({ message: 'A bill has already been created for this order' });
     }
-    const bill = await generateBillFromOrder(order, req.user?.name || 'Admin');
+    let bill;
+    if (await poHasReceipts(order.id)) {
+      const summary = await receiptSummaryForPo(order);
+      if (!summary.approvedCount) {
+        return res.status(400).json({ message: 'Approve the goods receipt before creating a supplier bill' });
+      }
+      bill = await generateBillFromAccepted(order, summary, req.user?.name || 'Admin');
+    } else {
+      bill = await generateBillFromOrder(order, req.user?.name || 'Admin');
+    }
     const populated = await PurchaseOrder.findByPk(order.id, { include: includes });
-    res.status(201).json({ bill, purchaseOrder: overlayOrderBills(populated) });
+    const [withSummary] = await attachReceiptSummaries([overlayOrderBills(populated)]);
+    res.status(201).json({ bill, purchaseOrder: withSummary });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

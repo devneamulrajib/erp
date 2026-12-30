@@ -102,6 +102,9 @@ const EmployeeListPage = lazyPage(() => import('./pages/EmployeeListPage'))
 const MaterialUsageReportPage = lazyPage(() => import('./pages/MaterialUsageReportPage'))
 const PurchaseDetailsReportPage = lazyPage(() => import('./pages/PurchaseDetailsReportPage'))
 const PurchaseOrderReceiveReportPage = lazyPage(() => import('./pages/PurchaseOrderReceiveReportPage'))
+const SiteManagerListPage = lazyPage(() => import('./pages/SiteManagerListPage'))
+const GoodsReceiptListPage = lazyPage(() => import('./pages/GoodsReceiptListPage'))
+const GoodsReceiptPrintPage = lazyPage(() => import('./pages/GoodsReceiptPrintPage'))
 const AccountsDashboard = lazyPage(() => import('./pages/AccountsDashboard'))
 const CashBankBookPage = lazyPage(() => import('./pages/CashBankBookPage'))
 const BankAccountPage = lazyPage(() => import('./pages/BankAccountPage'))
@@ -160,6 +163,10 @@ const PortalMaterialRequisitionsPage = lazyPage(() => import('./portal/pages/Por
 const PortalMaterialRequisitionView = lazyPage(() => import('./portal/pages/PortalMaterialRequisitionView'))
 const PortalMyPropertyPage = lazyPage(() => import('./portal/pages/PortalMyPropertyPage'))
 const PortalEmployeeSiteWorkPage = lazyPage(() => import('./portal/pages/PortalEmployeeSiteWorkPage'))
+const PortalSiteManagerDashboard = lazyPage(() => import('./portal/pages/PortalSiteManagerDashboard'))
+const PortalSiteManagerReceivePage = lazyPage(() => import('./portal/pages/PortalSiteManagerReceivePage'))
+const PortalSiteManagerReceiveForm = lazyPage(() => import('./portal/pages/PortalSiteManagerReceiveForm'))
+const PortalSiteManagerHistoryPage = lazyPage(() => import('./portal/pages/PortalSiteManagerHistoryPage'))
 const PortalRequestsInboxPage = lazyPage(() => import('./pages/PortalRequestsInboxPage'))
 import PortalProtectedRoute from './portal/components/PortalProtectedRoute'
 
@@ -288,6 +295,9 @@ function PortalDashboardRouter() {
   if (user?.role === 'investor') {
     return <Navigate to="/portal/investor/dashboard" replace />;
   }
+  if (user?.role === 'site_manager') {
+    return <PortalSiteManagerDashboard />;
+  }
   return <PortalDashboard />;
 }
 
@@ -360,6 +370,8 @@ function App() {
         <Route path="/procurement-module/purchase-order" element={<ProtectedRoute><PurchaseOrderPage /></ProtectedRoute>} />
         <Route path="/procurement-module/purchase-order/:id" element={<ProtectedRoute><PurchaseOrderPage /></ProtectedRoute>} />
         <Route path="/procurement-module/purchase-order-list" element={<ProtectedRoute><PurchaseOrderList /></ProtectedRoute>} />
+        <Route path="/procurement-module/goods-receipts" element={<ProtectedRoute><GoodsReceiptListPage /></ProtectedRoute>} />
+        <Route path="/procurement-module/goods-receipts/:id/print" element={<ProtectedRoute><GoodsReceiptPrintPage /></ProtectedRoute>} />
         <Route path="/requisition-module/material-requisition-list" element={<ProtectedRoute><MaterialRequisitionList /></ProtectedRoute>} />
         <Route path="/requisition-module/material-requisition-add" element={<ProtectedRoute><MaterialRequisitionPage /></ProtectedRoute>} />
         <Route path="/requisition-module/material-requisition-add/:id" element={<ProtectedRoute><MaterialRequisitionPage /></ProtectedRoute>} />
@@ -457,6 +469,7 @@ function App() {
 
         {/* --- HRM MODULE ROUTES --- */}
         <Route path="/hrm-module/employee" element={<ProtectedRoute><EmployeeListPage /></ProtectedRoute>} />
+        <Route path="/hrm-module/site-managers" element={<ProtectedRoute><SiteManagerListPage /></ProtectedRoute>} />
         <Route path="/hrm-module/reports/:reportName" element={<ProtectedRoute><EmployeeListPage /></ProtectedRoute>} />
         <Route path="/hrm-module/pay-slip-process" element={<ProtectedRoute><PaySlipProcess /></ProtectedRoute>} />
         <Route path="/hrm-module/pay-slip" element={<ProtectedRoute><PaySlip /></ProtectedRoute>} />
@@ -516,7 +529,7 @@ function App() {
         <Route
           path="/portal/dashboard"
           element={
-            <PortalProtectedRoute allowedRoles={['customer', 'supplier', 'vendor', 'employee', 'investor']}>
+            <PortalProtectedRoute allowedRoles={['customer', 'supplier', 'vendor', 'employee', 'investor', 'site_manager']}>
               <PortalDashboardRouter />
             </PortalProtectedRoute>
           }
@@ -542,6 +555,10 @@ function App() {
         <Route path="/portal/requests" element={<PortalProtectedRoute allowedRoles={['customer']}><PortalRequestsPage /></PortalProtectedRoute>} />
         <Route path="/portal/material-requisitions" element={<PortalProtectedRoute allowedRoles={['supplier', 'vendor']}><PortalMaterialRequisitionsPage /></PortalProtectedRoute>} />
         <Route path="/portal/material-requisitions/:id" element={<PortalProtectedRoute allowedRoles={['supplier', 'vendor']}><PortalMaterialRequisitionView /></PortalProtectedRoute>} />
+        <Route path="/portal/site-manager/receive" element={<PortalProtectedRoute allowedRoles={['site_manager']}><PortalSiteManagerReceivePage /></PortalProtectedRoute>} />
+        <Route path="/portal/site-manager/receive/:id" element={<PortalProtectedRoute allowedRoles={['site_manager']}><PortalSiteManagerReceiveForm /></PortalProtectedRoute>} />
+        <Route path="/portal/site-manager/history" element={<PortalProtectedRoute allowedRoles={['site_manager']}><PortalSiteManagerHistoryPage /></PortalProtectedRoute>} />
+        <Route path="/portal/site-manager/history/:id" element={<PortalProtectedRoute allowedRoles={['site_manager']}><PortalSiteManagerHistoryPage /></PortalProtectedRoute>} />
 
         {/* ========================================================
             --- DEDICATED INVESTOR PORTAL (QUIET WEALTH) ---

@@ -27,6 +27,10 @@ const STATIC_TITLES = {
   '/billing/item-sale-create': 'Sale',
   '/inventory-module/purchase': 'Purchase',
   '/procurement-module/purchase-order': 'Purchase Order',
+  '/procurement-module/goods-receipts': 'Goods Receipts',
+  '/hrm-module/site-managers': 'Site Managers',
+  '/portal/site-manager/receive': 'Receive Goods',
+  '/portal/site-manager/history': 'Receipt History',
   '/inventory-module/materialusage': 'Material Usage',
   '/inventory-module/stock_adjustment': 'Stock Transfer',
 };

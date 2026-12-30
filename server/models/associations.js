@@ -139,6 +139,11 @@ const PurchaseOrderItem = require('./PurchaseOrderItem');
 const PurchaseOrderBoqItem = require('./PurchaseOrderBoqItem');
 const PurchaseOrderApproval = require('./PurchaseOrderApproval');
 
+const SiteManager = require('./SiteManager');
+const SiteManagerAssignment = require('./SiteManagerAssignment');
+const GoodsReceipt = require('./GoodsReceipt');
+const GoodsReceiptItem = require('./GoodsReceiptItem');
+
 const StockTransfer = require('./StockTransfer');
 const StockTransferItem = require('./StockTransferItem');
 
@@ -743,6 +748,22 @@ PurchaseOrder.belongsTo(Category, { as: 'category', foreignKey: 'categoryId' });
 
 PurchaseOrder.belongsTo(Bill, { as: 'bill', foreignKey: 'convertedToBillId', constraints: false });
 
+// ---- Site Manager + goods receipts ----
+SiteManager.hasMany(SiteManagerAssignment, { as: 'assignments', foreignKey: 'siteManagerId', onDelete: 'CASCADE' });
+SiteManagerAssignment.belongsTo(SiteManager, { as: 'siteManager', foreignKey: 'siteManagerId' });
+SiteManagerAssignment.belongsTo(Project, { as: 'project', foreignKey: 'projectId' });
+SiteManagerAssignment.belongsTo(Site, { as: 'site', foreignKey: 'siteId' });
+
+GoodsReceipt.hasMany(GoodsReceiptItem, { as: 'items', foreignKey: 'goodsReceiptId', onDelete: 'CASCADE' });
+GoodsReceiptItem.belongsTo(GoodsReceipt, { foreignKey: 'goodsReceiptId' });
+GoodsReceipt.belongsTo(PurchaseOrder, { as: 'purchaseOrder', foreignKey: 'purchaseOrderId' });
+PurchaseOrder.hasMany(GoodsReceipt, { as: 'receipts', foreignKey: 'purchaseOrderId' });
+GoodsReceipt.belongsTo(SiteManager, { as: 'siteManager', foreignKey: 'siteManagerId' });
+GoodsReceipt.belongsTo(ChartOfAccount, { as: 'supplier', foreignKey: 'supplierId' });
+GoodsReceipt.belongsTo(Project, { as: 'project', foreignKey: 'projectId' });
+GoodsReceipt.belongsTo(Site, { as: 'site', foreignKey: 'siteId' });
+GoodsReceiptItem.belongsTo(PurchaseOrderItem, { as: 'purchaseOrderItem', foreignKey: 'purchaseOrderItemId' });
+
 // ---- StockTransfer ----
 StockTransfer.hasMany(StockTransferItem, { as: 'items', foreignKey: 'stockTransferId', onDelete: 'CASCADE' });
 StockTransferItem.belongsTo(StockTransfer, { foreignKey: 'stockTransferId' });
@@ -945,6 +966,10 @@ module.exports = {
   PurchaseOrderItem,
   PurchaseOrderBoqItem,
   PurchaseOrderApproval,
+  SiteManager,
+  SiteManagerAssignment,
+  GoodsReceipt,
+  GoodsReceiptItem,
   StockTransfer,
   StockTransferItem,
   PeriodBill,

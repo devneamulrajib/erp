@@ -162,6 +162,7 @@ const INVENTORY_SUBPAGES = [
   { key: 'add-purchase', label: 'Add Purchase', route: '/inventory-module/purchase/add' },
   { key: 'purchase-list', label: 'Purchase List', route: '/inventory-module/purchase-list' },
   { key: 'purchase-order-list', label: 'Purchase Order List', route: '/procurement-module/purchase-order-list' },
+  { key: 'goods-receipts', label: 'Goods Receipts', route: '/procurement-module/goods-receipts' },
   {
     key: 'adjustment',
     label: 'Adjustment',
@@ -336,6 +337,7 @@ const INVESTOR_SUBPAGES = [
 
 const HRM_SUBPAGES = [
   { key: 'employee-list-direct', label: 'Employees & Salary', icon: Users, route: '/hrm-module/employee' },
+  { key: 'site-managers', label: 'Site Managers', icon: Users, route: '/hrm-module/site-managers' },
   { key: 'advance-loan-direct', label: 'Advance Salary / Loan', icon: HandCoins, route: '/hrm-module/employee?tab=advance' },
   { key: 'attendance-log', label: 'Attendance Log', route: '/hrm-module/attendance-log' },
   { key: 'lunch-menu', label: 'Lunch Menu', route: '/hrm-module/lunch' },

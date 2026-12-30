@@ -266,24 +266,31 @@ function PurchaseOrderOverviewModal({ orderId, initialRow, onClose, onEdit }) {
                   <tr className="bg-slate-50 text-slate-500">
                     <th className="text-left px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Item</th>
                     <th className="text-left px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Unit</th>
-                    <th className="text-right px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Qty</th>
+                    <th className="text-right px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Ordered</th>
+                    <th className="text-right px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Received</th>
+                    <th className="text-right px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Short</th>
                     <th className="text-right px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Rate</th>
                     <th className="text-right px-3 py-2 font-medium text-[10px] uppercase tracking-wide">Amount</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {items.length === 0 ? (
-                    <tr><td colSpan={5} className="text-center py-6 text-slate-400">No items on this order</td></tr>
+                    <tr><td colSpan={8} className="text-center py-6 text-slate-400">No items on this order</td></tr>
                   ) : (
-                    items.map((it, i) => (
+                    items.map((it, i) => {
+                      const rec = (data?.receiptSummary?.lines || []).find((l) => Number(l.purchaseOrderItemId) === Number(it.id));
+                      return (
                       <tr key={it.id || i}>
                         <td className="px-3 py-2 font-medium text-slate-700">{it.itemName}</td>
                         <td className="px-3 py-2 text-slate-600">{it.unit || '-'}</td>
-                        <td className="px-3 py-2 text-right text-slate-600">{it.purchaseQty}</td>
+                        <td className="px-3 py-2 text-right text-slate-600">{num(it.purchaseQty)}</td>
+                        <td className="px-3 py-2 text-right text-slate-600">{rec ? rec.received : '—'}</td>
+                        <td className="px-3 py-2 text-right text-amber-700">{rec ? rec.short : '—'}</td>
                         <td className="px-3 py-2 text-right text-slate-600">৳{num(it.rate).toLocaleString()}</td>
                         <td className="px-3 py-2 text-right font-medium text-slate-800">৳{lineAmount({ quantity: it.purchaseQty, purchaseQty: it.purchaseQty, rate: it.rate, amount: it.amount }).toLocaleString()}</td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -300,6 +307,12 @@ function PurchaseOrderOverviewModal({ orderId, initialRow, onClose, onEdit }) {
                     ? round2((data.items || []).reduce((sum, it) => sum + lineAmount({ quantity: it.purchaseQty, purchaseQty: it.purchaseQty, rate: it.rate, amount: it.amount }), 0))
                     : num(data?.grandTotal ?? data?.subtotal)
                 ).toLocaleString()}</p>
+                {data?.receiptSummary?.hasReceipts && (
+                  <p className="text-xs mt-1 text-slate-600">
+                    Received {data.receiptSummary.receivedQty} · Short {data.receiptSummary.shortQty} · Payable ৳{num(data.receiptSummary.payableAmount).toLocaleString()}
+                    {data.receiptSummary.receiveStatus ? ` · ${data.receiptSummary.receiveStatus}` : ''}
+                  </p>
+                )}
                 {data?.bill && (
                   <p className="text-xs mt-1">
                     <span className="text-emerald-600 font-medium">Paid ৳{num(data.bill.paid).toLocaleString()}</span>
@@ -349,6 +362,8 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
   const [payChequeNo, setPayChequeNo] = useState('');
   const [payDate, setPayDate] = useState(new Date().toISOString().slice(0, 10));
   const [payAmount, setPayAmount] = useState('');
+  const [overridePay, setOverridePay] = useState(false);
+  const [overrideReason, setOverrideReason] = useState('');
 
   function loadAccounts() {
     return api.get('/bill/company-accounts')
@@ -399,7 +414,7 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
   const missingCheque = payMethod === 'Cheque' && !String(payChequeNo || '').trim();
   const canSubmit = !submitting
     && num(payAmount) > 0
-    && num(payAmount) <= due + 0.001
+    && (overridePay || num(payAmount) <= due + 0.001)
     && !missingAccount
     && !overAvailable
     && !missingCheque;
@@ -423,8 +438,12 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
       setError('Enter a payment amount greater than 0');
       return;
     }
-    if (num(payAmount) > due + 0.001) {
-      setError(`Payment can't be more than the due amount (৳${due.toLocaleString()})`);
+    if (num(payAmount) > due + 0.001 && !overridePay) {
+      setError(`Payment can't be more than the due amount (৳${due.toLocaleString()}). Use admin override with a reason to pay more.`);
+      return;
+    }
+    if (overridePay && !overrideReason.trim()) {
+      setError('Admin override needs a reason');
       return;
     }
     if (missingAccount) {
@@ -474,6 +493,8 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
         interestRate: bill.interestRate,
         requireCompanyAccount: true,
         payments: [...existingPayments, newPayment],
+        paymentOverride: overridePay,
+        paymentOverrideReason: overrideReason,
       });
 
       setBill(res.data);
@@ -692,6 +713,13 @@ function BillPaymentModal({ billId, orderId, onClose, onPaymentRecorded }) {
                     </div>
                   )}
                 </div>
+                <label className="flex items-center gap-2 text-xs text-slate-600 mb-2">
+                  <input type="checkbox" checked={overridePay} onChange={(e) => setOverridePay(e.target.checked)} />
+                  Admin override: pay more than received value
+                </label>
+                {overridePay && (
+                  <input className={`${inputCls} mb-3`} placeholder="Override reason" value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} />
+                )}
                 <button
                   type="submit"
                   disabled={!canSubmit}
