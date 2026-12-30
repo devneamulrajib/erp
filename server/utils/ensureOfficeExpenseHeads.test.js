@@ -24,6 +24,8 @@ const groups = [
   { id: 16, code: '550', name: 'Project Expenses', section: 'Expense', underId: 5 },
   { id: 17, code: '560', name: 'Transportation & Communication Cost', section: 'Expense', underId: 5 },
   { id: 18, code: '561', name: 'Local Travel', section: 'Expense', underId: 17 },
+  // Chart of Group Add stores section as the group name and leaves Under empty.
+  { id: 19, code: '6000', name: 'Transportation & Communication Cost', section: 'Transportation & Communication Cost', underId: null },
 ];
 
 const byId = groupsById(groups);
@@ -102,5 +104,23 @@ describe('isOfficeSpendingAccount', () => {
     assert.equal(isOfficeSpendingAccount(account({
       id: 41, name: 'Site Fuel', chartOfGroupId: 16,
     }), byId), true);
+  });
+
+  it('includes Convenyence when the Transportation group has no parent and section equals its name', () => {
+    assert.equal(isOfficeSpendingAccount(account({
+      id: 36, code: '6003', name: 'Convenyence', chartOfGroupId: 19,
+    }), byId), true);
+  });
+
+  it('includes a 6xxx ledger even when the group nature field is missing', () => {
+    const orphan = {
+      id: 36,
+      code: '6003',
+      name: 'Convenyence',
+      contactType: 'Others',
+      chartOfGroupId: 19,
+      chartOfGroup: { id: 19, code: '0021', name: 'Transportation & Communication Cost', section: '', underId: null },
+    };
+    assert.equal(isOfficeSpendingAccount(orphan, byId), true);
   });
 });

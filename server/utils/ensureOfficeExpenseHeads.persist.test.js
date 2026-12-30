@@ -164,6 +164,32 @@ describe('office expense heads from Chart of Accounts', () => {
     assert.equal(head.defaultDrAccount, name);
   });
 
+  it('lists Convenyence when Transportation was saved as a root group with section = name', async (t) => {
+    if (!ready) {
+      t.skip('MySQL is not available');
+      return;
+    }
+    const { ChartOfGroup, ChartOfAccount } = require('../models/associations');
+    const stamp = Date.now().toString().slice(-6);
+    const group = await ChartOfGroup.create({
+      code: `6${stamp}`.slice(0, 8),
+      name: `Transportation Root ${stamp}`,
+      underId: null,
+      section: `Transportation Root ${stamp}`,
+    });
+    const name = `Convenyence ${stamp}`;
+    await ChartOfAccount.create({
+      chartOfGroupId: group.id,
+      code: `6003${stamp}`.slice(0, 10),
+      name,
+      contactType: 'Others',
+    });
+    const listed = await request(server, { method: 'GET', path: '/api/budget-categories' });
+    assert.equal(listed.status, 200, listed.body?.message);
+    const head = (listed.body || []).find((c) => c.name === name);
+    assert.ok(head, 'Convenyence under a user-created Transportation root should appear');
+  });
+
   it('lists a Transportation ledger after it is created in Chart of Accounts', async (t) => {
     if (!ready) {
       t.skip('MySQL is not available');

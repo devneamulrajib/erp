@@ -1,7 +1,10 @@
 import api from './axios';
 
 export async function getBudgetCategories() {
-  const res = await api.get('/budget-categories');
+  const res = await api.get('/budget-categories', {
+    params: { _: Date.now() },
+    headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+  });
   return res.data;
 }
 export async function createBudgetCategory(payload) {
