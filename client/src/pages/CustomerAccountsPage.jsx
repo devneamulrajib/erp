@@ -1144,7 +1144,7 @@ export default function CustomerAccountsPage() {
 
                 <div>
                   <div className="text-xs text-slate-400 mb-0.5">
-                    Chart Of Group
+                    Department
                   </div>
 
                   <div className="text-sm text-slate-800">

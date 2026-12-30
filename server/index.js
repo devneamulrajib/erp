@@ -26,6 +26,7 @@ const { ensureSalePaymentAccountColumns } = require('./utils/ensureSalePaymentAc
 const { ensureProjectCloseoutColumns } = require('./utils/ensureProjectCloseout');
 const { ensureProjectCostCategories } = require('./utils/ensureProjectCostCategories');
 const { ensureOfficeExpenseHeads } = require('./utils/ensureOfficeExpenseHeads');
+const { ensureOfficeExpenseColumns } = require('./utils/ensureOfficeExpenseColumns');
 const { ensureRequisitionRejectColumns } = require('./utils/ensureRequisitionRejectColumns');
 const { ensureServiceRequisitionColumns } = require('./utils/ensureServiceRequisitionColumns');
 const { repairMismatchedBillTotals } = require('./utils/repairBillTotals');
@@ -116,6 +117,7 @@ sequelize.authenticate()
   .then(async () => {
     console.log('MySQL connected successfully.');
     await sequelize.sync();
+    await ensureOfficeExpenseColumns();
     await removeProjectTypeMigration();
     await ensureBillPaymentAccountColumn();
     await ensureSalePaymentAccountColumns();

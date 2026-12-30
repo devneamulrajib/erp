@@ -62,6 +62,8 @@ describe('office expense heads from Chart of Accounts', () => {
       const sequelize = require('../config/db');
       await sequelize.authenticate();
       await sequelize.sync();
+      const { ensureOfficeExpenseColumns } = require('./ensureOfficeExpenseColumns');
+      await ensureOfficeExpenseColumns();
       const { ensureProjectCostCategories } = require('./ensureProjectCostCategories');
       await ensureProjectCostCategories();
 

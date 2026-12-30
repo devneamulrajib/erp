@@ -828,6 +828,9 @@ Expense.belongsTo(BudgetCategory, { as: 'budgetCategory', foreignKey: 'budgetCat
 BudgetCategory.hasMany(OfficeExpense, { as: 'officeExpenses', foreignKey: 'budgetCategoryId' });
 OfficeExpense.belongsTo(BudgetCategory, { as: 'budgetCategory', foreignKey: 'budgetCategoryId' });
 
+Project.hasMany(OfficeExpense, { as: 'officeExpenses', foreignKey: 'projectId' });
+OfficeExpense.belongsTo(Project, { as: 'project', foreignKey: 'projectId' });
+
 Voucher.hasOne(OfficeExpense, { foreignKey: 'voucherId' });
 OfficeExpense.belongsTo(Voucher, { foreignKey: 'voucherId' });
 

@@ -112,11 +112,11 @@ export default function ChartOfGroupHierarchy() {
               items={[
                 { label: 'Home', to: '/dashboard' },
                 { label: 'Accounts Module', to: '/accounts-module/chart-of-accounts' },
-                { label: 'Chart Of Group Hierarchy' },
+                { label: 'Department Hierarchy' },
               ]}
             />
-            <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">Chart of Group Hierarchy</h1>
-            <p className="text-sm text-slate-500 mt-0.5">Visualize how your account groups and charts of accounts are nested</p>
+            <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">Department Hierarchy</h1>
+            <p className="text-sm text-slate-500 mt-0.5">Visualize how your departments and charts of accounts are nested</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -139,7 +139,7 @@ export default function ChartOfGroupHierarchy() {
         {/* Summary strip */}
         <div className="grid grid-cols-2 gap-3 mb-6 print:hidden">
           <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Groups</div>
+            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Departments</div>
             <div className="text-xl font-semibold text-slate-900">{groups}</div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">

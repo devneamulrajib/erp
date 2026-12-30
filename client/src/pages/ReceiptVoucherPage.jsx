@@ -679,7 +679,7 @@ export default function ReceiptVoucherPage() {
         <form onSubmit={handleQuickAddSubmit}>
           <div className="space-y-4">
             <div>
-              <label className={labelClass}>Chart of Group</label>
+              <label className={labelClass}>Department</label>
               <select
                 required
                 value={quickAddForm.chartOfGroup}

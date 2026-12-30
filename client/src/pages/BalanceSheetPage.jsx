@@ -132,7 +132,7 @@ export default function BalanceSheetPage() {
             ]}
           />
           <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">Balance Sheet</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Assets, Liabilities, and Equity as of a chosen date, by Chart of Group section</p>
+          <p className="text-sm text-slate-500 mt-0.5">Assets, Liabilities, and Equity as of a chosen date, by Department section</p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4 mb-6">
@@ -169,7 +169,7 @@ export default function BalanceSheetPage() {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 mb-6">
               <h2 className="text-sm font-semibold text-slate-700 mb-3">Classify sections</h2>
               <p className="text-xs text-slate-500 mb-4">
-                Section names come from your Chart of Group's top-level names. Mark each as Asset, Liability, Equity, or ignore.
+                Section names come from your Department top-level names. Mark each as Asset, Liability, Equity, or ignore.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {sections.map((s) => (

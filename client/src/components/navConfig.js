@@ -232,7 +232,7 @@ const ACCOUNTING_SUBPAGES = [
     icon: Settings,
     route: null,
     children: [
-      { key: 'chart-of-group', label: 'Chart of Group', route: '/accounts-module/chart-group' },
+      { key: 'chart-of-group', label: 'Department', route: '/accounts-module/chart-group' },
       { key: 'chart-of-accounts', label: 'Chart of Accounts', route: '/accounts-module/chart-accounts' },
       { key: 'bank-accounts', label: 'Bank Accounts', route: '/accounts-module/bank-accounts' },
       { key: 'bank-cash-config', label: 'Bank & Cash Accounts', route: '/accounts-module/bank-cash' },

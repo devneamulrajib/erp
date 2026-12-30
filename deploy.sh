@@ -48,7 +48,10 @@ npm install --production
 echo "Packages installed"
 
 # ---------- 5. Run new migrations (each file runs only once) ----------
-# New in this release: migrate-service-requisition-v2.js
+# New in this release: migrate-office-expense-project.js
+#   Adds OfficeExpenses.projectId (nullable; Head Office is NULL) and any
+#   missing voucher columns such as billNo. Safe to re-run. Also runs on boot.
+# Previous: migrate-service-requisition-v2.js
 #   Adds supplierId (and other missing columns) on the real lowercase
 #   servicerequisitions table. Safe to re-run. Also runs on server boot.
 # Previous: migrate-office-expense-heads-prod-detect.js

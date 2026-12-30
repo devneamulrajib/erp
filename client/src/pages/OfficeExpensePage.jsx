@@ -40,7 +40,13 @@ import {
   deleteOfficeExpense,
 } from '../api/officeExpense';
 import { getChartOfAccounts } from '../api/chartOfAccounts';
+import { getProjects } from '../api/project';
 import { dhakaDayKey, dhakaToday, formatDhakaDate, isIgnorableLoadError } from '../utils/officeExpenseDate';
+import {
+  categoryBelongsToDepartment,
+  departmentIdForCategory,
+  departmentNameForExpense,
+} from '../utils/officeExpenseDepartments';
 import { getContacts } from '../api/contactAccounts';
 import {
   getBudgetCategories,
@@ -254,6 +260,7 @@ export default function OfficeExpensePage() {
 
   const [accounts, setAccounts] = useState([]);
   const [vendors, setVendors] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [budgetCategories, setBudgetCategories] = useState([]);
   const [lastDrByCategory, setLastDrByCategory] = useState({});
   const [accountDefaults, setAccountDefaults] = useState({
@@ -264,7 +271,9 @@ export default function OfficeExpensePage() {
   const [defaultsLoaded, setDefaultsLoaded] = useState(false);
 
   const [title, setTitle] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
   const [budgetCategory, setBudgetCategory] = useState('');
+  const [projectId, setProjectId] = useState('');
   const [drAccount, setDrAccount] = useState('');
   const [crAccount, setCrAccount] = useState('');
   const [amount, setAmount] = useState('');
@@ -320,6 +329,12 @@ export default function OfficeExpensePage() {
   // Load accounts, categories and the saved credit defaults
   useEffect(() => {
     getChartOfAccounts().then((res) => setAccounts(res?.data ?? res ?? [])).catch(() => {});
+    getProjects()
+      .then((res) => {
+        const rows = unwrapList(res?.data ?? res);
+        setProjects(rows.filter((p) => p?.name).sort((a, b) => String(a.name).localeCompare(String(b.name))));
+      })
+      .catch(() => setProjects([]));
     // Listed vendors are Supplier contacts, the same source Purchase uses.
     getContacts('Supplier')
       .then((res) => {
@@ -384,6 +399,8 @@ export default function OfficeExpensePage() {
     getOfficeExpense(id).then((e) => {
       setTitle(e.title || '');
       setBudgetCategory(e.budgetCategoryId || e.budgetCategory?.id || '');
+      setDepartmentId(e.departmentId ? String(e.departmentId) : '');
+      setProjectId(e.projectId ? String(e.projectId) : '');
       setDrAccount(e.drAccount || '');
       setCrAccount(e.crAccount || '');
       setAmount(e.amount ?? '');
@@ -403,6 +420,13 @@ export default function OfficeExpensePage() {
       setError('Failed to load office expense.');
     });
   }, [id, isEdit]);
+
+  useEffect(() => {
+    if (!isEdit || departmentId || !budgetCategory || !accounts.length) return;
+    const category = budgetCategories.find((c) => String(c.id) === String(budgetCategory));
+    const next = departmentIdForCategory(category, accounts);
+    if (next) setDepartmentId(next);
+  }, [isEdit, departmentId, budgetCategory, budgetCategories, accounts]);
 
   // ----- side data -----
 
@@ -572,16 +596,47 @@ export default function OfficeExpensePage() {
   const crProblem = !isViewMode && chartReady && !!paymentMethod && !crAccount;
   const showAdvanced = showDebitEdit || drProblem || crProblem;
 
+  const departmentOptions = useMemo(
+    () => headGroups.map((g) => ({
+      value: String(g.id),
+      label: g.name,
+      group: g.underId ? (headGroups.find((p) => String(p.id) === String(g.underId))?.name || '') : '',
+    })),
+    [headGroups],
+  );
+
+  const departmentName =
+    headGroups.find((g) => String(g.id) === String(departmentId))?.name || '';
+
   const headOptions = useMemo(() => {
     const opts = [];
-    budgetCategories.filter((c) => !c.parentId).forEach((top) => {
-      opts.push({ value: String(top.id), label: top.name, group: top.name });
-      budgetCategories.filter((c) => c.parentId === top.id).forEach((sub) => {
-        opts.push({ value: String(sub.id), label: sub.name, group: top.name, child: true });
+    const visible = budgetCategories.filter((c) =>
+      categoryBelongsToDepartment(c, departmentId, headGroups, accounts),
+    );
+    visible.filter((c) => !c.parentId).forEach((top) => {
+      const dept = departmentIdForCategory(top, accounts);
+      const groupName = headGroups.find((g) => String(g.id) === String(dept))?.name || top.name;
+      opts.push({ value: String(top.id), label: top.name, group: groupName });
+      visible.filter((c) => c.parentId === top.id).forEach((sub) => {
+        opts.push({ value: String(sub.id), label: sub.name, group: groupName, child: true });
       });
     });
+    visible.filter((c) => c.parentId && !visible.some((top) => top.id === c.parentId)).forEach((sub) => {
+      opts.push({ value: String(sub.id), label: sub.name });
+    });
     return opts;
-  }, [budgetCategories]);
+  }, [budgetCategories, departmentId, headGroups, accounts]);
+
+  const projectOptions = useMemo(
+    () => [
+      { value: 'head-office', label: 'Head Office' },
+      ...projects.map((p) => ({ value: String(p.id), label: p.name })),
+    ],
+    [projects],
+  );
+  const projectName = projectId
+    ? (projects.find((p) => String(p.id) === String(projectId))?.name || 'Project')
+    : 'Head Office';
 
   const accountOptions = useMemo(
     () => accounts.map((a) => ({ value: a.name, label: a.name })),
@@ -640,6 +695,8 @@ export default function OfficeExpensePage() {
     setAttachmentFile(null);
     setFileKey((k) => k + 1);
     setBudgetCategory('');
+    setDepartmentId('');
+    setProjectId('');
     setDrAccount('');
     setDrSource('');
     setDrMissing('');
@@ -648,8 +705,27 @@ export default function OfficeExpensePage() {
     setFieldErrors({});
   }
 
+  function handleDepartmentChange(value) {
+    setDepartmentId(value);
+    if (budgetCategory) {
+      const category = budgetCategories.find((c) => String(c.id) === String(budgetCategory));
+      if (category && value && !categoryBelongsToDepartment(category, value, headGroups, accounts)) {
+        setBudgetCategory('');
+        if (!isEdit) {
+          setDrAccount('');
+          setDrSource('');
+          setDrMissing('');
+          setDrTouched(false);
+        }
+      }
+    }
+  }
+
   function handleCategoryChange(value) {
     setBudgetCategory(value);
+    const category = budgetCategories.find((c) => String(c.id) === String(value));
+    const nextDepartment = departmentIdForCategory(category, accounts);
+    if (nextDepartment) setDepartmentId(nextDepartment);
     if (!isEdit) {
       // New category -> let its default debit account take over
       setDrAccount('');
@@ -659,12 +735,75 @@ export default function OfficeExpensePage() {
     }
   }
 
+  async function handleCreateDepartmentInline(name) {
+    const clean = String(name || '').trim();
+    if (!clean) {
+      setFieldErrors((prev) => ({ ...prev, department: 'Enter a name for the new department.' }));
+      return;
+    }
+    setCreatingHead(true);
+    setError('');
+    try {
+      const created = await createOfficeExpenseGroup({
+        name: clean,
+        underId: departmentId || defaultHeadGroupId || undefined,
+      });
+      const data = await getOfficeExpenseHeadGroups();
+      const groups = Array.isArray(data?.groups) ? data.groups : [];
+      setHeadGroups(groups);
+      if (created?.id) setDepartmentId(String(created.id));
+      clearErr('department');
+      setNotice(`"${created?.name || clean}" is saved as a department.`);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Could not create that department.');
+      throw err;
+    } finally {
+      setCreatingHead(false);
+    }
+  }
+
+  async function handleCreateCategoryInline(name) {
+    const clean = String(name || '').trim();
+    if (!departmentId) {
+      setFieldErrors((prev) => ({ ...prev, department: 'Choose a department before creating a category.' }));
+      throw new Error('Choose a department first');
+    }
+    if (!clean) {
+      setFieldErrors((prev) => ({ ...prev, head: 'Enter a name for the new expense category.' }));
+      throw new Error('Category name required');
+    }
+    setCreatingHead(true);
+    setError('');
+    try {
+      const created = await createOfficeExpenseHead({
+        name: clean,
+        chartOfGroupId: departmentId,
+      });
+      const [categories, chart, groupData] = await Promise.all([
+        getBudgetCategories(),
+        getChartOfAccounts(),
+        getOfficeExpenseHeadGroups(),
+      ]);
+      setBudgetCategories(Array.isArray(categories) ? categories : []);
+      setAccounts(chart?.data ?? chart ?? []);
+      setHeadGroups(Array.isArray(groupData?.groups) ? groupData.groups : []);
+      if (created?.id) handleCategoryChange(String(created.id));
+      clearErr('head');
+      setNotice(`"${created?.name || clean}" is ready to use as an expense category.`);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Could not create that expense category.');
+      throw err;
+    } finally {
+      setCreatingHead(false);
+    }
+  }
+
   function openHeadCreate(prefill) {
     setHeadCreateOpen(true);
     setCreatingGroup(false);
     setNewHeadName(String(prefill || '').trim());
     setNewGroupName('');
-    setNewHeadGroupId(defaultHeadGroupId || (headGroups[0] ? String(headGroups[0].id) : ''));
+    setNewHeadGroupId(departmentId || defaultHeadGroupId || (headGroups[0] ? String(headGroups[0].id) : ''));
     setError('');
   }
 
@@ -688,7 +827,8 @@ export default function OfficeExpensePage() {
       setCreatingGroup(false);
       setNewGroupName('');
       clearErr('head');
-      setNotice(`"${created?.name || clean}" is saved in Chart of Groups.`);
+      setNotice(`"${created?.name || clean}" is saved as a department.`);
+      if (created?.id) setDepartmentId(String(created.id));
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Could not create that expense group.');
     } finally {
@@ -700,7 +840,7 @@ export default function OfficeExpensePage() {
     e?.preventDefault?.();
     const clean = newHeadName.trim();
     if (!clean) {
-      setFieldErrors((prev) => ({ ...prev, head: 'Enter a name for the new expense head.' }));
+      setFieldErrors((prev) => ({ ...prev, head: 'Enter a name for the new expense category.' }));
       return;
     }
     setCreatingHead(true);
@@ -708,7 +848,7 @@ export default function OfficeExpensePage() {
     try {
       const created = await createOfficeExpenseHead({
         name: clean,
-        chartOfGroupId: newHeadGroupId || defaultHeadGroupId || undefined,
+        chartOfGroupId: newHeadGroupId || departmentId || defaultHeadGroupId || undefined,
       });
       const [categories, chart, groupData] = await Promise.all([
         getBudgetCategories(),
@@ -718,13 +858,14 @@ export default function OfficeExpensePage() {
       setBudgetCategories(Array.isArray(categories) ? categories : []);
       setAccounts(chart?.data ?? chart ?? []);
       setHeadGroups(Array.isArray(groupData?.groups) ? groupData.groups : []);
+      if (newHeadGroupId) setDepartmentId(String(newHeadGroupId));
       if (created?.id) handleCategoryChange(String(created.id));
       clearErr('head');
       setHeadCreateOpen(false);
       setNewHeadName('');
-      setNotice(`"${created?.name || clean}" is ready to use as an office expense head.`);
+      setNotice(`"${created?.name || clean}" is ready to use as an expense category.`);
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Could not create that expense head.');
+      setError(err.response?.data?.message || err.message || 'Could not create that expense category.');
     } finally {
       setCreatingHead(false);
     }
@@ -746,13 +887,14 @@ export default function OfficeExpensePage() {
     setNotice('');
 
     const errs = {};
-    if (!budgetCategory) errs.head = 'Choose an expense head.';
+    if (!departmentId) errs.department = 'Choose a department.';
+    if (!budgetCategory) errs.head = 'Choose an expense category.';
     if (!title.trim()) errs.title = 'Write a short description.';
     if (!(amt > 0)) errs.amount = 'Enter an amount greater than 0.';
     if (sameAccount) {
       errs.accounts = 'The expense account and paid-from account must be different. Change one in Advanced.';
     } else if (!drAccount) {
-      errs.accounts = 'Choose an expense account in Advanced. This head has none that is in Chart of Accounts.';
+      errs.accounts = 'Choose an expense account in Advanced. This category has none that is in Chart of Accounts.';
     } else if (!crAccount) {
       errs.accounts = 'Choose the account the money is paid from in Advanced.';
     } else if (accounts.length > 0 && !chartName(accounts, drAccount)) {
@@ -761,7 +903,7 @@ export default function OfficeExpensePage() {
       errs.accounts = `Paid-from account "${crAccount}" is not in Chart of Accounts. Choose one in Advanced.`;
     }
     setFieldErrors(errs);
-    const firstKey = ['head', 'title', 'amount', 'accounts'].find((k) => errs[k]);
+    const firstKey = ['department', 'head', 'title', 'amount', 'accounts'].find((k) => errs[k]);
     if (firstKey) {
       if (firstKey === 'accounts') setShowDebitEdit(true);
       window.setTimeout(() => {
@@ -784,6 +926,7 @@ export default function OfficeExpensePage() {
         billNo: billNo.trim(),
         paymentMethod,
         paymentRef: paymentRef.trim(),
+        projectId: projectId || '',
         attachmentFile,
       };
       const result = isEdit
@@ -1003,9 +1146,11 @@ export default function OfficeExpensePage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 border-b border-stone-100 p-4 md:grid-cols-4 md:p-5">
+              <div className="grid grid-cols-2 gap-3 border-b border-stone-100 p-4 md:grid-cols-3 md:p-5">
                 <FactTile label="Total paid" value={`৳ ${money(amount)}`} hint={words} />
-                <FactTile label="Expense head" value={budgetCategoryName} accent />
+                <FactTile label="Department" value={departmentName || '—'} />
+                <FactTile label="Expense category" value={budgetCategoryName} accent />
+                <FactTile label="Project / Cost center" value={projectName} />
                 <FactTile label="Paid method" value={paymentMethod || 'Cash'} hint={crAccount} />
                 <FactTile label="Paid to" value={paidTo || '-'} hint={billNo ? `Bill #${billNo}` : ''} />
               </div>
@@ -1064,19 +1209,18 @@ export default function OfficeExpensePage() {
               <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
                 <div className={`${cardClass} lg:col-span-8`}>
                   <section className="px-5 py-6 sm:px-7">
-                    <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-3">
-                      <Field label="Expense head" required anchor="head" error={fieldErrors.head}>
-                        <Picker
-                          value={budgetCategory}
-                          onChange={(value) => { handleCategoryChange(value); clearErr('head'); }}
-                          options={headOptions}
-                          placeholder="Select expense head"
-                          invalid={!!fieldErrors.head}
-                          createLabel="+ Create new head"
-                          onStartCreate={openHeadCreate}
-                        />
-                      </Field>
-                      <Field label="Date">
+                    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h2 className="text-base font-semibold text-slate-950">New Expense Entry</h2>
+                        <p className="mt-0.5 text-xs text-slate-500">Date, amount, department, category, project, and how it was paid.</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[11px] font-medium text-slate-500">Voucher no.</p>
+                        <p className="font-mono text-sm font-semibold text-slate-800">{reference || '—'}</p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2">
+                      <Field label="Expense date">
                         <input
                           type="date"
                           value={date}
@@ -1084,128 +1228,7 @@ export default function OfficeExpensePage() {
                           className={inputClass}
                         />
                       </Field>
-                      <div>
-                        <p className={labelClass}>Voucher no.</p>
-                        <p className="flex h-11 items-center rounded-lg border border-stone-200 bg-stone-50 px-3.5 font-mono text-sm text-slate-700">
-                          {reference || '—'}
-                        </p>
-                      </div>
-                    </div>
-                    {headCreateOpen && (
-                      <div className="mt-4 rounded-lg border border-stone-200 bg-stone-50 p-3.5">
-                        <p className="mb-2 text-[12px] font-medium text-slate-600">New expense head</p>
-                        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                          <input
-                            value={newHeadName}
-                            onChange={(e) => setNewHeadName(e.target.value)}
-                            placeholder="Head name"
-                            autoComplete="off"
-                            className={inputClass}
-                          />
-                          <select
-                            value={newHeadGroupId}
-                            onChange={(e) => setNewHeadGroupId(e.target.value)}
-                            className={inputClass}
-                          >
-                            <option value="">Select expense group</option>
-                            {headGroups.map((g) => (
-                              <option key={g.id} value={g.id}>{g.name}</option>
-                            ))}
-                          </select>
-                        </div>
-                        {creatingGroup ? (
-                          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                            <input
-                              value={newGroupName}
-                              onChange={(e) => setNewGroupName(e.target.value)}
-                              placeholder="New group name"
-                              autoComplete="off"
-                              className={`${inputClass} min-w-0 sm:flex-1`}
-                            />
-                            <button
-                              type="button"
-                              onClick={handleCreateGroup}
-                              disabled={creatingHead || !newGroupName.trim()}
-                              className={btnPrimary}
-                            >
-                              {creatingHead ? 'Saving…' : 'Save group'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => { setCreatingGroup(false); setNewGroupName(''); }}
-                              className={btnOutline}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setCreatingGroup(true)}
-                            className="mt-2 text-[12px] font-semibold text-forest hover:underline"
-                          >
-                            + Create new group
-                          </button>
-                        )}
-                        <div className="mt-3 flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={handleCreateHead}
-                            disabled={creatingHead || !newHeadName.trim()}
-                            className={btnPrimary}
-                          >
-                            {creatingHead ? 'Saving…' : 'Add head'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => { setHeadCreateOpen(false); setCreatingGroup(false); }}
-                            className={btnOutline}
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                        <p className="mt-2 text-[11px] text-slate-500">
-                          Saved in Chart of Accounts under the selected group, with a unique code assigned automatically.
-                        </p>
-                      </div>
-                    )}
-                    <Field label="Paid to" className="mt-5">
-                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
-                        <input
-                          value={paidTo}
-                          onChange={(e) => setPaidTo(e.target.value)}
-                          className={`${inputClass} min-w-0 w-full sm:flex-1`}
-                          placeholder="Vendor, contractor, or person"
-                          autoComplete="off"
-                        />
-                        <VendorSideDropdown
-                          value={selectedVendorId}
-                          options={vendorOptions}
-                          onSelect={(vendorId) => {
-                            const vendor = vendors.find((v) => String(v.id ?? v._id) === String(vendorId));
-                            if (vendor?.name) setPaidTo(vendor.name);
-                          }}
-                        />
-                      </div>
-                    </Field>
-                  </section>
-
-                  <section className="border-t border-stone-100 px-5 py-6 sm:px-7">
-                    <Field label="Description" required anchor="title" error={fieldErrors.title}>
-                      <textarea
-                        value={title}
-                        onChange={(e) => { setTitle(e.target.value); clearErr('title'); }}
-                        maxLength={255}
-                        rows={3}
-                        className={`${inputClass} h-auto min-h-[5.5rem] resize-none py-3 ${fieldErrors.title ? 'border-rose-300' : ''}`}
-                        placeholder="e.g. Monthly electricity bill for head office"
-                      />
-                    </Field>
-                  </section>
-
-                  <section className="border-t border-stone-100 px-5 py-6 sm:px-7">
-                    <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2">
-                      <Field label="Amount (৳)" required anchor="amount" error={fieldErrors.amount}>
+                      <Field label="Expense amount (৳)" required anchor="amount" error={fieldErrors.amount}>
                         <div className="relative">
                           <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">৳</span>
                           <input
@@ -1219,6 +1242,38 @@ export default function OfficeExpensePage() {
                             className={`${inputClass} pl-8 font-semibold tabular-nums text-slate-950 ${fieldErrors.amount ? 'border-rose-300' : ''}`}
                           />
                         </div>
+                      </Field>
+                      <Field label="Department" required anchor="department" error={fieldErrors.department}>
+                        <Picker
+                          value={departmentId}
+                          onChange={(value) => { handleDepartmentChange(value); clearErr('department'); }}
+                          options={departmentOptions}
+                          placeholder="Select department"
+                          invalid={!!fieldErrors.department}
+                          createLabel="+ Create new"
+                          creating={creatingHead}
+                          onCreate={handleCreateDepartmentInline}
+                        />
+                      </Field>
+                      <Field label="Expense category" required anchor="head" error={fieldErrors.head}>
+                        <Picker
+                          value={budgetCategory}
+                          onChange={(value) => { handleCategoryChange(value); clearErr('head'); }}
+                          options={headOptions}
+                          placeholder={departmentId ? 'Select expense category' : 'Select a category or department'}
+                          invalid={!!fieldErrors.head}
+                          createLabel="+ Create new"
+                          creating={creatingHead}
+                          onCreate={handleCreateCategoryInline}
+                        />
+                      </Field>
+                      <Field label="Project / Cost center">
+                        <Picker
+                          value={projectId || 'head-office'}
+                          onChange={(value) => setProjectId(!value || value === 'head-office' ? '' : value)}
+                          options={projectOptions}
+                          placeholder="Head Office"
+                        />
                       </Field>
                       <Field label="Payment method">
                         <div className="grid grid-cols-3 gap-2">
@@ -1244,13 +1299,36 @@ export default function OfficeExpensePage() {
                           })}
                         </div>
                       </Field>
-                      {words && (
-                        <p className="text-xs text-slate-500 md:col-span-2">
-                          <span className="font-medium text-slate-600">In words:</span> {words}
-                        </p>
-                      )}
+                    </div>
+                    <div className="mt-5 grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2">
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <p className="text-[13px] font-medium text-slate-700">{creditLabel} (paid from)</p>
+                          {filteredByMethod && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAllCredit((v) => !v)}
+                              className="text-[11px] font-medium text-forest hover:underline"
+                            >
+                              {showAllCredit ? 'Filter by method' : 'Show all accounts'}
+                            </button>
+                          )}
+                        </div>
+                        <Picker
+                          value={crAccount}
+                          onChange={(value) => { setCrAccount(value); clearErr('accounts'); }}
+                          options={creditPickerOptions}
+                          placeholder="Select account"
+                          invalid={!!fieldErrors.accounts}
+                        />
+                        {creditIsDefault && (
+                          <p className="mt-1 text-[11px] font-medium text-forest">
+                            Default {paymentMethod.toLowerCase()} account.
+                          </p>
+                        )}
+                      </div>
                       {needsRef && (
-                        <Field label={paymentMethod === 'Cheque' ? 'Cheque leaf number' : 'Transaction ref / ID'} className="md:col-span-2">
+                        <Field label={paymentMethod === 'Cheque' ? 'Cheque leaf number' : 'Transaction ref / ID'}>
                           <input
                             value={paymentRef}
                             onChange={(e) => setPaymentRef(e.target.value)}
@@ -1259,28 +1337,141 @@ export default function OfficeExpensePage() {
                           />
                         </Field>
                       )}
+                      {words && (
+                        <p className="text-xs text-slate-500 md:col-span-2">
+                          <span className="font-medium text-slate-600">In words:</span> {words}
+                        </p>
+                      )}
                       <div className="md:col-span-2">
                         <BudgetMeter info={budgetInfo} amount={amt} />
                       </div>
                     </div>
+                    {headCreateOpen && (
+                      <div className="mt-4 rounded-lg border border-stone-200 bg-stone-50 p-3.5">
+                        <p className="mb-2 text-[12px] font-medium text-slate-600">New expense category</p>
+                        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                          <input
+                            value={newHeadName}
+                            onChange={(e) => setNewHeadName(e.target.value)}
+                            placeholder="Category name"
+                            autoComplete="off"
+                            className={inputClass}
+                          />
+                          <select
+                            value={newHeadGroupId}
+                            onChange={(e) => setNewHeadGroupId(e.target.value)}
+                            className={inputClass}
+                          >
+                            <option value="">Select department</option>
+                            {headGroups.map((g) => (
+                              <option key={g.id} value={g.id}>{g.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                        {creatingGroup ? (
+                          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                            <input
+                              value={newGroupName}
+                              onChange={(e) => setNewGroupName(e.target.value)}
+                              placeholder="New department name"
+                              autoComplete="off"
+                              className={`${inputClass} min-w-0 sm:flex-1`}
+                            />
+                            <button
+                              type="button"
+                              onClick={handleCreateGroup}
+                              disabled={creatingHead || !newGroupName.trim()}
+                              className={btnPrimary}
+                            >
+                              {creatingHead ? 'Saving…' : 'Save department'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setCreatingGroup(false); setNewGroupName(''); }}
+                              className={btnOutline}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setCreatingGroup(true)}
+                            className="mt-2 text-[12px] font-semibold text-forest hover:underline"
+                          >
+                            + Create new department
+                          </button>
+                        )}
+                        <div className="mt-3 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleCreateHead}
+                            disabled={creatingHead || !newHeadName.trim()}
+                            className={btnPrimary}
+                          >
+                            {creatingHead ? 'Saving…' : 'Add category'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setHeadCreateOpen(false); setCreatingGroup(false); }}
+                            className={btnOutline}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                        <p className="mt-2 text-[11px] text-slate-500">
+                          Saved in Chart of Accounts under the selected department, with a unique code assigned automatically.
+                        </p>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openHeadCreate('')}
+                      className="mt-3 text-[12px] font-semibold text-forest hover:underline"
+                    >
+                      Create category under another department
+                    </button>
                   </section>
 
                   <section className="border-t border-stone-100 px-5 py-6 sm:px-7">
-                    <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2">
-                      <Field label="Bill / invoice no.">
+                    <div className="mb-5">
+                      <h2 className="text-base font-semibold text-slate-950">Supporting Information</h2>
+                      <p className="mt-0.5 text-xs text-slate-500">Vendor, bill number, description, and the receipt file.</p>
+                    </div>
+                    <Field label="Paid to / Vendor">
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
+                        <input
+                          value={paidTo}
+                          onChange={(e) => setPaidTo(e.target.value)}
+                          className={`${inputClass} min-w-0 w-full sm:flex-1`}
+                          placeholder="Supplier / person name"
+                          autoComplete="off"
+                        />
+                        <VendorSideDropdown
+                          value={selectedVendorId}
+                          options={vendorOptions}
+                          onSelect={(vendorId) => {
+                            const vendor = vendors.find((v) => String(v.id ?? v._id) === String(vendorId));
+                            if (vendor?.name) setPaidTo(vendor.name);
+                          }}
+                        />
+                      </div>
+                    </Field>
+                    <div className="mt-5 grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2">
+                      <Field label="Bill / Invoice number">
                         <input
                           value={billNo}
                           onChange={(e) => setBillNo(e.target.value)}
                           className={inputClass}
-                          placeholder="e.g. INV-2026-081"
+                          placeholder="Bill reference number"
                         />
                       </Field>
                       <div>
-                        <p className={labelClass}>Receipt / bill</p>
+                        <p className={labelClass}>Bill, invoice, or money receipt</p>
                         <label className="flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-stone-300 px-3.5 transition-colors hover:border-forest hover:bg-forest-50/50">
                           <Paperclip size={15} className="shrink-0 text-slate-400" />
                           <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
-                            {attachmentFile ? 'Replace file' : 'Upload receipt or bill'}
+                            {attachmentFile ? 'Replace file' : 'Upload image or PDF'}
                           </span>
                           <span className="shrink-0 text-[11px] text-slate-400">JPG, PNG, PDF</span>
                           <input
@@ -1320,13 +1511,23 @@ export default function OfficeExpensePage() {
                         )}
                       </div>
                     </div>
+                    <Field label="Description" required anchor="title" error={fieldErrors.title} className="mt-5">
+                      <textarea
+                        value={title}
+                        onChange={(e) => { setTitle(e.target.value); clearErr('title'); }}
+                        maxLength={255}
+                        rows={3}
+                        className={`${inputClass} h-auto min-h-[5.5rem] resize-none py-3 ${fieldErrors.title ? 'border-rose-300' : ''}`}
+                        placeholder="Write a short description of this expense"
+                      />
+                    </Field>
                   </section>
 
                   <section id="oe-field-accounts" className="border-t border-stone-100 px-5 py-6 sm:px-7">
                     <div className="mb-4 flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h2 className="text-sm font-semibold text-slate-900">Accounting</h2>
-                        <p className="mt-0.5 text-xs text-slate-500">Filled automatically from the expense head and payment method.</p>
+                        <p className="mt-0.5 text-xs text-slate-500">Filled automatically from the expense category and payment method.</p>
                       </div>
                       <button
                         type="button"
@@ -1351,7 +1552,7 @@ export default function OfficeExpensePage() {
                       </div>
                     ) : (
                       !drProblem && !crProblem && (
-                        <p className="text-sm text-slate-500">Pick an expense head and the accounts will show here.</p>
+                        <p className="text-sm text-slate-500">Pick an expense category and the accounts will show here.</p>
                       )
                     )}
 
@@ -1451,7 +1652,9 @@ export default function OfficeExpensePage() {
                     </p>
                     {words && <p className="mt-1.5 text-xs leading-snug text-slate-500">{words}</p>}
                     <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4">
-                      <PreviewFact label="Head" value={budgetCategory ? budgetCategoryName : '—'} />
+                      <PreviewFact label="Department" value={departmentName || '—'} />
+                      <PreviewFact label="Category" value={budgetCategory ? budgetCategoryName : '—'} />
+                      <PreviewFact label="Project" value={projectName} />
                       <PreviewFact label="Paid to" value={paidTo || '—'} />
                       <PreviewFact label="Method" value={paymentMethod || '—'} />
                       <PreviewFact label="Date" value={fmtInputDate(date)} />
@@ -1576,7 +1779,7 @@ export default function OfficeExpensePage() {
                         </p>
                       </>
                     ) : (
-                      <p className="text-slate-500">Choose an expense head and enter an amount to see the entry.</p>
+                      <p className="text-slate-500">Choose an expense category and enter an amount to see the entry.</p>
                     )}
                     {drSource === 'default' && (
                       <p className="text-emerald-700">Expense account filled from the head's default.</p>
@@ -1634,7 +1837,7 @@ export default function OfficeExpensePage() {
                     <input type="date" value={listTo} onChange={(e) => setListTo(e.target.value)} className={filterInput} />
                   </label>
                   <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-slate-500">Expense head</span>
+                    <span className="mb-1 block text-[11px] font-medium text-slate-500">Expense category</span>
                     <select value={listCategory} onChange={(e) => setListCategory(e.target.value)} className={filterInput}>
                       <option value="">All</option>
                       {listCategoryOptions.map((c) => (
@@ -1678,7 +1881,7 @@ export default function OfficeExpensePage() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium text-slate-900">{r.budgetCategory?.name || '—'}</p>
-                          <p className="truncate text-xs text-slate-500">{r.paidTo || r.title || '—'}</p>
+                          <p className="truncate text-xs text-slate-500">{r.departmentName || departmentNameForExpense(r, accounts, headGroups) || '—'}{r.paidTo ? ` · ${r.paidTo}` : ''}</p>
                         </div>
                         <p className="shrink-0 text-sm font-semibold tabular-nums text-slate-950">৳ {money0(r.amount)}</p>
                       </div>
@@ -1703,7 +1906,8 @@ export default function OfficeExpensePage() {
                     <tr className="border-b border-stone-100 bg-stone-50/80 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                       <th className="px-4 py-2.5 font-semibold">#</th>
                       <th className="px-4 py-2.5 font-semibold">Date</th>
-                      <th className="px-4 py-2.5 font-semibold">Expense head</th>
+                      <th className="px-4 py-2.5 font-semibold">Department</th>
+                      <th className="px-4 py-2.5 font-semibold">Category</th>
                       <th className="px-4 py-2.5 font-semibold">Paid to</th>
                       <th className="px-4 py-2.5 text-right font-semibold">Amount (৳)</th>
                       <th className="px-4 py-2.5 font-semibold">Method</th>
@@ -1715,17 +1919,18 @@ export default function OfficeExpensePage() {
                   <tbody className="divide-y divide-stone-100">
                     {listLoading ? (
                       <tr>
-                        <td colSpan={9} className="py-10 text-center text-xs text-slate-400">Loading expenses...</td>
+                        <td colSpan={10} className="py-10 text-center text-xs text-slate-400">Loading expenses...</td>
                       </tr>
                     ) : filteredList.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="py-10 text-center text-xs text-slate-400">No expenses found for this period.</td>
+                        <td colSpan={10} className="py-10 text-center text-xs text-slate-400">No expenses found for this period.</td>
                       </tr>
                     ) : (
                       filteredList.slice(0, LIST_PREVIEW_ROWS).map((r, i) => (
                         <tr key={r.id} className="transition hover:bg-stone-50/80">
                           <td className="px-4 py-2.5 tabular-nums text-slate-400">{i + 1}</td>
                           <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">{fmtDate(r.date)}</td>
+                          <td className="px-4 py-2.5 text-slate-600">{r.departmentName || departmentNameForExpense(r, accounts, headGroups) || '—'}</td>
                           <td className="px-4 py-2.5 text-slate-800">{r.budgetCategory?.name || '—'}</td>
                           <td className="px-4 py-2.5 text-slate-600">{r.paidTo || '—'}</td>
                           <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-950">{money0(r.amount)}</td>
@@ -2135,7 +2340,7 @@ function Picker({
                         submitCreate(e);
                       }
                     }}
-                    placeholder="New head name"
+                    placeholder="New name"
                     autoComplete="off"
                     className="h-9 min-w-0 flex-1 rounded-md border border-stone-200 px-2.5 text-sm outline-none focus:border-forest/40 focus:ring-4 focus:ring-forest/10"
                   />

@@ -514,7 +514,7 @@ export default function PaymentVoucherPage() {
         <form onSubmit={handleQuickAddSubmit}>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium mb-1">Chart of Group</label>
+              <label className="block text-sm font-medium mb-1">Department</label>
               <select
                 required
                 value={quickAddForm.chartOfGroup}

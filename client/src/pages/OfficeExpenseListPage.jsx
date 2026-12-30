@@ -382,7 +382,7 @@ export default function OfficeExpenseListPage() {
   const hasActiveFilters = !!(search || fromDate || toDate || categoryFilter || statusFilter !== 'all');
 
   async function exportCsv() {
-    const headers = ['Date', 'Reference', 'Title', 'Category', 'Spent On', 'Paid From', 'Amount', 'Status', 'Added By'];
+    const headers = ['Date', 'Reference', 'Title', 'Department', 'Category', 'Spent On', 'Paid From', 'Amount', 'Status', 'Added By'];
     // A server page holds only one page of rows - export the whole period.
     let source = filteredRows;
     if (serverPage) {
@@ -394,7 +394,7 @@ export default function OfficeExpenseListPage() {
       }
     }
     const dataRows = source.map((item) => [
-      formatDate(item.date), textValue(item.reference), textValue(item.title), textValue(item.budgetCategory),
+      formatDate(item.date), textValue(item.reference), textValue(item.title), textValue(item.departmentName), textValue(item.budgetCategory),
       textValue(item.drAccount), textValue(item.crAccount), Number(item.amount || 0), textValue(item.status), textValue(item.addedBy),
     ]);
     const csv = [headers, ...dataRows]
@@ -642,7 +642,8 @@ export default function OfficeExpenseListPage() {
                 <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   <th className="py-3.5 px-4">Date</th>
                   <th className="py-3.5 px-4">Expense Details</th>
-                  <th className="py-3.5 px-4">Budget Category</th>
+                  <th className="py-3.5 px-4">Department</th>
+                  <th className="py-3.5 px-4">Category</th>
                   <th className="py-3.5 px-4">Spent on / Paid from</th>
                   <th className="py-3.5 px-4 text-right">Disbursement</th>
                   <th className="py-3.5 px-4 text-center">Status</th>
@@ -758,8 +759,16 @@ export default function OfficeExpenseListPage() {
                     <p className="text-xs font-semibold text-slate-800 mt-0.5">{formatDate(viewing.date)}</p>
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[10px] text-slate-400 uppercase font-medium">Department</span>
+                    <p className="text-xs font-semibold text-slate-800 mt-0.5 truncate">{textValue(viewing.departmentName)}</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
                     <span className="text-[10px] text-slate-400 uppercase font-medium">Category</span>
                     <p className="text-xs font-semibold text-slate-800 mt-0.5 truncate">{textValue(viewing.budgetCategory)}</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[10px] text-slate-400 uppercase font-medium">Project</span>
+                    <p className="text-xs font-semibold text-slate-800 mt-0.5 truncate">{textValue(viewing.projectName || 'Head Office')}</p>
                   </div>
                 </div>
               </div>
@@ -996,6 +1005,10 @@ function ExpenseRow({ item, isAdmin, isAccountant, updating, onView, onEdit, onD
         </div>
       </td>
 
+      <td className="py-3.5 px-4 whitespace-nowrap text-xs text-slate-700">
+        {textValue(item.departmentName)}
+      </td>
+
       <td className="py-3.5 px-4 whitespace-nowrap">
         <span className={`inline-block text-[11px] font-medium px-2.5 py-0.5 rounded-md border ${categoryClass(category)}`}>
           {category}
@@ -1131,6 +1144,7 @@ function LoadingRows() {
       <td className="py-4 px-4"><div className="h-3 w-16 bg-slate-200/70 rounded" /></td>
       <td className="py-4 px-4"><div className="h-3 w-32 bg-slate-200/70 rounded" /></td>
       <td className="py-4 px-4"><div className="h-3 w-20 bg-slate-200/70 rounded" /></td>
+      <td className="py-4 px-4"><div className="h-3 w-20 bg-slate-200/70 rounded" /></td>
       <td className="py-4 px-4"><div className="h-3 w-24 bg-slate-200/70 rounded" /></td>
       <td className="py-4 px-4 text-right"><div className="h-3 w-16 bg-slate-200/70 rounded ml-auto" /></td>
       <td className="py-4 px-4 text-center"><div className="h-5 w-16 bg-slate-200/70 rounded-full mx-auto" /></td>
@@ -1143,7 +1157,7 @@ function LoadingRows() {
 function EmptyState({ hasFilters, periodLabel, onClear }) {
   return (
     <tr>
-      <td colSpan={8} className="py-16 px-4 text-center">
+      <td colSpan={9} className="py-16 px-4 text-center">
         <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mx-auto mb-3">
           <FileText size={20} />
         </div>
