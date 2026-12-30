@@ -12,6 +12,8 @@ import {
   Search,
   Bell,
   LayoutGrid,
+  PackageCheck,
+  History,
 } from 'lucide-react';
 import { getPortalUser, portalLogout } from '../api/portalAuth';
 import { PortalNotificationsProvider, usePortalNotifications } from '../context/PortalNotificationsContext';
@@ -53,6 +55,8 @@ const NAV_ITEMS = [
   { to: '/portal/employee/tasks', label: 'Tasks', icon: ListChecks, roles: ['employee'], badge: 'tasks' },
   { to: '/portal/employee/more', label: 'More', icon: LayoutGrid, roles: ['employee'], also: EMPLOYEE_MORE_ROUTES },
   { to: '/portal/requests', label: 'Requests', icon: MessageSquare, roles: ['customer'] },
+  { to: '/portal/site-manager/receive', label: 'Receive', icon: PackageCheck, roles: ['site_manager'] },
+  { to: '/portal/site-manager/history', label: 'History', icon: History, roles: ['site_manager'] },
 ];
 
 // Company logo. Falls back to the "T" tile if the image ever fails to load.
@@ -146,7 +150,7 @@ function PortalLayoutInner({ children }) {
                     <span className="font-bold text-slate-900 text-sm truncate">TRIKON</span>
                     {user?.role && (
                       <span className="text-[9px] font-semibold uppercase tracking-wide bg-slate-100 text-slate-500 rounded px-1.5 py-0.5 shrink-0">
-                        {user.role}
+                        {user.role === 'site_manager' ? 'Site Manager' : user.role}
                       </span>
                     )}
                   </div>

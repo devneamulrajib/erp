@@ -82,7 +82,7 @@ export default function PortalLogin() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-lg border border-slate-200 px-4 py-3 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-petrol-500/15 focus:border-petrol-500 transition placeholder:text-slate-400" placeholder="Email or Phone Number" />
+            <input type="text" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-lg border border-slate-200 px-4 py-3 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-petrol-500/15 focus:border-petrol-500 transition placeholder:text-slate-400" placeholder="Email, phone, or username" />
 
             <div className="relative">
               <input type={showPassword ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-lg border border-slate-200 px-4 py-3 pr-10 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-petrol-500/15 focus:border-petrol-500 transition placeholder:text-slate-400" placeholder="Password" />

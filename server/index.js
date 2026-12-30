@@ -232,7 +232,10 @@ app.use('/api/portal/properties', require('./routes/portalProperties'));
 app.use('/api/portal-requests', require('./routes/portalRequestAdmin'));
 app.use('/api/portal/employee', require('./routes/portalEmployee'));
 app.use('/api/portal/investor', require('./routes/portalInvestor'));
+app.use('/api/portal/site-manager', require('./routes/portalSiteManager'));
 app.use('/api/portal/notifications', require('./routes/portalNotifications'));
+app.use('/api/site-managers', require('./routes/siteManager'));
+app.use('/api/goods-receipts', require('./routes/goodsReceipt'));
 
 // 404 & global error handling
 app.use((req, res, next) => {

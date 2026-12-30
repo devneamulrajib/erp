@@ -48,9 +48,10 @@ async function loadStockSources() {
     PurchaseOrder, PurchaseOrderItem,
     MaterialUsage, MaterialUsageItem,
     StockTransfer, StockTransferItem,
+    GoodsReceipt, GoodsReceiptItem,
   } = require('../models/associations');
 
-  const [items, purchases, purchaseItems, orders, orderItems, usages, usageItems, transfers, transferItems] = await Promise.all([
+  const [items, purchases, purchaseItems, orders, orderItems, usages, usageItems, transfers, transferItems, receipts, receiptItems] = await Promise.all([
     Item.findAll({
       include: [{ model: Category, attributes: ['id', 'name'], required: false }],
     }),
@@ -62,16 +63,23 @@ async function loadStockSources() {
     MaterialUsageItem.findAll({ raw: true }).catch(() => []),
     StockTransfer.findAll({ raw: true }).catch(() => []),
     StockTransferItem.findAll({ raw: true }).catch(() => []),
+    GoodsReceipt.findAll({ raw: true }).catch(() => []),
+    GoodsReceiptItem.findAll({ raw: true }).catch(() => []),
   ]);
 
   const purchaseById = Object.fromEntries(purchases.map((p) => [p.id, p]));
   const orderById = Object.fromEntries(orders.map((p) => [p.id, p]));
   const usageById = Object.fromEntries(usages.map((p) => [p.id, p]));
   const transferById = Object.fromEntries(transfers.map((p) => [p.id, p]));
+  const receiptById = Object.fromEntries((receipts || []).map((p) => [p.id, p]));
+  const approvedReceiptPoIds = new Set(
+    (receipts || []).filter((r) => String(r.status) === 'Approved').map((r) => Number(r.purchaseOrderId)),
+  );
 
   return {
     items, purchaseById, purchaseItems, orderById, orderItems,
     usageById, usageItems, transferById, transferItems,
+    receiptById, receiptItems: receiptItems || [], approvedReceiptPoIds,
   };
 }
 
@@ -104,7 +112,9 @@ function collectMovements(src, itemId, { from, to, project } = {}) {
   for (const it of src.orderItems) {
     if (Number(it.itemId) !== Number(itemId)) continue;
     const parent = src.orderById[it.purchaseOrderId];
-    if (!parent || !poReceived(parent)) continue;
+    if (!parent) continue;
+    if (src.approvedReceiptPoIds && src.approvedReceiptPoIds.has(Number(parent.id))) continue;
+    if (!poReceived(parent)) continue;
     if (projectId && Number(parent.projectId) !== projectId) continue;
     const qty = orderedQty(it);
     const rate = rateOf(it, fallbackRate);
@@ -118,6 +128,30 @@ function collectMovements(src, itemId, { from, to, project } = {}) {
       rate,
       amount: qty * rate,
       note: 'Purchase order received',
+    });
+  }
+
+  for (const line of src.receiptItems || []) {
+    const receipt = src.receiptById?.[line.goodsReceiptId];
+    if (!receipt || String(receipt.status) !== 'Approved') continue;
+    const parent = src.orderById[receipt.purchaseOrderId];
+    const poItem = (src.orderItems || []).find((it) => Number(it.id) === Number(line.purchaseOrderItemId));
+    const lineItemId = poItem?.itemId || line.itemId;
+    if (Number(lineItemId) !== Number(itemId)) continue;
+    if (projectId && Number(receipt.projectId || parent?.projectId) !== projectId) continue;
+    const qty = Number(line.acceptedQty) || 0;
+    if (!qty) continue;
+    const rate = rateOf(line, fallbackRate);
+    moves.push({
+      date: ymd(receipt.receivedDate) || ymd(receipt.approvedAt) || ymd(receipt.createdAt),
+      type: 'grn',
+      direction: 'in',
+      code: receipt.code,
+      projectId: receipt.projectId || parent?.projectId || null,
+      qty,
+      rate,
+      amount: qty * rate,
+      note: 'Goods receipt accepted',
     });
   }
 

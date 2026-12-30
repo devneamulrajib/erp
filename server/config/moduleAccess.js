@@ -49,6 +49,8 @@ const API_MODULES = {
   '/assets': ['accounts'],
   '/purchase': ['inventory'],
   '/purchase-order': ['inventory'],
+  '/goods-receipts': ['inventory', 'accounts'],
+  '/site-managers': ['hrm', 'inventory', 'settings'],
   '/material-usage': ['inventory'],
   '/stock-transfer': ['inventory'],
   '/material-requisitions': ['requisition'],

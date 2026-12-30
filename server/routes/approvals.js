@@ -25,6 +25,10 @@ const {
   FundRequisitionApproval,
   EmployeeAdvance,
   Employee,
+  GoodsReceipt,
+  GoodsReceiptItem,
+  PurchaseOrder,
+  SiteManager,
 } = require('../models/associations');
 const T = require('../utils/dhakaTime');
 const sequelize = require('../config/db');
@@ -436,6 +440,54 @@ async function listApprovals({ status = 'pending', type } = {}) {
       }
     }
 
+    if (!type || type === 'GoodsReceipt') {
+      try {
+        const rows = await GoodsReceipt.findAll({
+          include: [
+            { model: GoodsReceiptItem, as: 'items' },
+            { model: PurchaseOrder, as: 'purchaseOrder', attributes: ['id', 'code'] },
+            { model: SiteManager, as: 'siteManager', attributes: ['id', 'name'] },
+            { model: Project, as: 'project', attributes: ['id', 'name'] },
+          ],
+          order: [['createdAt', 'DESC']],
+        });
+        rows.forEach((r) => {
+          const raw = String(r.status || 'Pending').toLowerCase();
+          const itemStatus = raw === 'approved' ? 'approved' : raw === 'rejected' ? 'rejected' : 'pending';
+          if (targetStatus === 'all' || itemStatus === targetStatus) {
+            const acceptedAmount = (r.items || []).reduce(
+              (sum, line) => sum + (Number(line.acceptedQty) || 0) * (Number(line.rate) || 0),
+              0,
+            );
+            results.push({
+              id: r.id,
+              requestType: 'GoodsReceipt',
+              typeLabel: 'Goods Receipt',
+              reference: r.code || `GRN-${r.id}`,
+              title: `${r.purchaseOrder?.code || 'PO'} goods receipt`,
+              category: r.project?.name || 'Goods receipt',
+              amount: acceptedAmount,
+              requestedBy: r.addedBy || r.siteManager?.name || 'Site Manager',
+              date: r.receivedDate || r.createdAt,
+              createdAt: r.createdAt,
+              updatedAt: r.updatedAt,
+              decidedAt: itemStatus === 'pending' ? null : (r.approvedAt || r.updatedAt),
+              status: itemStatus,
+              attachment: r.photo,
+              details: {
+                challanNo: r.challanNo,
+                vehicleNo: r.vehicleNo,
+                notes: r.notes,
+                reason: r.rejectReason,
+              },
+            });
+          }
+        });
+      } catch (err) {
+        console.error('Approvals fetch error (GoodsReceipt):', err.message);
+      }
+    }
+
     results.forEach((item) => {
       item.createdAt = item.createdAt || item.date;
       item.updatedAt = item.updatedAt || item.date;
@@ -729,6 +781,33 @@ router.post('/action', auth, requireAdmin, async (req, res) => {
         : `Item sale "${sale.code || sale.id}" was rejected by Admin. Reason: ${remarks || 'Not specified'}`;
       await safeNotify(null, notifType, notifMsg, 'Sale', sale.id);
       return res.json({ success: true, message: `Item sale ${action}` });
+    }
+
+    if (requestType === 'GoodsReceipt') {
+      const { applyApprovedReceipt } = require('../utils/grnService');
+      const row = await GoodsReceipt.findByPk(id);
+      if (!row) return res.status(404).json({ message: 'Record not found' });
+      if (row.status === 'Rejected' && action === 'approved') {
+        return res.status(400).json({ message: 'This goods receipt was rejected and cannot be approved' });
+      }
+      if (action === 'approved') {
+        row.status = 'Approved';
+        row.approvedBy = adminName;
+        row.approvedAt = new Date();
+        row.rejectReason = null;
+        await row.save();
+        await applyApprovedReceipt(row, adminName);
+      } else {
+        if (row.status === 'Approved') {
+          return res.status(400).json({ message: 'An approved goods receipt cannot be rejected here' });
+        }
+        row.status = 'Rejected';
+        row.rejectReason = String(remarks || 'Rejected by Admin').slice(0, 255);
+        row.approvedBy = adminName;
+        row.approvedAt = new Date();
+        await row.save();
+      }
+      return res.json({ success: true, message: `Goods receipt ${action}` });
     }
 
     if (requestType === 'MaterialRequisition') {

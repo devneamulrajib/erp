@@ -170,6 +170,7 @@ const SECTION_ROUTE_MAP = [
   ['/crm', ['crm']],
   ['/hrm-module/tasks', ['tasks', 'hrm']],
   ['/hrm-module/work-log', ['tasks', 'hrm']],
+  ['/hrm-module/site-managers', ['hrm', 'inventory', 'settings']],
   ['/hrm-module', ['hrm']],
   ['/investors', ['investors']],
   ['/investments', ['investors']],
