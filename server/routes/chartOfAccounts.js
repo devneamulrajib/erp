@@ -14,6 +14,15 @@ const {
   optionalText,
 } = require('../utils/customerChartGroup');
 const { syncOfficeHeadForAccount } = require('../utils/ensureOfficeExpenseHeads');
+const {
+  attachGroupTypes,
+  resolveGroupType,
+  resolveLedgerType,
+  canonicalSection,
+  normalizeIncomingType,
+} = require('../utils/coaTypes');
+const { BudgetCategory } = require('../models/associations');
+const { ensureAccountTypeColumn } = require('../utils/coaTypes');
 
 async function syncOfficeHead(account) {
   try {
@@ -59,6 +68,7 @@ const clashMessage = (clash) =>
 
 router.get('/', auth, async (req, res) => {
   try {
+    await ensureAccountTypeColumn();
     const { chartOfGroup, contactType, search } = req.query;
     const where = {};
     if (chartOfGroup) where.chartOfGroupId = chartOfGroup;
@@ -70,7 +80,26 @@ router.get('/', auth, async (req, res) => {
       include: [GROUP_INCLUDE],
       order: [['createdAt', 'DESC']],
     });
-    res.json(items);
+    const [groups, categories] = await Promise.all([
+      ChartOfGroup.findAll(),
+      BudgetCategory.findAll().catch(() => []),
+    ]);
+    const typedGroups = attachGroupTypes(groups, items, categories);
+    const groupMap = new Map(typedGroups.map((g) => [Number(g.id), g]));
+    res.json(items.map((item) => {
+      const plain = item.get({ plain: true });
+      const group = plain.chartOfGroupId != null ? groupMap.get(Number(plain.chartOfGroupId)) : null;
+      const groupType = group
+        ? { type: group.effectiveType, inherited: group.typeInherited, source: group.typeSource }
+        : resolveGroupType(plain.chartOfGroup, { groups, accounts: items, categories });
+      const ledgerType = resolveLedgerType(plain, groupType);
+      return {
+        ...plain,
+        chartOfGroup: group ? { ...plain.chartOfGroup, ...group } : plain.chartOfGroup,
+        effectiveType: ledgerType.type,
+        typeInherited: ledgerType.inherited,
+      };
+    }));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -111,6 +140,7 @@ router.post('/', auth, upload.single('image'), async (req, res) => {
     const {
       chartOfGroup, code, name, openingBalance, isDefault, contactType,
       mobile, email, nid, address, businessName, buyerReference, creditLimit, dueDate,
+      accountType, type: incomingType,
     } = req.body;
 
     const type = contactType || 'Others';
@@ -138,10 +168,20 @@ router.post('/', auth, upload.single('image'), async (req, res) => {
       ? await resolveCustomerChartGroupId(explicitGroupId(req.body) || chartOfGroup)
       : (chartOfGroup || null);
 
+    let resolvedType = canonicalSection(normalizeIncomingType(accountType || incomingType));
+    if (!resolvedType && chartOfGroupId) {
+      const group = await ChartOfGroup.findByPk(chartOfGroupId);
+      const groups = await ChartOfGroup.findAll();
+      const accounts = await ChartOfAccount.findAll();
+      resolvedType = canonicalSection(resolveGroupType(group, { groups, accounts, categories: [] }).type);
+    }
+    if (!resolvedType) resolvedType = type === 'Customer' ? 'Assets' : type === 'Supplier' ? 'Liability' : 'Expense';
+
     const created = await ChartOfAccount.create({
       chartOfGroupId,
       code: resolvedCode,
       name: String(name).trim().replace(/\s+/g, ' '),
+      accountType: resolvedType,
       openingBalance: optionalNumber(openingBalance, 0),
       isDefault: isDefault === 'true' || isDefault === true,
       contactType: type,
@@ -171,6 +211,7 @@ router.put('/:id', auth, upload.single('image'), async (req, res) => {
     const fields = [
       'code', 'name', 'openingBalance', 'isDefault', 'contactType',
       'mobile', 'email', 'nid', 'address', 'businessName', 'buyerReference', 'creditLimit', 'dueDate',
+      'accountType',
     ];
     // Renaming: block a name another account already uses. Saving with the
     // account's own current name always works (even if an old duplicate exists).
@@ -196,6 +237,14 @@ router.put('/:id', auth, upload.single('image'), async (req, res) => {
       item.chartOfGroupId = await resolveCustomerChartGroupId(null);
     }
     if (req.file) item.image = `/uploads/contacts/${req.file.filename}`;
+    const incomingType = canonicalSection(normalizeIncomingType(req.body.accountType || req.body.type));
+    if (incomingType) item.accountType = incomingType;
+    else if (!normalizeIncomingType(item.accountType)) {
+      const group = item.chartOfGroupId ? await ChartOfGroup.findByPk(item.chartOfGroupId) : null;
+      const groups = await ChartOfGroup.findAll();
+      const accounts = await ChartOfAccount.findAll();
+      item.accountType = canonicalSection(resolveGroupType(group, { groups, accounts, categories: [] }).type) || 'Expense';
+    }
 
     await item.save();
     const populated = await ChartOfAccount.findByPk(item.id, { include: [GROUP_INCLUDE] });

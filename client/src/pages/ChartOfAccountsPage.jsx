@@ -1,18 +1,22 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
 import Modal from '../components/Modal';
 import SelectColumnsDropdown from '../components/SelectColumnsDropdown';
-import { getChartOfGroupOptions } from '../api/chartOfGroup';
+import { getChartOfGroupOptions, getChartOfGroups } from '../api/chartOfGroup';
+import { getBudgetCategories } from '../api/budgetCategory';
 import {
   getChartOfAccounts, createChartOfAccount, updateChartOfAccount, deleteChartOfAccount,
 } from '../api/chartOfAccounts';
 import { Pencil, Trash2, Search, LayoutGrid, Plus } from 'lucide-react';
 import {
   findNamedRow,
-  accountTypeOf,
+  resolveLedgerType,
+  resolveGroupType,
   TYPE_BADGE,
   TYPE_LABEL,
+  TYPE_OPTIONS,
+  sectionForType,
 } from '../utils/accountNames';
 
 const COLUMNS = [
@@ -30,22 +34,26 @@ const ALL_VISIBLE = {
 };
 const CONTACT_TYPES = ['Others', 'Customer', 'Supplier'];
 const EMPTY_FORM = {
-  chartOfGroup: '', code: '', name: '', isDefault: false, contactType: 'Others',
+  chartOfGroup: '', code: '', name: '', isDefault: false, contactType: 'Others', type: 'expense',
 };
 const TYPE_FILTERS = ['all', 'asset', 'liability', 'equity', 'income', 'expense'];
 
-function TypeBadge({ type }) {
+function TypeBadge({ type, inherited }) {
   if (!type) return <span className="text-xs text-slate-400">—</span>;
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${TYPE_BADGE[type] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${TYPE_BADGE[type] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>
       {TYPE_LABEL[type] || type}
+      {inherited ? <span className="font-normal opacity-70">inherited</span> : null}
     </span>
   );
 }
 
 export default function ChartOfAccountsPage() {
   const [accounts, setAccounts] = useState([]);
+  const [groups, setGroups] = useState([]);
+  const [officeNames, setOfficeNames] = useState([]);
   const [groupOptions, setGroupOptions] = useState([]);
+  const clashTimer = useRef(null);
   const [groupFilter, setGroupFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -77,6 +85,10 @@ export default function ChartOfAccountsPage() {
 
   useEffect(() => {
     getChartOfGroupOptions().then((data) => setGroupOptions(Array.isArray(data) ? data : [])).catch(console.error);
+    getChartOfGroups().then((data) => setGroups(Array.isArray(data) ? data : [])).catch(() => setGroups([]));
+    getBudgetCategories().then((data) => {
+      setOfficeNames((Array.isArray(data) ? data : []).flatMap((row) => [row.name, row.defaultDrAccount].filter(Boolean)));
+    }).catch(() => setOfficeNames([]));
   }, []);
 
   useEffect(() => {
@@ -86,11 +98,11 @@ export default function ChartOfAccountsPage() {
   const typeCounts = useMemo(() => {
     const counts = { all: accounts.length, asset: 0, liability: 0, equity: 0, income: 0, expense: 0 };
     accounts.forEach((account) => {
-      const type = accountTypeOf(account.chartOfGroup?.section, account.chartOfGroup?.name);
+      const type = account.effectiveType || resolveLedgerType(account, groups, accounts, officeNames).type;
       if (counts[type] != null) counts[type] += 1;
     });
     return counts;
-  }, [accounts]);
+  }, [accounts, groups, officeNames]);
 
   function openAddModal() {
     setEditingId(null);
@@ -108,6 +120,7 @@ export default function ChartOfAccountsPage() {
       name: account.name || '',
       isDefault: !!account.isDefault,
       contactType: account.contactType || 'Others',
+      type: account.effectiveType || resolveLedgerType(account, groups, accounts, officeNames).type || 'expense',
     });
     setError('');
     setFormError('');
@@ -120,7 +133,7 @@ export default function ChartOfAccountsPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (!form.chartOfGroup || !form.code || !form.name) return;
+    if (!form.chartOfGroup || !form.code || !form.name || !form.type) return;
     const clash = findNamedRow(accounts, form.name, editingId);
     if (clash) {
       setFormError(`An account named ${clash.name} already exists`);
@@ -129,10 +142,11 @@ export default function ChartOfAccountsPage() {
     setSaving(true);
     setFormError('');
     try {
+      const payload = { ...form, accountType: sectionForType(form.type), type: form.type };
       if (editingId) {
-        await updateChartOfAccount(editingId, form);
+        await updateChartOfAccount(editingId, payload);
       } else {
-        await createChartOfAccount(form);
+        await createChartOfAccount(payload);
       }
       setModalOpen(false);
       await load();
@@ -160,7 +174,7 @@ export default function ChartOfAccountsPage() {
   const filteredRows = useMemo(() => {
     const q = search.toLowerCase();
     return accounts.filter((account) => {
-      const type = accountTypeOf(account.chartOfGroup?.section, account.chartOfGroup?.name);
+      const type = account.effectiveType || resolveLedgerType(account, groups, accounts, officeNames).type;
       if (typeFilter !== 'all' && type !== typeFilter) return false;
       return (
         account.name?.toLowerCase().includes(q)
@@ -168,7 +182,7 @@ export default function ChartOfAccountsPage() {
         || String(account.chartOfGroup?.name || '').toLowerCase().includes(q)
       );
     });
-  }, [accounts, search, typeFilter]);
+  }, [accounts, search, typeFilter, groups, officeNames]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const pagedRows = useMemo(
@@ -285,7 +299,8 @@ export default function ChartOfAccountsPage() {
               <p className="px-4 py-12 text-center text-sm text-slate-400">No chart of accounts found.</p>
             ) : (
               pagedRows.map((account) => {
-                const type = accountTypeOf(account.chartOfGroup?.section, account.chartOfGroup?.name);
+                const resolved = resolveLedgerType(account, groups, accounts, officeNames);
+                const type = account.effectiveType || resolved.type;
                 return (
                   <div key={account.id} className="space-y-2 p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -293,7 +308,7 @@ export default function ChartOfAccountsPage() {
                         <p className="font-medium text-slate-900">{account.name}</p>
                         <p className="font-mono text-xs text-slate-400">{account.code}</p>
                       </button>
-                      <TypeBadge type={type} />
+                      <TypeBadge type={type} inherited={resolved.inherited || account.typeInherited} />
                     </div>
                     <p className="text-xs text-slate-500">{account.chartOfGroup?.name || 'No department'} · Opening {account.openingBalance ?? 0}</p>
                     <div className="flex justify-end gap-1.5">
@@ -339,7 +354,8 @@ export default function ChartOfAccountsPage() {
                   </tr>
                 ) : (
                   pagedRows.map((account) => {
-                    const type = accountTypeOf(account.chartOfGroup?.section, account.chartOfGroup?.name);
+                    const resolved = resolveLedgerType(account, groups, accounts, officeNames);
+                    const type = account.effectiveType || resolved.type;
                     return (
                       <tr key={account.id} className="whitespace-nowrap transition-colors hover:bg-slate-50/70">
                         {visibleColumns.id && <td className="px-5 py-3.5 font-mono text-xs text-slate-400">#{account.id}</td>}
@@ -368,7 +384,7 @@ export default function ChartOfAccountsPage() {
                           <td className="px-5 py-3.5 text-slate-700">{account.chartOfGroup?.name || '—'}</td>
                         )}
                         {visibleColumns.type && (
-                          <td className="px-5 py-3.5"><TypeBadge type={type} /></td>
+                          <td className="px-5 py-3.5"><TypeBadge type={type} inherited={resolved.inherited || account.typeInherited} /></td>
                         )}
                         {visibleColumns.action && (
                           <td className="px-5 py-3.5">
@@ -453,7 +469,13 @@ export default function ChartOfAccountsPage() {
               <select
                 required
                 value={form.chartOfGroup}
-                onChange={(e) => setForm((f) => ({ ...f, chartOfGroup: e.target.value }))}
+                onChange={(e) => {
+                  const chartOfGroup = e.target.value;
+                  const group = groups.find((g) => String(g.id) === String(chartOfGroup))
+                    || groupOptions.find((g) => String(g.id) === String(chartOfGroup));
+                  const inherited = group ? resolveGroupType(group, groups, accounts, officeNames).type : '';
+                  setForm((f) => ({ ...f, chartOfGroup, type: inherited || f.type || 'expense' }));
+                }}
                 className="w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest/20"
               >
                 <option value="">Select value</option>
@@ -483,8 +505,11 @@ export default function ChartOfAccountsPage() {
                 onChange={(e) => {
                   const name = e.target.value;
                   setForm((f) => ({ ...f, name }));
-                  const clash = findNamedRow(accounts, name, editingId);
-                  setFormError(clash ? `An account named ${clash.name} already exists` : '');
+                  window.clearTimeout(clashTimer.current);
+                  clashTimer.current = window.setTimeout(() => {
+                    const clash = findNamedRow(accounts, name, editingId);
+                    setFormError(clash ? `An account named ${clash.name} already exists` : '');
+                  }, 250);
                 }}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest/20"
               />
@@ -500,6 +525,19 @@ export default function ChartOfAccountsPage() {
                 <option value="yes">Yes</option>
               </select>
             </div>
+          </div>
+          <div className="mb-4">
+            <label className="mb-1.5 block text-xs font-medium text-slate-500">Type</label>
+            <select
+              required
+              value={form.type}
+              onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
+              className="w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest/20"
+            >
+              {TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
           </div>
           <div className="mb-5">
             <label className="mb-1.5 block text-xs font-medium text-slate-500">

@@ -339,6 +339,8 @@ export default function OfficeExpensePage() {
   const [newHeadGroupId, setNewHeadGroupId] = useState('');
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
+  const [inlineClash, setInlineClash] = useState('');
+  const inlineClashTimer = useRef(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [actingId, setActingId] = useState(null);
@@ -1332,6 +1334,8 @@ export default function OfficeExpensePage() {
                           createLabel="+ Create new"
                           creating={creatingHead}
                           onCreate={handleCreateDepartmentInline}
+                          existingRows={headGroups}
+                          clashMessage={departmentClashMessage}
                         />
                       </Field>
                       <Field label="Expense category" required anchor="head" error={fieldErrors.head}>
@@ -1344,6 +1348,8 @@ export default function OfficeExpensePage() {
                           createLabel="+ Create new"
                           creating={creatingHead}
                           onCreate={handleCreateCategoryInline}
+                          existingRows={[...budgetCategories, ...accounts]}
+                          clashMessage={categoryClashMessage}
                         />
                       </Field>
                       <Field label="Project / Cost center">
@@ -1474,7 +1480,15 @@ export default function OfficeExpensePage() {
                         <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                           <input
                             value={newHeadName}
-                            onChange={(e) => setNewHeadName(e.target.value)}
+                            onChange={(e) => {
+                              const name = e.target.value;
+                              setNewHeadName(name);
+                              window.clearTimeout(inlineClashTimer.current);
+                              inlineClashTimer.current = window.setTimeout(() => {
+                                const clash = findNamedRow(budgetCategories, name) || findNamedRow(accounts, name);
+                                setInlineClash(clash ? categoryClashMessage(clash.name) : '');
+                              }, 250);
+                            }}
                             placeholder="Category name"
                             autoComplete="off"
                             className={inputClass}
@@ -1494,7 +1508,15 @@ export default function OfficeExpensePage() {
                           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                             <input
                               value={newGroupName}
-                              onChange={(e) => setNewGroupName(e.target.value)}
+                              onChange={(e) => {
+                                const name = e.target.value;
+                                setNewGroupName(name);
+                                window.clearTimeout(inlineClashTimer.current);
+                                inlineClashTimer.current = window.setTimeout(() => {
+                                  const clash = findNamedRow(headGroups, name);
+                                  setInlineClash(clash ? departmentClashMessage(clash.name) : '');
+                                }, 250);
+                              }}
                               placeholder="New department name"
                               autoComplete="off"
                               className={`${inputClass} min-w-0 sm:flex-1`}
@@ -1541,6 +1563,9 @@ export default function OfficeExpensePage() {
                             Cancel
                           </button>
                         </div>
+                        {inlineClash && (
+                          <p className="mt-2 text-xs font-medium text-rose-600">{inlineClash}</p>
+                        )}
                         <p className="mt-2 text-[11px] text-slate-500">
                           Saved in Chart of Accounts under the selected department, with a unique code assigned automatically.
                         </p>
@@ -2261,12 +2286,15 @@ function VendorSideDropdown({ value, options, onSelect }) {
 
 function Picker({
   value, onChange, options, placeholder, invalid, createLabel, creating, onCreate, onStartCreate,
+  existingRows, clashMessage,
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [creatingOpen, setCreatingOpen] = useState(false);
   const [newName, setNewName] = useState('');
+  const [createWarning, setCreateWarning] = useState('');
+  const clashTimer = useRef(null);
   const rootRef = useRef(null);
   const inputRef = useRef(null);
   const createRef = useRef(null);
@@ -2318,6 +2346,7 @@ function Picker({
     setQuery('');
     setCreatingOpen(false);
     setNewName('');
+    setCreateWarning('');
   }
 
   function choose(opt) {
@@ -2339,12 +2368,28 @@ function Picker({
     }
     setCreatingOpen(true);
     setNewName(query.trim());
+    setCreateWarning('');
     window.setTimeout(() => createRef.current?.focus(), 0);
+  }
+
+  function scheduleClashCheck(name) {
+    window.clearTimeout(clashTimer.current);
+    clashTimer.current = window.setTimeout(() => {
+      const rows = existingRows || options.map((opt) => ({ id: opt.value, name: opt.label }));
+      const clash = findNamedRow(rows, name);
+      setCreateWarning(clash && clashMessage ? clashMessage(clash.name) : '');
+    }, 250);
   }
 
   async function submitCreate(e) {
     e?.preventDefault?.();
     if (!onCreate || creating) return;
+    const rows = existingRows || options.map((opt) => ({ id: opt.value, name: opt.label }));
+    const clash = findNamedRow(rows, newName);
+    if (clash && clashMessage) {
+      setCreateWarning(clashMessage(clash.name));
+      return;
+    }
     try {
       await onCreate(newName);
       close();
@@ -2470,30 +2515,38 @@ function Picker({
           {(onCreate || onStartCreate) && (
             <div className="border-t border-stone-100 p-2">
               {creatingOpen ? (
-                <div className="flex items-center gap-2">
-                  <input
-                    ref={createRef}
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        submitCreate(e);
-                      }
-                    }}
-                    placeholder="New name"
-                    autoComplete="off"
-                    className="h-9 min-w-0 flex-1 rounded-md border border-stone-200 px-2.5 text-sm outline-none focus:border-forest/40 focus:ring-4 focus:ring-forest/10"
-                  />
-                  <button
-                    type="button"
-                    onClick={submitCreate}
-                    disabled={creating || !newName.trim()}
-                    className="inline-flex h-9 items-center rounded-md bg-forest px-3 text-xs font-semibold text-white disabled:opacity-60"
-                  >
-                    {creating ? 'Saving…' : 'Add'}
-                  </button>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={createRef}
+                      value={newName}
+                      onChange={(e) => {
+                        setNewName(e.target.value);
+                        scheduleClashCheck(e.target.value);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          submitCreate(e);
+                        }
+                      }}
+                      placeholder="New name"
+                      autoComplete="off"
+                      className="h-9 min-w-0 flex-1 rounded-md border border-stone-200 px-2.5 text-sm outline-none focus:border-forest/40 focus:ring-4 focus:ring-forest/10"
+                    />
+                    <button
+                      type="button"
+                      onClick={submitCreate}
+                      disabled={creating || !newName.trim() || !!createWarning}
+                      className="inline-flex h-9 cursor-pointer items-center rounded-md bg-forest px-3 text-xs font-semibold text-white disabled:opacity-60"
+                    >
+                      {creating ? 'Saving…' : 'Add'}
+                    </button>
+                  </div>
+                  {createWarning && (
+                    <p className="mt-1.5 text-xs font-medium text-rose-600">{createWarning}</p>
+                  )}
                 </div>
               ) : (
                 <button

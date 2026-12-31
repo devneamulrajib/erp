@@ -8,6 +8,14 @@ const {
   departmentClashMessage,
   normalizeAccountName,
 } = require('../utils/accountName');
+const {
+  attachGroupTypes,
+  resolveGroupType,
+  canonicalSection,
+  normalizeIncomingType,
+  typeFromCode,
+} = require('../utils/coaTypes');
+const { BudgetCategory } = require('../models/associations');
 
 async function clashForDepartmentName(name, excludeId) {
   const rows = await ChartOfGroup.findAll({ attributes: ['id', 'name'] });
@@ -50,7 +58,13 @@ router.get('/', auth, async (req, res) => {
       include: [{ model: ChartOfGroup, as: 'Under', attributes: ['name'] }],
       order: [['code', 'ASC']],
     });
-    res.json(groups);
+    const [accounts, categories] = await Promise.all([
+      ChartOfAccount.findAll(),
+      BudgetCategory.findAll().catch(() => []),
+    ]);
+    const typed = attachGroupTypes(groups, accounts, categories);
+    const underById = new Map(groups.map((g) => [Number(g.id), g.Under]));
+    res.json(typed.map((row) => ({ ...row, Under: underById.get(Number(row.id)) || row.Under || null })));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -60,7 +74,7 @@ router.get('/', auth, async (req, res) => {
 router.get('/options', auth, async (req, res) => {
   try {
     const groups = await ChartOfGroup.findAll({
-      attributes: ['id', 'code', 'name', 'underId'],
+      attributes: ['id', 'code', 'name', 'underId', 'section'],
       order: [['code', 'ASC']],
     });
     res.json(groups);
@@ -113,16 +127,24 @@ router.get('/hierarchy', auth, async (req, res) => {
 
 router.post('/', auth, async (req, res) => {
   try {
-    const { code, name, under } = req.body;
+    const { code, name, under, type, section: incomingSection } = req.body;
     if (!code || !name) return res.status(400).json({ message: 'Code and name are required' });
 
     const cleanName = cleanDisplayName(name);
     const clash = await clashForDepartmentName(cleanName);
     if (clash) return res.status(409).json({ message: departmentClashMessage(clash.name) });
 
-    const section = under
-      ? await resolveSection(under)
-      : (sectionFromCode(code) || cleanName);
+    const chosenType = normalizeIncomingType(type || incomingSection);
+    let section = canonicalSection(chosenType);
+    if (!section && under) {
+      const parent = await ChartOfGroup.findByPk(under);
+      const groups = await ChartOfGroup.findAll();
+      const accounts = await ChartOfAccount.findAll();
+      const resolved = resolveGroupType(parent, { groups, accounts, categories: [] });
+      section = canonicalSection(resolved.type) || await resolveSection(under);
+    }
+    if (!section) section = canonicalSection(typeFromCode(code)) || 'Expense';
+    if (!section) return res.status(400).json({ message: 'Type is required' });
 
     const group = await ChartOfGroup.create({
       code,
@@ -145,8 +167,10 @@ router.put('/:id', auth, async (req, res) => {
     const group = await ChartOfGroup.findByPk(req.params.id);
     if (!group) return res.status(404).json({ message: 'Not found' });
 
-    const { code, name, under } = req.body;
+    const { code, name, under, type, section: incomingSection } = req.body;
     if (code !== undefined) group.code = code;
+    const chosenType = normalizeIncomingType(type || incomingSection);
+    if (chosenType) group.section = canonicalSection(chosenType);
     if (name !== undefined) {
       const cleanName = cleanDisplayName(name);
       if (!cleanName) return res.status(400).json({ message: 'Name is required' });
@@ -158,9 +182,17 @@ router.put('/:id', auth, async (req, res) => {
     }
     if (under !== undefined) {
       group.underId = under || null;
-      group.section = under
-        ? await resolveSection(under)
-        : (sectionFromCode(group.code) || group.name);
+      if (!chosenType) {
+        if (under) {
+          const parent = await ChartOfGroup.findByPk(under);
+          const groups = await ChartOfGroup.findAll();
+          const accounts = await ChartOfAccount.findAll();
+          const resolved = resolveGroupType(parent, { groups, accounts, categories: [] });
+          group.section = canonicalSection(resolved.type) || await resolveSection(under) || group.section;
+        } else if (!normalizeIncomingType(group.section)) {
+          group.section = sectionFromCode(group.code) || 'Expense';
+        }
+      }
     }
 
     await group.save();

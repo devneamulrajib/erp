@@ -27,6 +27,7 @@ const { ensureProjectCloseoutColumns } = require('./utils/ensureProjectCloseout'
 const { ensureProjectCostCategories } = require('./utils/ensureProjectCostCategories');
 const { ensureOfficeExpenseHeads } = require('./utils/ensureOfficeExpenseHeads');
 const { ensureOfficeExpenseColumns } = require('./utils/ensureOfficeExpenseColumns');
+const { ensureCoaTypes } = require('./utils/coaTypes');
 const { ensureRequisitionRejectColumns } = require('./utils/ensureRequisitionRejectColumns');
 const { ensureServiceRequisitionColumns } = require('./utils/ensureServiceRequisitionColumns');
 const { repairMismatchedBillTotals } = require('./utils/repairBillTotals');
@@ -118,6 +119,11 @@ sequelize.authenticate()
     console.log('MySQL connected successfully.');
     await sequelize.sync();
     await ensureOfficeExpenseColumns();
+    try {
+      await ensureCoaTypes();
+    } catch (err) {
+      console.error('Chart of Accounts types could not be backfilled:', err.message);
+    }
     await removeProjectTypeMigration();
     await ensureBillPaymentAccountColumn();
     await ensureSalePaymentAccountColumns();
