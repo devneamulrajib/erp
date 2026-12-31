@@ -21,6 +21,7 @@ const {
   canonicalSection,
   normalizeIncomingType,
   loadOfficeContext,
+  defaultTypeForNewLedger,
 } = require('../utils/coaTypes');
 const { BudgetCategory } = require('../models/associations');
 const { ensureAccountTypeColumn } = require('../utils/coaTypes');
@@ -169,14 +170,17 @@ router.post('/', auth, upload.single('image'), async (req, res) => {
       ? await resolveCustomerChartGroupId(explicitGroupId(req.body) || chartOfGroup)
       : (chartOfGroup || null);
 
-    let resolvedType = canonicalSection(normalizeIncomingType(accountType || incomingType));
+    // Customer, Supplier, and Investor ledgers keep their contact type even
+    // when the chosen department is an expense group.
+    let resolvedType = defaultTypeForNewLedger({ contactType: type });
+    if (!resolvedType) resolvedType = canonicalSection(normalizeIncomingType(accountType || incomingType));
     if (!resolvedType && chartOfGroupId) {
       const group = await ChartOfGroup.findByPk(chartOfGroupId);
       const groups = await ChartOfGroup.findAll();
       const accounts = await ChartOfAccount.findAll();
       resolvedType = canonicalSection(resolveGroupType(group, { groups, accounts, categories: [] }).type);
     }
-    if (!resolvedType) resolvedType = type === 'Customer' ? 'Assets' : type === 'Supplier' ? 'Liability' : 'Expense';
+    if (!resolvedType) resolvedType = 'Expense';
 
     const created = await ChartOfAccount.create({
       chartOfGroupId,

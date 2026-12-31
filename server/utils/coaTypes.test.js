@@ -76,7 +76,7 @@ describe('COA type resolution after the office-expense overwrite', () => {
     assert.equal(ledgerType(loan).type, 'liability');
     assert.equal(ledgerType(sales).type, 'income');
     assert.equal(ledgerType(advance).type, 'asset');
-    assert.equal(ledgerType(investor).type, 'equity');
+    assert.equal(ledgerType(investor).type, 'liability');
   });
 
   it('fills blank ledgers Jakaria Hossain and Rajib ABC as Expense', () => {

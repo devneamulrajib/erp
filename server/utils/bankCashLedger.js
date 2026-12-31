@@ -57,6 +57,7 @@ async function ensureLedgerAccount(bankAccount, { transaction } = {}) {
     name,
     openingBalance: Number(bankAccount.balance) || 0,
     contactType: 'Others',
+    accountType: 'Assets',
   }, { transaction });
 }
 

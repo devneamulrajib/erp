@@ -28,6 +28,7 @@ async function ensureAccount({ name, hints, codePrefix, contactType, extraWhere 
     code: `${codePrefix}-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`,
     name,
     contactType: contactType || 'Others',
+    accountType: contactType === 'Investor' ? 'Liability' : undefined,
   });
 }
 

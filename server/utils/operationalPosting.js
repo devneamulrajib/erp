@@ -55,6 +55,7 @@ async function ensureAccount({ name, hints = ['Asset'], codePrefix = 'ACC', cont
     code: `${codePrefix}-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`,
     name: clean,
     contactType,
+    accountType: contactType === 'Customer' ? 'Assets' : (contactType === 'Supplier' || contactType === 'Investor') ? 'Liability' : undefined,
   });
 }
 
