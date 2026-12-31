@@ -297,6 +297,7 @@ router.post('/:id/convert-to-customer', auth, async (req, res) => {
       address: lead.address,
       nid: nid || '',
       contactType: 'Customer',
+      accountType: 'Assets',
     });
 
     lead.isConverted = true;

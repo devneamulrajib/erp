@@ -32,7 +32,11 @@ export default function IncomeStatementPage() {
         const next = { ...prev };
         secs.forEach((s) => {
           if (next[s.section] !== undefined) return;
-          if (REVENUE_HINT.test(s.section)) next[s.section] = 'revenue';
+          // Default from the ledger's effective type. The dropdown stays an override.
+          if (s.type === 'income') next[s.section] = 'revenue';
+          else if (s.type === 'expense') next[s.section] = 'expense';
+          else if (s.type === 'asset' || s.type === 'liability' || s.type === 'equity') next[s.section] = 'ignore';
+          else if (REVENUE_HINT.test(s.section)) next[s.section] = 'revenue';
           else if (EXPENSE_HINT.test(s.section)) next[s.section] = 'expense';
           else next[s.section] = 'ignore';
         });
@@ -97,7 +101,7 @@ export default function IncomeStatementPage() {
             ]}
           />
           <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">Income Statement</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Revenue vs expense for the selected period, by Department section</p>
+          <p className="text-sm text-slate-500 mt-0.5">Revenue vs expense for the selected period, classified by each ledger type</p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4 mb-6">
@@ -143,7 +147,7 @@ export default function IncomeStatementPage() {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 mb-6">
               <h2 className="text-sm font-semibold text-slate-700 mb-3">Classify sections</h2>
               <p className="text-xs text-slate-500 mb-4">
-                Section names come from your Department top-level names. Mark each as Revenue, Expense, or ignore (e.g. Asset/Liability sections shouldn't be in a P&amp;L).
+                Sections default to each ledger type. Income is Revenue and Expense stays Expense. Change a row only if you want to override that classification.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {sections.map((s) => (

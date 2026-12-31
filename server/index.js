@@ -28,6 +28,7 @@ const { ensureProjectCostCategories } = require('./utils/ensureProjectCostCatego
 const { ensureOfficeExpenseHeads } = require('./utils/ensureOfficeExpenseHeads');
 const { ensureOfficeExpenseColumns } = require('./utils/ensureOfficeExpenseColumns');
 const { ensureCoaTypes, restoreCoaTypes } = require('./utils/coaTypes');
+const { fixCoaTypesV2 } = require('./utils/coaTypeFixV2');
 const { ensureRequisitionRejectColumns } = require('./utils/ensureRequisitionRejectColumns');
 const { ensureServiceRequisitionColumns } = require('./utils/ensureServiceRequisitionColumns');
 const { repairMismatchedBillTotals } = require('./utils/repairBillTotals');
@@ -125,6 +126,10 @@ sequelize.authenticate()
         `Restored types: ${restored.groupsUpdated} departments, ${restored.ledgersUpdated} ledgers.`,
       );
       await ensureCoaTypes();
+      const fixed = await fixCoaTypesV2();
+      console.log(
+        `Fixed types v2: ${fixed.groupsUpdated} departments, ${fixed.ledgersUpdated} ledgers.`,
+      );
     } catch (err) {
       console.error('Chart of Accounts types could not be restored:', err.message);
     }

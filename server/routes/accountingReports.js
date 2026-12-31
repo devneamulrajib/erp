@@ -8,7 +8,11 @@ const {
   ContraVoucher, ContraVoucherLine,
 } = require('../models/associations');
 const { postedVoucherWhere, isPostedStatus } = require('../utils/doubleEntry');
-const { reportSectionForAccount } = require('../utils/coaTypes');
+const {
+  reportSectionForAccount,
+  reportTypeForAccount,
+  statementBalance,
+} = require('../utils/coaTypes');
 
 const posted = (where = {}) => postedVoucherWhere(where);
 
@@ -347,7 +351,8 @@ router.get('/income-statement', auth, async (req, res) => {
       const acc = accountMap[accId];
       if (!acc) return;
       const section = reportSectionForAccount(acc);
-      if (!sectionMap[section]) sectionMap[section] = { section, accounts: [], netCredit: 0, netDebit: 0 };
+      const type = reportTypeForAccount(acc);
+      if (!sectionMap[section]) sectionMap[section] = { section, type, accounts: [], netCredit: 0, netDebit: 0 };
       const t = totalsByAccount[accId];
       sectionMap[section].accounts.push({
         id: acc.id,
@@ -535,10 +540,10 @@ router.get('/balance-sheet', auth, async (req, res) => {
       const acc = accountMap[accId];
       if (!acc) return;
       const section = reportSectionForAccount(acc);
-      if (!sectionMap[section]) sectionMap[section] = { section, accounts: [], netBalance: 0 };
+      const type = reportTypeForAccount(acc);
+      if (!sectionMap[section]) sectionMap[section] = { section, type, accounts: [], netBalance: 0 };
       const t = totalsByAccount[accId];
-      const opening = Number(acc.openingBalance) || 0;
-      const balance = opening + t.debit - t.credit;
+      const balance = statementBalance(acc, t.debit, t.credit);
       sectionMap[section].accounts.push({
         id: acc.id,
         name: acc.name,
@@ -548,9 +553,27 @@ router.get('/balance-sheet', auth, async (req, res) => {
       sectionMap[section].netBalance += balance;
     });
 
+    let incomeTotal = 0;
+    let expenseTotal = 0;
+    Object.keys(totalsByAccount).forEach((accId) => {
+      const acc = accountMap[accId];
+      if (!acc) return;
+      const type = reportTypeForAccount(acc);
+      const t = totalsByAccount[accId];
+      const balance = statementBalance(acc, t.debit, t.credit);
+      if (type === 'income') incomeTotal += balance;
+      if (type === 'expense') expenseTotal += balance;
+    });
+    const retainedEarnings = incomeTotal - expenseTotal;
     const sections = Object.values(sectionMap).sort((a, b) => a.section.localeCompare(b.section));
+    sections.push({
+      section: 'Retained earnings',
+      type: 'equity',
+      accounts: [{ id: 'retained-earnings', name: 'Net profit', code: '', balance: retainedEarnings }],
+      netBalance: retainedEarnings,
+    });
 
-    res.json({ sections, asOf: end });
+    res.json({ sections, retainedEarnings, asOf: end });
   } catch (err) {
     console.error('GET /api/accounting-reports/balance-sheet failed:', err);
     res.status(500).json({ message: err.message });

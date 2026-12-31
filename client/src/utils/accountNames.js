@@ -33,10 +33,10 @@ export function accountTypeOf(section, name) {
   return '';
 }
 
-const VALID_TYPE_LABEL = /^(assets?|liabilit(?:y|ies)|income|expenses?|equity|owner'?s equity|capital|revenue)$/i;
+const VALID_TYPE_LABEL = /^(assets?|liabilit(?:y|ies)|income|expenses?|equity|owners?\s*equity|capital|revenue)$/i;
 
 export function validStoredType(value) {
-  const text = String(value || '').trim();
+  const text = String(value || '').trim().replace(/['’]/g, '').replace(/\s+/g, ' ');
   if (!text || !VALID_TYPE_LABEL.test(text)) return '';
   return accountTypeOf(text, '');
 }
@@ -115,6 +115,7 @@ export function resolveGroupType(group, groups = []) {
 }
 
 export function resolveLedgerType(account, groups = []) {
+  // A valid ledger accountType always wins over the department.
   const own = validStoredType(account?.accountType);
   if (own) return { type: own, inherited: false, source: 'own' };
 
@@ -130,8 +131,11 @@ export function resolveLedgerType(account, groups = []) {
     }
   }
 
-  if (account?.contactType === 'Investor') {
-    return { type: 'equity', inherited: true, source: 'name' };
+  if (account?.contactType === 'Customer') {
+    return { type: 'asset', inherited: true, source: 'contact' };
+  }
+  if (account?.contactType === 'Supplier' || account?.contactType === 'Investor') {
+    return { type: 'liability', inherited: true, source: 'contact' };
   }
 
   const hinted = typeFromNameHint(account?.name);

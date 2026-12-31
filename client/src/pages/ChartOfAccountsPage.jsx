@@ -308,7 +308,7 @@ export default function ChartOfAccountsPage() {
                         <p className="font-medium text-slate-900">{account.name}</p>
                         <p className="font-mono text-xs text-slate-400">{account.code}</p>
                       </button>
-                      <TypeBadge type={type} inherited={resolved.inherited || account.typeInherited} />
+                      <TypeBadge type={type} inherited={resolved.inherited} />
                     </div>
                     <p className="text-xs text-slate-500">{account.chartOfGroup?.name || 'No department'} · Opening {account.openingBalance ?? 0}</p>
                     <div className="flex justify-end gap-1.5">
@@ -384,7 +384,7 @@ export default function ChartOfAccountsPage() {
                           <td className="px-5 py-3.5 text-slate-700">{account.chartOfGroup?.name || '—'}</td>
                         )}
                         {visibleColumns.type && (
-                          <td className="px-5 py-3.5"><TypeBadge type={type} inherited={resolved.inherited || account.typeInherited} /></td>
+                          <td className="px-5 py-3.5"><TypeBadge type={type} inherited={resolved.inherited} /></td>
                         )}
                         {visibleColumns.action && (
                           <td className="px-5 py-3.5">

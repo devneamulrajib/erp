@@ -18,7 +18,7 @@ const SECTION_BY_TYPE = {
   income: 'Income',
   expense: 'Expense',
 };
-const VALID_TYPE_LABEL = /^(assets?|liabilit(?:y|ies)|income|expenses?|equity|owner'?s equity|capital|revenue)$/i;
+const VALID_TYPE_LABEL = /^(assets?|liabilit(?:y|ies)|income|expenses?|equity|owners?\s*equity|capital|revenue)$/i;
 
 const cleanText = (v) => String(v ?? '').trim();
 const normName = (v) => cleanText(v).replace(/\s+/g, ' ').toLowerCase();
@@ -54,7 +54,7 @@ function typeFromCode(code) {
 }
 
 function validStoredType(value) {
-  const text = cleanText(value);
+  const text = cleanText(value).replace(/['’]/g, '').replace(/\s+/g, ' ');
   if (!text) return '';
   if (VALID_TYPE_LABEL.test(text)) return typeFromText(text);
   return '';
@@ -152,8 +152,10 @@ function resolveLedgerType(account, groupResolution, context = {}) {
     }
   }
 
-  if (String(row.contactType || '') === 'Investor') {
-    return { type: 'equity', inherited: true, source: 'name' };
+  const contactType = String(row.contactType || '');
+  if (contactType === 'Customer') return { type: 'asset', inherited: true, source: 'contact' };
+  if (contactType === 'Supplier' || contactType === 'Investor') {
+    return { type: 'liability', inherited: true, source: 'contact' };
   }
 
   const hinted = typeFromNameHint(row.name);
@@ -177,13 +179,36 @@ function attachGroupTypes(groups, accounts, categories, expenses) {
 
 // Balance sheet and P&L group by this label. A valid ledger type wins so a
 // restored Cash or Bank ledger is not classified from a department name.
-function reportSectionForAccount(account) {
+function reportSectionForAccount(account, groups = []) {
   const row = asPlain(account) || {};
-  const own = validStoredType(row.accountType);
-  if (own) return canonicalSection(own);
-  const groupType = validStoredType(row.chartOfGroup?.section);
-  if (groupType) return canonicalSection(groupType);
-  return row.chartOfGroup?.section || row.chartOfGroup?.name || 'Unclassified';
+  const group = row.chartOfGroup
+    || (groups || []).find((item) => Number(asPlain(item)?.id) === Number(row.chartOfGroupId));
+  const resolved = resolveLedgerType(row, group ? resolveGroupType(group, { groups }) : null, {
+    groups,
+    groupSection: group?.section,
+  });
+  return canonicalSection(resolved.type) || 'Expense';
+}
+
+function reportTypeForAccount(account, groups = []) {
+  return validStoredType(reportSectionForAccount(account, groups)) || 'expense';
+}
+
+// Debit-positive ledger balance. Liability, equity, and income are shown
+// credit-positive on the statements so Assets can equal Liabilities + Equity.
+function statementBalance(account, debit, credit, groups = []) {
+  const row = asPlain(account) || {};
+  const raw = (Number(row.openingBalance) || 0) + (Number(debit) || 0) - (Number(credit) || 0);
+  const type = reportTypeForAccount(row, groups);
+  if (type === 'liability' || type === 'equity' || type === 'income') return -raw;
+  return raw;
+}
+
+function defaultTypeForNewLedger({ contactType, cashOrBank } = {}) {
+  if (cashOrBank) return 'Assets';
+  if (contactType === 'Customer') return 'Assets';
+  if (contactType === 'Supplier' || contactType === 'Investor') return 'Liability';
+  return '';
 }
 
 async function tableName(candidates) {
@@ -297,10 +322,6 @@ const RESTORE_LEDGERS = [
 
 const RESTORE_GROUPS = [
   { id: 4, name: 'New Assets Purchase', type: 'asset' },
-  // #47 overwrote these valid stored department types. Balance sheet and P&L
-  // group by the department section, so the previous valid type is restored.
-  { id: 2, name: 'Administration cost', type: 'liability' },
-  { id: 3, name: 'Entertainment', type: 'equity' },
   { id: 9, name: 'Project', type: 'income' },
 ];
 
@@ -496,6 +517,9 @@ module.exports = {
   resolveLedgerType,
   attachGroupTypes,
   reportSectionForAccount,
+  reportTypeForAccount,
+  statementBalance,
+  defaultTypeForNewLedger,
   ensureAccountTypeColumn,
   ensureCoaTypes,
   restoreCoaTypes,
