@@ -1,7 +1,7 @@
-// Corrects Chart of Group sections and ledger accountType values.
-// Office-expense groups and ledgers are set to Expense. Invalid values such as
-// a group name stored in section are replaced. Valid stored types are kept.
-// Code prefixes are not used. Safe to run more than once. Also runs on boot.
+// Fills Chart of Group sections and ledger accountType values only when the
+// stored type is missing or invalid. A valid stored type is never overwritten.
+// Office-expense links and code prefixes are not used. Safe to run more than once.
+// Also runs on boot, after migrate-coa-restore-types.js restores the #47 overwrite.
 //
 // Run:  node migrate-coa-backfill-types.js
 const sequelize = require('./config/db');
