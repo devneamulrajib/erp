@@ -27,7 +27,7 @@ const { ensureProjectCloseoutColumns } = require('./utils/ensureProjectCloseout'
 const { ensureProjectCostCategories } = require('./utils/ensureProjectCostCategories');
 const { ensureOfficeExpenseHeads } = require('./utils/ensureOfficeExpenseHeads');
 const { ensureOfficeExpenseColumns } = require('./utils/ensureOfficeExpenseColumns');
-const { ensureCoaTypes } = require('./utils/coaTypes');
+const { ensureCoaTypes, restoreCoaTypes } = require('./utils/coaTypes');
 const { ensureRequisitionRejectColumns } = require('./utils/ensureRequisitionRejectColumns');
 const { ensureServiceRequisitionColumns } = require('./utils/ensureServiceRequisitionColumns');
 const { repairMismatchedBillTotals } = require('./utils/repairBillTotals');
@@ -120,9 +120,13 @@ sequelize.authenticate()
     await sequelize.sync();
     await ensureOfficeExpenseColumns();
     try {
+      const restored = await restoreCoaTypes();
+      console.log(
+        `Restored types: ${restored.groupsUpdated} departments, ${restored.ledgersUpdated} ledgers.`,
+      );
       await ensureCoaTypes();
     } catch (err) {
-      console.error('Chart of Accounts types could not be backfilled:', err.message);
+      console.error('Chart of Accounts types could not be restored:', err.message);
     }
     await removeProjectTypeMigration();
     await ensureBillPaymentAccountColumn();

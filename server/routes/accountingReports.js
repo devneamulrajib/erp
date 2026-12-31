@@ -8,6 +8,7 @@ const {
   ContraVoucher, ContraVoucherLine,
 } = require('../models/associations');
 const { postedVoucherWhere, isPostedStatus } = require('../utils/doubleEntry');
+const { reportSectionForAccount } = require('../utils/coaTypes');
 
 const posted = (where = {}) => postedVoucherWhere(where);
 
@@ -320,13 +321,14 @@ router.get('/income-statement', auth, async (req, res) => {
     const entries = await VoucherEntry.findAll({
       include: [
         { model: Voucher, attributes: [], where: voucherWhere },
-        { model: ChartOfAccount, as: 'account', attributes: ['id', 'name', 'code', 'chartOfGroupId'] },
+        { model: ChartOfAccount, as: 'account', attributes: ['id', 'name', 'code', 'chartOfGroupId', 'accountType'] },
       ],
     });
 
     const accountIds = [...new Set(entries.map((e) => e.accountId))];
     const accounts = await ChartOfAccount.findAll({
       where: { id: { [Op.in]: accountIds.length ? accountIds : [0] } },
+      attributes: ['id', 'name', 'code', 'chartOfGroupId', 'accountType'],
       include: [{ model: ChartOfGroup, as: 'chartOfGroup', attributes: ['id', 'name', 'section'] }],
     });
     const accountMap = {};
@@ -344,7 +346,7 @@ router.get('/income-statement', auth, async (req, res) => {
     Object.keys(totalsByAccount).forEach((accId) => {
       const acc = accountMap[accId];
       if (!acc) return;
-      const section = acc.chartOfGroup?.section || acc.chartOfGroup?.name || 'Unclassified';
+      const section = reportSectionForAccount(acc);
       if (!sectionMap[section]) sectionMap[section] = { section, accounts: [], netCredit: 0, netDebit: 0 };
       const t = totalsByAccount[accId];
       sectionMap[section].accounts.push({
@@ -507,13 +509,14 @@ router.get('/balance-sheet', auth, async (req, res) => {
     const entries = await VoucherEntry.findAll({
       include: [
         { model: Voucher, attributes: [], where: posted({ date: { [Op.lte]: end } }) },
-        { model: ChartOfAccount, as: 'account', attributes: ['id', 'name', 'code', 'chartOfGroupId', 'openingBalance'] },
+        { model: ChartOfAccount, as: 'account', attributes: ['id', 'name', 'code', 'chartOfGroupId', 'accountType', 'openingBalance'] },
       ],
     });
 
     const accountIds = [...new Set(entries.map((e) => e.accountId))];
     const accounts = await ChartOfAccount.findAll({
       where: { id: { [Op.in]: accountIds.length ? accountIds : [0] } },
+      attributes: ['id', 'name', 'code', 'chartOfGroupId', 'accountType', 'openingBalance'],
       include: [{ model: ChartOfGroup, as: 'chartOfGroup', attributes: ['id', 'name', 'section'] }],
     });
     const accountMap = {};
@@ -531,7 +534,7 @@ router.get('/balance-sheet', auth, async (req, res) => {
     Object.keys(totalsByAccount).forEach((accId) => {
       const acc = accountMap[accId];
       if (!acc) return;
-      const section = acc.chartOfGroup?.section || acc.chartOfGroup?.name || 'Unclassified';
+      const section = reportSectionForAccount(acc);
       if (!sectionMap[section]) sectionMap[section] = { section, accounts: [], netBalance: 0 };
       const t = totalsByAccount[accId];
       const opening = Number(acc.openingBalance) || 0;

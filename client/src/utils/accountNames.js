@@ -69,12 +69,16 @@ function ownGroupType(group) {
   return validStoredType(group?.section);
 }
 
-function groupUsedForOfficeExpense(group, accounts, officeNames) {
-  const office = new Set((officeNames || []).map((name) => normalizeAccountName(name)));
-  return (accounts || []).some((account) => (
-    Number(account.chartOfGroupId || account.chartOfGroup?.id) === Number(group?.id)
-    && office.has(normalizeAccountName(account.name))
-  ));
+// Used only when the stored type is missing or invalid.
+export function typeFromNameHint(name) {
+  const text = normalizeAccountName(name);
+  if (!text) return '';
+  if (/\b(loan|payable|payables|creditor|creditors|overdraft)\b/.test(text)) return 'liability';
+  if (/\b(sales?|income|revenue)\b/.test(text)) return 'income';
+  if (/\b(capital|investor|investors|equity)\b/.test(text)) return 'equity';
+  if (/\bfees?\b/.test(text)) return '';
+  if (/\b(cash|bank|banks|advance|advances|petty)\b/.test(text)) return 'asset';
+  return '';
 }
 
 function parentChain(group, byId) {
@@ -89,47 +93,54 @@ function parentChain(group, byId) {
   return chain;
 }
 
-export function resolveGroupType(group, groups = [], accounts = [], officeNames = []) {
-  if (groupUsedForOfficeExpense(group, accounts, officeNames)) {
-    return { type: 'expense', inherited: ownGroupType(group) !== 'expense', source: 'office' };
-  }
-  if (group?.effectiveType && group?.typeSource === 'office') {
-    return { type: 'expense', inherited: !!group.typeInherited, source: 'office' };
-  }
+export function resolveGroupType(group, groups = []) {
   const byId = new Map((groups || []).map((row) => [Number(row.id), row]));
   const own = ownGroupType(group);
   if (own) return { type: own, inherited: false, source: 'own' };
 
   const chain = parentChain(group, byId);
   for (let i = 1; i < chain.length; i += 1) {
-    if (groupUsedForOfficeExpense(chain[i], accounts, officeNames)) {
-      return { type: 'expense', inherited: true, source: 'office' };
-    }
     const inherited = ownGroupType(chain[i]);
     if (inherited) return { type: inherited, inherited: true, source: 'parent' };
   }
-  if (group?.effectiveType && validStoredType(group.effectiveType === 'asset' ? 'Assets' : group.effectiveType)) {
-    return { type: group.effectiveType, inherited: !!group.typeInherited, source: group.typeSource || '' };
+
+  const hinted = typeFromNameHint(group?.name);
+  if (hinted) return { type: hinted, inherited: true, source: 'name' };
+
+  if (group?.effectiveType && ['asset', 'liability', 'equity', 'income', 'expense'].includes(group.effectiveType)
+    && group.typeSource && group.typeSource !== 'office') {
+    return { type: group.effectiveType, inherited: !!group.typeInherited, source: group.typeSource };
   }
-  return { type: '', inherited: false, source: '' };
+  return { type: 'expense', inherited: true, source: 'fallback' };
 }
 
-export function resolveLedgerType(account, groups = [], accounts = [], officeNames = []) {
-  const office = new Set((officeNames || []).map((name) => normalizeAccountName(name)));
-  const group = account?.chartOfGroup
-    || (groups || []).find((row) => Number(row.id) === Number(account?.chartOfGroupId));
-  const groupType = resolveGroupType(group, groups, accounts, officeNames);
-  if (office.has(normalizeAccountName(account?.name)) || groupType.source === 'office') {
-    return { type: 'expense', inherited: validStoredType(account?.accountType) !== 'expense', source: 'office' };
-  }
-  const groupStored = validStoredType(group?.section) || groupType.type;
-  if (groupStored) return { type: groupStored, inherited: true, source: 'group' };
+export function resolveLedgerType(account, groups = []) {
   const own = validStoredType(account?.accountType);
   if (own) return { type: own, inherited: false, source: 'own' };
-  if (account?.effectiveType && groupType.source !== 'office') {
+
+  const group = account?.chartOfGroup
+    || (groups || []).find((row) => Number(row.id) === Number(account?.chartOfGroupId));
+  const groupStored = validStoredType(group?.section);
+  if (groupStored) return { type: groupStored, inherited: true, source: 'group' };
+
+  if (group) {
+    const groupType = resolveGroupType(group, groups);
+    if (groupType.source === 'parent' && groupType.type) {
+      return { type: groupType.type, inherited: true, source: 'group' };
+    }
+  }
+
+  if (account?.contactType === 'Investor') {
+    return { type: 'equity', inherited: true, source: 'name' };
+  }
+
+  const hinted = typeFromNameHint(account?.name);
+  if (hinted) return { type: hinted, inherited: true, source: 'name' };
+
+  if (account?.effectiveType && ['asset', 'liability', 'equity', 'income', 'expense'].includes(account.effectiveType)) {
     return { type: account.effectiveType, inherited: !!account.typeInherited, source: 'api' };
   }
-  return { type: '', inherited: false, source: '' };
+  return { type: 'expense', inherited: true, source: 'fallback' };
 }
 
 export const TYPE_BADGE = {

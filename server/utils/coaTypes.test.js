@@ -4,98 +4,135 @@ const {
   resolveGroupType,
   resolveLedgerType,
   typeFromText,
+  typeFromNameHint,
   validStoredType,
+  reportSectionForAccount,
+  findRestoreTarget,
+  RESTORE_LEDGERS,
+  RESTORE_GROUPS,
+  KEEP_EXPENSE_LEDGERS,
 } = require('./coaTypes');
 
 const groups = [
   { id: 1, name: 'Assets', section: 'Assets', underId: null, code: '1000' },
   { id: 2, name: 'Administration cost', section: 'Liability', underId: null, code: '2008' },
   { id: 3, name: 'Entertainment', section: "Owner's Equity", underId: null, code: '3004' },
-  { id: 4, name: 'Project', section: 'Income', underId: null, code: '4010' },
+  { id: 4, name: 'New Assets Purchase', section: 'Expense', underId: null, code: '1400' },
   { id: 5, name: 'Miscellaneous', section: 'Miscellaneous', underId: null, code: 'MISC' },
   { id: 6, name: 'HRM', section: 'HRM', underId: null, code: 'HRM' },
-  { id: 7, name: 'Office rent', section: 'Assets', underId: 1, code: '1109' },
+  { id: 9, name: 'Project', section: 'Income', underId: null, code: '4010' },
 ];
 
-const categories = [
-  { name: 'Map Print', defaultDrAccount: 'Map Print' },
-  { name: 'Bank fees', defaultDrAccount: 'Bank fees' },
-  { name: 'Transportation', defaultDrAccount: 'Transportation' },
-  { name: 'Repair', defaultDrAccount: 'Repair' },
-  { name: 'lunch bill', defaultDrAccount: 'lunch bill' },
-  { name: 'Building model', defaultDrAccount: 'Building model' },
-  { name: 'Electricity Bill', defaultDrAccount: 'Electricity Bill' },
-  { name: 'Stationery', defaultDrAccount: 'Stationery' },
-  { name: 'Guest Food', defaultDrAccount: 'Guest Food' },
-  { name: 'Jakaria Hossain', defaultDrAccount: 'Jakaria Hossain' },
-  { name: 'Miscellaneous expense', defaultDrAccount: 'Miscellaneous expense' },
-];
+function ledgerType(account, groupList = groups) {
+  const group = groupList.find((row) => row.id === account.chartOfGroupId);
+  return resolveLedgerType(account, resolveGroupType(group, { groups: groupList }), {
+    groups: groupList,
+    groupSection: group?.section,
+  });
+}
 
-const accounts = [
-  { id: 11, name: 'Map Print', chartOfGroupId: 4, code: '4101', accountType: 'Income' },
-  { id: 12, name: 'Bank fees', chartOfGroupId: 2, code: '4202', accountType: 'Income' },
-  { id: 13, name: 'Transportation', chartOfGroupId: 2, code: '4303', accountType: 'Income' },
-  { id: 14, name: 'Repair', chartOfGroupId: 2, code: '4404', accountType: 'Income' },
-  { id: 15, name: 'lunch bill', chartOfGroupId: 3, code: '4505', accountType: 'Income' },
-  { id: 16, name: 'Building model', chartOfGroupId: 4, code: '4606', accountType: 'Income' },
-  { id: 17, name: 'Electricity Bill', chartOfGroupId: 7, code: '1005', accountType: 'Assets' },
-  { id: 18, name: 'Stationery', chartOfGroupId: 2, code: '2001', accountType: 'Liability' },
-  { id: 19, name: 'Guest Food', chartOfGroupId: 3, code: '3002', accountType: "Owner's Equity" },
-  { id: 20, name: 'Jakaria Hossain', chartOfGroupId: 6, code: 'JH1', accountType: null },
-  { id: 21, name: 'Rajib ABC', chartOfGroupId: 6, code: 'RA1', accountType: null },
-  { id: 22, name: 'Miscellaneous expense', chartOfGroupId: 5, code: 'MX1', accountType: null },
-  { id: 23, name: 'Cash', chartOfGroupId: 1, code: '1001', accountType: 'Assets' },
-];
-
-const ctx = { groups, accounts, categories, expenses: [] };
-
-describe('COA type resolution after production mismatch', () => {
+describe('COA type resolution after the office-expense overwrite', () => {
   it('treats a group name as not a stored type', () => {
     assert.equal(typeFromText('Administration cost'), '');
     assert.equal(validStoredType('Miscellaneous'), '');
     assert.equal(validStoredType('Liability'), 'liability');
+    assert.equal(validStoredType('Expense'), 'expense');
   });
 
-  it('shows Expense for office-expense departments even when section was stored wrongly', () => {
-    assert.equal(resolveGroupType(groups[1], ctx).type, 'expense');
-    assert.equal(resolveGroupType(groups[2], ctx).type, 'expense');
-    assert.equal(resolveGroupType(groups[3], ctx).type, 'expense');
-    assert.equal(resolveGroupType(groups[4], ctx).type, 'expense');
-    assert.equal(resolveGroupType(groups[5], ctx).type, 'expense');
+  it('never overrides a valid stored department type', () => {
+    assert.equal(resolveGroupType(groups[1], { groups }).type, 'liability');
+    assert.equal(resolveGroupType(groups[2], { groups }).type, 'equity');
+    assert.equal(resolveGroupType(groups[6], { groups }).type, 'income');
+    assert.equal(resolveGroupType(groups[0], { groups }).type, 'asset');
   });
 
-  it('does not turn office-expense ledgers into Income, Asset, Liability, or Equity from code or accountType', () => {
-    [
-      'Map Print', 'Bank fees', 'Transportation', 'Repair', 'lunch bill', 'Building model',
-      'Electricity Bill', 'Stationery', 'Guest Food',
-    ].forEach((name) => {
-      const account = accounts.find((row) => row.name === name);
-      const group = groups.find((row) => row.id === account.chartOfGroupId);
-      const groupType = resolveGroupType(group, ctx);
-      const ledger = resolveLedgerType(account, groupType, { ...ctx, groupSection: group.section });
-      assert.equal(ledger.type, 'expense', name);
-    });
+  it('fills Miscellaneous from the Expense fallback when the stored section is a name', () => {
+    const resolved = resolveGroupType(groups[4], { groups });
+    assert.equal(resolved.type, 'expense');
+    assert.equal(resolved.source, 'fallback');
   });
 
-  it('fills blank office ledgers such as Jakaria Hossain and Rajib ABC as Expense', () => {
+  it('keeps a valid stored ledger type even when the department differs', () => {
+    const cash = { id: 42, name: 'Cash', chartOfGroupId: 2, accountType: 'Assets' };
+    assert.equal(ledgerType(cash).type, 'asset');
+    const rent = { id: 1, name: 'Office Rent', chartOfGroupId: 1, accountType: 'Expense' };
+    assert.equal(ledgerType(rent).type, 'expense');
+    const fees = { id: 65, name: 'Bank fees', chartOfGroupId: 1, accountType: 'Expense' };
+    assert.equal(ledgerType(fees).type, 'expense');
+  });
+
+  it('uses name hints only when the stored ledger type is missing or invalid', () => {
+    assert.equal(typeFromNameHint('Advance Salary'), 'asset');
+    assert.equal(typeFromNameHint('City Bank'), 'asset');
+    assert.equal(typeFromNameHint('Loan'), 'liability');
+    assert.equal(typeFromNameHint('Flat Sales'), 'income');
+    assert.equal(typeFromNameHint('Investor Capital'), 'equity');
+    assert.equal(typeFromNameHint('Bank fees'), '');
+
+    const loan = { id: 70, name: 'Loan', chartOfGroupId: 5, accountType: 'Loan' };
+    const sales = { id: 71, name: 'Flat Sales', chartOfGroupId: 5, accountType: null };
+    const advance = { id: 72, name: 'Advance Salary', chartOfGroupId: 5, accountType: '' };
+    const investor = { id: 73, name: 'Karim Holdings', chartOfGroupId: 5, accountType: null, contactType: 'Investor' };
+    assert.equal(ledgerType(loan).type, 'liability');
+    assert.equal(ledgerType(sales).type, 'income');
+    assert.equal(ledgerType(advance).type, 'asset');
+    assert.equal(ledgerType(investor).type, 'equity');
+  });
+
+  it('fills blank ledgers Jakaria Hossain and Rajib ABC as Expense', () => {
     ['Jakaria Hossain', 'Rajib ABC'].forEach((name) => {
-      const account = accounts.find((row) => row.name === name);
-      const group = groups.find((row) => row.id === account.chartOfGroupId);
-      const ledger = resolveLedgerType(account, resolveGroupType(group, ctx), { ...ctx, groupSection: group.section });
-      assert.equal(ledger.type, 'expense', name);
+      const account = { name, chartOfGroupId: 6, accountType: null };
+      assert.equal(ledgerType(account).type, 'expense', name);
     });
   });
 
-  it('keeps a valid stored Asset type for a non-office cash ledger', () => {
-    const cash = accounts.find((row) => row.name === 'Cash');
-    const group = groups[0];
-    const ledger = resolveLedgerType(cash, resolveGroupType(group, ctx), { ...ctx, groupSection: group.section });
-    assert.equal(ledger.type, 'asset');
+  it('inherits a parent department type before the Expense fallback', () => {
+    const nested = [
+      ...groups,
+      { id: 20, name: 'Site petty', section: 'Site petty', underId: 1 },
+    ];
+    const resolved = resolveGroupType(nested[nested.length - 1], { groups: nested });
+    assert.equal(resolved.type, 'asset');
+    assert.equal(resolved.source, 'parent');
   });
 
-  it('does not let a code prefix override a valid stored group type', () => {
-    const group = { id: 80, name: 'Petty cash', section: 'Assets', underId: null, code: '4999' };
-    const resolved = resolveGroupType(group, { groups: [group], accounts: [], categories: [] });
-    assert.equal(resolved.type, 'asset');
+  it('matches restore rows by id and name together', () => {
+    const rows = [
+      { id: 42, name: 'Cash' },
+      { id: 42, name: 'Other cash' },
+      { id: 99, name: 'Cash' },
+    ];
+    assert.equal(findRestoreTarget(rows, { id: 42, name: 'Cash' }).name, 'Cash');
+    assert.equal(findRestoreTarget([{ id: 42, name: 'Petty' }], { id: 42, name: 'Cash' }), null);
+    assert.ok(RESTORE_LEDGERS.some((row) => row.id === 55 && row.name === 'City Bank' && row.type === 'asset'));
+    assert.ok(RESTORE_LEDGERS.some((row) => row.id === 18 && row.name === 'Computer' && row.type === 'asset'));
+    assert.ok(RESTORE_LEDGERS.some((row) => row.id === 44 && row.name === 'Project' && row.type === 'income'));
+    assert.ok(RESTORE_LEDGERS.some((row) => row.id === 54 && row.name === 'test' && row.type === 'income'));
+    assert.ok(RESTORE_GROUPS.some((row) => row.id === 4 && row.name === 'New Assets Purchase' && row.type === 'asset'));
+    assert.ok(KEEP_EXPENSE_LEDGERS.some((row) => row.id === 65 && row.name === 'Bank fees'));
+    assert.ok(KEEP_EXPENSE_LEDGERS.some((row) => row.id === 50 && row.name === 'Site Labor'));
+  });
+
+  it('classifies balance sheet and P&L sections from the restored ledger type', () => {
+    assert.equal(reportSectionForAccount({
+      name: 'Cash',
+      accountType: 'Assets',
+      chartOfGroup: { section: 'Expense', name: 'Operation Expenses' },
+    }), 'Assets');
+    assert.equal(reportSectionForAccount({
+      name: 'Flat Sales',
+      accountType: 'Income',
+      chartOfGroup: { section: 'Expense', name: 'Project' },
+    }), 'Income');
+    assert.equal(reportSectionForAccount({
+      name: 'Office Rent',
+      accountType: 'Expense',
+      chartOfGroup: { section: 'Assets', name: 'Assets' },
+    }), 'Expense');
+    assert.equal(reportSectionForAccount({
+      name: 'City Bank',
+      accountType: null,
+      chartOfGroup: { section: 'Assets', name: 'Assets' },
+    }), 'Assets');
   });
 });
