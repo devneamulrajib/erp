@@ -20,6 +20,7 @@ const {
   resolveLedgerType,
   canonicalSection,
   normalizeIncomingType,
+  loadOfficeContext,
 } = require('../utils/coaTypes');
 const { BudgetCategory } = require('../models/associations');
 const { ensureAccountTypeColumn } = require('../utils/coaTypes');
@@ -80,19 +81,19 @@ router.get('/', auth, async (req, res) => {
       include: [GROUP_INCLUDE],
       order: [['createdAt', 'DESC']],
     });
-    const [groups, categories] = await Promise.all([
-      ChartOfGroup.findAll(),
-      BudgetCategory.findAll().catch(() => []),
-    ]);
-    const typedGroups = attachGroupTypes(groups, items, categories);
+    const context = await loadOfficeContext();
+    const typedGroups = attachGroupTypes(context.groups, context.accounts, context.categories, context.expenses);
     const groupMap = new Map(typedGroups.map((g) => [Number(g.id), g]));
     res.json(items.map((item) => {
       const plain = item.get({ plain: true });
       const group = plain.chartOfGroupId != null ? groupMap.get(Number(plain.chartOfGroupId)) : null;
       const groupType = group
         ? { type: group.effectiveType, inherited: group.typeInherited, source: group.typeSource }
-        : resolveGroupType(plain.chartOfGroup, { groups, accounts: items, categories });
-      const ledgerType = resolveLedgerType(plain, groupType);
+        : resolveGroupType(plain.chartOfGroup, context);
+      const ledgerType = resolveLedgerType(plain, groupType, {
+        ...context,
+        groupSection: group?.section || plain.chartOfGroup?.section,
+      });
       return {
         ...plain,
         chartOfGroup: group ? { ...plain.chartOfGroup, ...group } : plain.chartOfGroup,

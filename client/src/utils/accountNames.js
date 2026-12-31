@@ -33,6 +33,14 @@ export function accountTypeOf(section, name) {
   return '';
 }
 
+const VALID_TYPE_LABEL = /^(assets?|liabilit(?:y|ies)|income|expenses?|equity|owner'?s equity|capital|revenue)$/i;
+
+export function validStoredType(value) {
+  const text = String(value || '').trim();
+  if (!text || !VALID_TYPE_LABEL.test(text)) return '';
+  return accountTypeOf(text, '');
+}
+
 export function typeFromCode(code) {
   const raw = String(code || '').trim();
   if (!/^\d+$/.test(raw)) return '';
@@ -58,7 +66,15 @@ export function sectionForType(type) {
 }
 
 function ownGroupType(group) {
-  return accountTypeOf(group?.section, '') || accountTypeOf('', group?.name);
+  return validStoredType(group?.section);
+}
+
+function groupUsedForOfficeExpense(group, accounts, officeNames) {
+  const office = new Set((officeNames || []).map((name) => normalizeAccountName(name)));
+  return (accounts || []).some((account) => (
+    Number(account.chartOfGroupId || account.chartOfGroup?.id) === Number(group?.id)
+    && office.has(normalizeAccountName(account.name))
+  ));
 }
 
 function parentChain(group, byId) {
@@ -73,18 +89,12 @@ function parentChain(group, byId) {
   return chain;
 }
 
-function dominantType(types) {
-  const counts = {};
-  (types || []).forEach((type) => {
-    if (!type) return;
-    counts[type] = (counts[type] || 0) + 1;
-  });
-  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
-}
-
 export function resolveGroupType(group, groups = [], accounts = [], officeNames = []) {
-  if (group?.effectiveType) {
-    return { type: group.effectiveType, inherited: !!group.typeInherited, source: group.typeSource || '' };
+  if (groupUsedForOfficeExpense(group, accounts, officeNames)) {
+    return { type: 'expense', inherited: ownGroupType(group) !== 'expense', source: 'office' };
+  }
+  if (group?.effectiveType && group?.typeSource === 'office') {
+    return { type: 'expense', inherited: !!group.typeInherited, source: 'office' };
   }
   const byId = new Map((groups || []).map((row) => [Number(row.id), row]));
   const own = ownGroupType(group);
@@ -92,35 +102,33 @@ export function resolveGroupType(group, groups = [], accounts = [], officeNames 
 
   const chain = parentChain(group, byId);
   for (let i = 1; i < chain.length; i += 1) {
+    if (groupUsedForOfficeExpense(chain[i], accounts, officeNames)) {
+      return { type: 'expense', inherited: true, source: 'office' };
+    }
     const inherited = ownGroupType(chain[i]);
     if (inherited) return { type: inherited, inherited: true, source: 'parent' };
   }
-
-  const ledgerTypes = (accounts || [])
-    .filter((account) => Number(account.chartOfGroupId || account.chartOfGroup?.id) === Number(group?.id))
-    .map((account) => accountTypeOf(account.accountType, '') || typeFromCode(account.code) || accountTypeOf('', account.name))
-    .filter(Boolean);
-  const dominant = dominantType(ledgerTypes);
-  if (dominant) return { type: dominant, inherited: true, source: 'ledgers' };
-
-  const office = new Set((officeNames || []).map((name) => normalizeAccountName(name)));
-  const usedForOffice = (accounts || []).some((account) => (
-    Number(account.chartOfGroupId || account.chartOfGroup?.id) === Number(group?.id)
-    && office.has(normalizeAccountName(account.name))
-  ));
-  if (usedForOffice) return { type: 'expense', inherited: true, source: 'office' };
-  const fromCode = typeFromCode(group?.code);
-  if (fromCode) return { type: fromCode, inherited: true, source: 'code' };
+  if (group?.effectiveType && validStoredType(group.effectiveType === 'asset' ? 'Assets' : group.effectiveType)) {
+    return { type: group.effectiveType, inherited: !!group.typeInherited, source: group.typeSource || '' };
+  }
   return { type: '', inherited: false, source: '' };
 }
 
 export function resolveLedgerType(account, groups = [], accounts = [], officeNames = []) {
-  const own = accountTypeOf(account?.accountType, '') || typeFromCode(account?.code);
-  if (own) return { type: own, inherited: false, source: 'own' };
+  const office = new Set((officeNames || []).map((name) => normalizeAccountName(name)));
   const group = account?.chartOfGroup
     || (groups || []).find((row) => Number(row.id) === Number(account?.chartOfGroupId));
   const groupType = resolveGroupType(group, groups, accounts, officeNames);
-  if (groupType.type) return { type: groupType.type, inherited: true, source: 'group' };
+  if (office.has(normalizeAccountName(account?.name)) || groupType.source === 'office') {
+    return { type: 'expense', inherited: validStoredType(account?.accountType) !== 'expense', source: 'office' };
+  }
+  const groupStored = validStoredType(group?.section) || groupType.type;
+  if (groupStored) return { type: groupStored, inherited: true, source: 'group' };
+  const own = validStoredType(account?.accountType);
+  if (own) return { type: own, inherited: false, source: 'own' };
+  if (account?.effectiveType && groupType.source !== 'office') {
+    return { type: account.effectiveType, inherited: !!account.typeInherited, source: 'api' };
+  }
   return { type: '', inherited: false, source: '' };
 }
 

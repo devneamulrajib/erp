@@ -98,7 +98,7 @@ export default function ChartOfAccountsPage() {
   const typeCounts = useMemo(() => {
     const counts = { all: accounts.length, asset: 0, liability: 0, equity: 0, income: 0, expense: 0 };
     accounts.forEach((account) => {
-      const type = account.effectiveType || resolveLedgerType(account, groups, accounts, officeNames).type;
+      const type = resolveLedgerType(account, groups, accounts, officeNames).type || account.effectiveType;
       if (counts[type] != null) counts[type] += 1;
     });
     return counts;
@@ -120,7 +120,7 @@ export default function ChartOfAccountsPage() {
       name: account.name || '',
       isDefault: !!account.isDefault,
       contactType: account.contactType || 'Others',
-      type: account.effectiveType || resolveLedgerType(account, groups, accounts, officeNames).type || 'expense',
+      type: resolveLedgerType(account, groups, accounts, officeNames).type || account.effectiveType || 'expense',
     });
     setError('');
     setFormError('');
@@ -174,7 +174,7 @@ export default function ChartOfAccountsPage() {
   const filteredRows = useMemo(() => {
     const q = search.toLowerCase();
     return accounts.filter((account) => {
-      const type = account.effectiveType || resolveLedgerType(account, groups, accounts, officeNames).type;
+      const type = resolveLedgerType(account, groups, accounts, officeNames).type || account.effectiveType;
       if (typeFilter !== 'all' && type !== typeFilter) return false;
       return (
         account.name?.toLowerCase().includes(q)
@@ -300,7 +300,7 @@ export default function ChartOfAccountsPage() {
             ) : (
               pagedRows.map((account) => {
                 const resolved = resolveLedgerType(account, groups, accounts, officeNames);
-                const type = account.effectiveType || resolved.type;
+                const type = resolved.type || account.effectiveType;
                 return (
                   <div key={account.id} className="space-y-2 p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -355,7 +355,7 @@ export default function ChartOfAccountsPage() {
                 ) : (
                   pagedRows.map((account) => {
                     const resolved = resolveLedgerType(account, groups, accounts, officeNames);
-                    const type = account.effectiveType || resolved.type;
+                    const type = resolved.type || account.effectiveType;
                     return (
                       <tr key={account.id} className="whitespace-nowrap transition-colors hover:bg-slate-50/70">
                         {visibleColumns.id && <td className="px-5 py-3.5 font-mono text-xs text-slate-400">#{account.id}</td>}
