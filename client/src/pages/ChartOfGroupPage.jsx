@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
@@ -7,13 +7,17 @@ import SelectColumnsDropdown from '../components/SelectColumnsDropdown';
 import {
   getChartOfGroups, createChartOfGroup, updateChartOfGroup, deleteChartOfGroup,
 } from '../api/chartOfGroup';
+import { getChartOfAccounts } from '../api/chartOfAccounts';
+import { getBudgetCategories } from '../api/budgetCategory';
 import { Pencil, Trash2, Search, LayoutGrid, Plus, Network } from 'lucide-react';
 import {
   findNamedRow,
   departmentClashMessage,
-  accountTypeOf,
+  resolveGroupType,
   TYPE_BADGE,
   TYPE_LABEL,
+  TYPE_OPTIONS,
+  sectionForType,
 } from '../utils/accountNames';
 
 const COLUMNS = [
@@ -26,7 +30,7 @@ const COLUMNS = [
 ];
 
 const ALL_VISIBLE = { sl: true, code: true, name: true, under: true, section: true, action: true };
-const EMPTY_FORM = { code: '', name: '', under: '' };
+const EMPTY_FORM = { code: '', name: '', under: '', type: 'expense' };
 const TYPE_FILTERS = ['all', 'asset', 'liability', 'equity', 'income', 'expense'];
 
 function generateNextCode(groups) {
@@ -49,18 +53,22 @@ function parentPath(group, byId) {
   return names.join(' / ');
 }
 
-function TypeBadge({ type }) {
+function TypeBadge({ type, inherited }) {
   if (!type) return <span className="text-xs text-slate-400">—</span>;
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${TYPE_BADGE[type] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${TYPE_BADGE[type] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>
       {TYPE_LABEL[type] || type}
+      {inherited ? <span className="font-normal opacity-70">inherited</span> : null}
     </span>
   );
 }
 
 export default function ChartOfGroupPage() {
   const [groups, setGroups] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [officeNames, setOfficeNames] = useState([]);
   const [loading, setLoading] = useState(true);
+  const clashTimer = useRef(null);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [pageSize, setPageSize] = useState(10);
@@ -77,8 +85,14 @@ export default function ChartOfGroupPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await getChartOfGroups();
+      const [data, chart, categories] = await Promise.all([
+        getChartOfGroups(),
+        getChartOfAccounts().catch(() => []),
+        getBudgetCategories().catch(() => []),
+      ]);
       setGroups(Array.isArray(data) ? data : []);
+      setAccounts(Array.isArray(chart) ? chart : []);
+      setOfficeNames((Array.isArray(categories) ? categories : []).flatMap((row) => [row.name, row.defaultDrAccount].filter(Boolean)));
     } catch (err) {
       console.error('Failed to load departments', err);
     } finally {
@@ -105,15 +119,15 @@ export default function ChartOfGroupPage() {
   const typeCounts = useMemo(() => {
     const counts = { all: groups.length, asset: 0, liability: 0, equity: 0, income: 0, expense: 0 };
     groups.forEach((g) => {
-      const type = accountTypeOf(g.section, g.name);
+      const type = resolveGroupType(g, groups, accounts, officeNames).type;
       if (counts[type] != null) counts[type] += 1;
     });
     return counts;
-  }, [groups]);
+  }, [groups, accounts, officeNames]);
 
   function openAddModal() {
     setEditingId(null);
-    setForm({ code: generateNextCode(groups), name: '', under: '' });
+    setForm({ code: generateNextCode(groups), name: '', under: '', type: 'expense' });
     setError('');
     setFormError('');
     setModalOpen(true);
@@ -125,6 +139,7 @@ export default function ChartOfGroupPage() {
       code: group.code || '',
       name: group.name || '',
       under: group.underId || '',
+      type: resolveGroupType(group, groups, accounts, officeNames).type || 'expense',
     });
     setError('');
     setFormError('');
@@ -137,7 +152,7 @@ export default function ChartOfGroupPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (!form.code || !form.name) return;
+    if (!form.code || !form.name || !form.type) return;
     const clash = findNamedRow(groups, form.name, editingId);
     if (clash) {
       setFormError(departmentClashMessage(clash.name));
@@ -146,10 +161,11 @@ export default function ChartOfGroupPage() {
     setSaving(true);
     setFormError('');
     try {
+      const payload = { ...form, section: sectionForType(form.type), type: form.type };
       if (editingId) {
-        await updateChartOfGroup(editingId, form);
+        await updateChartOfGroup(editingId, payload);
       } else {
-        await createChartOfGroup(form);
+        await createChartOfGroup(payload);
       }
       setModalOpen(false);
       await load();
@@ -177,7 +193,7 @@ export default function ChartOfGroupPage() {
   const filteredRows = useMemo(() => {
     const q = search.toLowerCase();
     return groups.filter((g) => {
-      const type = accountTypeOf(g.section, g.name);
+      const type = resolveGroupType(g, groups, accounts, officeNames).type;
       if (typeFilter !== 'all' && type !== typeFilter) return false;
       const path = parentPath(g, byId).toLowerCase();
       return (
@@ -187,7 +203,7 @@ export default function ChartOfGroupPage() {
         || String(g.section || '').toLowerCase().includes(q)
       );
     });
-  }, [groups, search, typeFilter, byId]);
+  }, [groups, search, typeFilter, byId, accounts, officeNames]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const pagedRows = useMemo(
@@ -296,7 +312,7 @@ export default function ChartOfGroupPage() {
               <p className="px-4 py-12 text-center text-sm text-slate-400">No departments found.</p>
             ) : (
               pagedRows.map((group) => {
-                const type = accountTypeOf(group.section, group.name);
+                const resolved = resolveGroupType(group, groups, accounts, officeNames);
                 return (
                   <div key={group.id} className="space-y-2 p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -304,7 +320,7 @@ export default function ChartOfGroupPage() {
                         <p className="font-medium text-slate-900">{group.name}</p>
                         <p className="font-mono text-xs text-slate-400">{group.code}</p>
                       </button>
-                      <TypeBadge type={type} />
+                      <TypeBadge type={resolved.type} inherited={resolved.inherited} />
                     </div>
                     <p className="text-xs text-slate-500">{parentPath(group, byId) || 'Top-level department'}</p>
                     <div className="flex justify-end gap-1.5">
@@ -351,7 +367,7 @@ export default function ChartOfGroupPage() {
                   </tr>
                 ) : (
                   pagedRows.map((group, i) => {
-                    const type = accountTypeOf(group.section, group.name);
+                    const resolved = resolveGroupType(group, groups, accounts, officeNames);
                     return (
                       <tr key={group.id} className="whitespace-nowrap transition-colors hover:bg-slate-50/70">
                         {visibleColumns.sl && <td className="px-5 py-3.5 font-mono text-xs text-slate-400">{(page - 1) * pageSize + i + 1}</td>}
@@ -377,7 +393,7 @@ export default function ChartOfGroupPage() {
                           <td className="px-5 py-3.5 text-slate-700">{parentPath(group, byId) || group.Under?.name || '—'}</td>
                         )}
                         {visibleColumns.section && (
-                          <td className="px-5 py-3.5"><TypeBadge type={type} /></td>
+                          <td className="px-5 py-3.5"><TypeBadge type={resolved.type} inherited={resolved.inherited} /></td>
                         )}
                         {visibleColumns.action && (
                           <td className="px-5 py-3.5">
@@ -477,8 +493,11 @@ export default function ChartOfGroupPage() {
                 onChange={(e) => {
                   const name = e.target.value;
                   setForm((f) => ({ ...f, name }));
-                  const clash = findNamedRow(groups, name, editingId);
-                  setFormError(clash ? departmentClashMessage(clash.name) : '');
+                  window.clearTimeout(clashTimer.current);
+                  clashTimer.current = window.setTimeout(() => {
+                    const clash = findNamedRow(groups, name, editingId);
+                    setFormError(clash ? departmentClashMessage(clash.name) : '');
+                  }, 250);
                 }}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm transition focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20"
               />
@@ -488,7 +507,12 @@ export default function ChartOfGroupPage() {
             <label className="mb-1.5 block text-xs font-medium text-slate-500">Under</label>
             <select
               value={form.under}
-              onChange={(e) => setForm((f) => ({ ...f, under: e.target.value }))}
+              onChange={(e) => {
+                const under = e.target.value;
+                const parent = groups.find((g) => String(g.id) === String(under));
+                const inherited = parent ? resolveGroupType(parent, groups, accounts, officeNames).type : '';
+                setForm((f) => ({ ...f, under, type: inherited || f.type || 'expense' }));
+              }}
               className="w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest/20"
             >
               <option value="">None (top-level department)</option>
@@ -496,7 +520,20 @@ export default function ChartOfGroupPage() {
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-slate-400">The section is inherited from the parent department.</p>
+            <p className="mt-1 text-xs text-slate-400">The type defaults from the parent department.</p>
+          </div>
+          <div className="mb-5">
+            <label className="mb-1.5 block text-xs font-medium text-slate-500">Type</label>
+            <select
+              required
+              value={form.type}
+              onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
+              className="w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest/20"
+            >
+              {TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
           </div>
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
             <button

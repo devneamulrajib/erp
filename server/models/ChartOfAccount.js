@@ -10,6 +10,8 @@ const ChartOfAccount = sequelize.define('ChartOfAccount', {
   // Optional override of the group's project cost category. Added by
   // migrate-project-cost-categories.js.
   costCategory: { type: DataTypes.STRING(32), allowNull: true },
+  // Asset / Liability / Equity / Income / Expense. Added by migrate-coa-backfill-types.js.
+  accountType: { type: DataTypes.STRING(32), allowNull: true },
   openingBalance: { type: DataTypes.FLOAT, defaultValue: 0 },
   isDefault: { type: DataTypes.BOOLEAN, defaultValue: false },
   contactType: {

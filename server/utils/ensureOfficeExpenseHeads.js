@@ -417,7 +417,13 @@ async function createOfficeExpenseGroup({ name, underId }) {
     code: await nextGroupCode(),
     name: cleanName,
     underId: parent.id,
-    section: parent.section || 'Expense',
+    section: require('./coaTypes').canonicalSection(
+      require('./coaTypes').resolveGroupType(parent, {
+        groups: await ChartOfGroup.findAll(),
+        accounts: [],
+        categories: [],
+      }).type
+    ) || 'Expense',
   });
   return serializeHeadGroup(group);
 }
@@ -548,6 +554,7 @@ async function createOfficeExpenseHead({
     openingBalance: 0,
     isDefault: false,
     contactType: 'Others',
+    accountType: 'Expense',
   });
   const populated = await ChartOfAccount.findByPk(created.id, {
     include: [{
