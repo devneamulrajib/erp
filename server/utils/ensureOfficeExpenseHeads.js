@@ -15,6 +15,12 @@ const {
   nextAccountCode,
 } = require('./expenseAccountScope');
 const { groupCostCategory, normalizeCostCategory } = require('./projectCostCategory');
+const {
+  cleanDisplayName,
+  findNameClash,
+  departmentClashMessage,
+  categoryClashMessage,
+} = require('./accountName');
 
 const NATURE_KEYS = [
   'section', 'nature', 'type', 'accountType', 'account_type',
@@ -361,12 +367,14 @@ function serializeHeadGroup(group) {
 }
 
 async function listOfficeHeadGroups() {
-  const { groups, byId } = await loadChartRows();
+  // Office Expense Department is every Chart of Group row, including nested
+  // subgroups and non-expense types. Filtering by expense type hid Assets,
+  // Liability, Income, Equity, and project-cost groups from the dropdown.
+  const { groups } = await loadChartRows();
   const defaultGroup = await ensureOfficeExpenseGroup();
   const items = groups
-    .filter((g) => isOfficeHeadGroup(g, byId))
     .map(serializeHeadGroup)
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
   return {
     groups: items,
     defaultGroupId: defaultGroup?.id || items[0]?.id || null,
@@ -378,13 +386,7 @@ async function resolveHeadGroup(chartOfGroupId) {
   if (!chartOfGroupId) return ensureOfficeExpenseGroup();
   const group = await ChartOfGroup.findByPk(chartOfGroupId);
   if (!group) {
-    const err = new Error('Choose an expense group from Chart of Accounts.');
-    err.status = 400;
-    throw err;
-  }
-  const { byId } = await loadChartRows();
-  if (!isOfficeHeadGroup(group, byId)) {
-    const err = new Error('New expense heads must sit in an Expense group.');
+    const err = new Error('Choose a department from the list.');
     err.status = 400;
     throw err;
   }
@@ -393,16 +395,16 @@ async function resolveHeadGroup(chartOfGroupId) {
 
 async function createOfficeExpenseGroup({ name, underId }) {
   const { ChartOfGroup } = require('../models/associations');
-  const cleanName = cleanText(name).replace(/\s+/g, ' ');
+  const cleanName = cleanDisplayName(name);
   if (!cleanName) {
-    const err = new Error('Group name is required');
+    const err = new Error('Department name is required');
     err.status = 400;
     throw err;
   }
 
-  const clash = (await ChartOfGroup.findAll()).find((g) => norm(g.name) === norm(cleanName));
+  const clash = findNameClash(await ChartOfGroup.findAll(), cleanName);
   if (clash) {
-    const err = new Error(`A group named "${clash.name}" already exists.`);
+    const err = new Error(departmentClashMessage(clash.name));
     err.status = 409;
     throw err;
   }
@@ -410,12 +412,6 @@ async function createOfficeExpenseGroup({ name, underId }) {
   const parent = underId
     ? await resolveHeadGroup(underId)
     : await ensureExpenseRoot();
-  const { byId } = await loadChartRows();
-  if (!isOfficeHeadGroup(parent, byId) && !/^expenses?$/i.test(parent.name || '')) {
-    const err = new Error('A new expense group must sit under an Expense group.');
-    err.status = 400;
-    throw err;
-  }
 
   const group = await ChartOfGroup.create({
     code: await nextGroupCode(),
@@ -511,7 +507,7 @@ async function createOfficeExpenseHead({
   name, chartOfGroupId, newGroupName, newGroupUnderId,
 } = {}) {
   const { ChartOfAccount, ChartOfGroup, BudgetCategory } = require('../models/associations');
-  const cleanName = cleanText(name).replace(/\s+/g, ' ');
+  const cleanName = cleanDisplayName(name);
   if (!cleanName) {
     const err = new Error('Head name is required');
     err.status = 400;
@@ -519,17 +515,19 @@ async function createOfficeExpenseHead({
   }
 
   await ensureDefaultDrAccountColumn();
-  const { accounts, byId } = await loadChartRows();
-  const clash = accounts.find((a) => norm(a.name) === norm(cleanName) && !isContactAccount(a));
+  const { accounts } = await loadChartRows();
+  const clash = findNameClash(accounts, cleanName);
   if (clash) {
-    if (!isOfficeSpendingAccount(clash, byId)) {
-      const err = new Error(`"${clash.name}" already exists and is not an office expense account.`);
-      err.status = 409;
-      throw err;
-    }
-    const categories = await BudgetCategory.findAll();
-    const { category } = await linkOrCreateCategory(clash, categories);
-    return { category, account: clash, createdAccount: false };
+    const err = new Error(categoryClashMessage(clash.name));
+    err.status = 409;
+    throw err;
+  }
+  const categoriesExisting = await BudgetCategory.findAll();
+  const categoryClash = findNameClash(categoriesExisting, cleanName);
+  if (categoryClash) {
+    const err = new Error(categoryClashMessage(categoryClash.name));
+    err.status = 409;
+    throw err;
   }
 
   let group;

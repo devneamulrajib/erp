@@ -11,6 +11,12 @@ const {
   createOfficeExpenseGroup,
   listOfficeHeadGroups,
 } = require('../utils/ensureOfficeExpenseHeads');
+const {
+  cleanDisplayName,
+  findNameClash,
+  categoryClashMessage,
+  normalizeAccountName,
+} = require('../utils/accountName');
 
 const cleanAccount = (v) => {
   const s = String(v ?? '').trim();
@@ -174,8 +180,11 @@ router.post('/', auth, async (req, res) => {
   try {
     const { name, description, parentId, defaultDrAccount } = req.body;
     if (!name) return res.status(400).json({ message: 'Name is required' });
+    const cleanName = cleanDisplayName(name);
+    const clash = findNameClash(await BudgetCategory.findAll({ attributes: ['id', 'name'] }), cleanName);
+    if (clash) return res.status(409).json({ message: categoryClashMessage(clash.name) });
     const category = await BudgetCategory.create({
-      name,
+      name: cleanName,
       description: description || '',
       parentId: parentId || null,
       defaultDrAccount: await checkDefaultDr(defaultDrAccount),
@@ -201,7 +210,19 @@ router.put('/:id', auth, async (req, res) => {
     if (!category) return res.status(404).json({ message: 'Not found' });
     const { name, description, parentId, defaultDrAccount } = req.body;
     const previousName = category.name;
-    if (name !== undefined) category.name = name;
+    if (name !== undefined) {
+      const cleanName = cleanDisplayName(name);
+      if (!cleanName) return res.status(400).json({ message: 'Name is required' });
+      if (normalizeAccountName(cleanName) !== normalizeAccountName(category.name)) {
+        const clash = findNameClash(
+          await BudgetCategory.findAll({ attributes: ['id', 'name'] }),
+          cleanName,
+          category.id,
+        );
+        if (clash) return res.status(409).json({ message: categoryClashMessage(clash.name) });
+      }
+      category.name = cleanName;
+    }
     if (description !== undefined) category.description = description;
     if (parentId !== undefined) category.parentId = parentId || null;
     if (defaultDrAccount !== undefined) {

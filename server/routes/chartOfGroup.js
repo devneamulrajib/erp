@@ -2,6 +2,17 @@ const router = require('express').Router();
 const auth = require('../middleware/auth');
 const ChartOfGroup = require('../models/ChartOfGroup');
 const ChartOfAccount = require('../models/ChartOfAccount');
+const {
+  cleanDisplayName,
+  findNameClash,
+  departmentClashMessage,
+  normalizeAccountName,
+} = require('../utils/accountName');
+
+async function clashForDepartmentName(name, excludeId) {
+  const rows = await ChartOfGroup.findAll({ attributes: ['id', 'name'] });
+  return findNameClash(rows, name, excludeId);
+}
 
 function sectionFromCode(code) {
   const raw = String(code || '').trim();
@@ -105,13 +116,17 @@ router.post('/', auth, async (req, res) => {
     const { code, name, under } = req.body;
     if (!code || !name) return res.status(400).json({ message: 'Code and name are required' });
 
+    const cleanName = cleanDisplayName(name);
+    const clash = await clashForDepartmentName(cleanName);
+    if (clash) return res.status(409).json({ message: departmentClashMessage(clash.name) });
+
     const section = under
       ? await resolveSection(under)
-      : (sectionFromCode(code) || name);
+      : (sectionFromCode(code) || cleanName);
 
     const group = await ChartOfGroup.create({
       code,
-      name,
+      name: cleanName,
       underId: under || null,
       section,
     });
@@ -132,7 +147,15 @@ router.put('/:id', auth, async (req, res) => {
 
     const { code, name, under } = req.body;
     if (code !== undefined) group.code = code;
-    if (name !== undefined) group.name = name;
+    if (name !== undefined) {
+      const cleanName = cleanDisplayName(name);
+      if (!cleanName) return res.status(400).json({ message: 'Name is required' });
+      if (normalizeAccountName(cleanName) !== normalizeAccountName(group.name)) {
+        const clash = await clashForDepartmentName(cleanName, group.id);
+        if (clash) return res.status(409).json({ message: departmentClashMessage(clash.name) });
+      }
+      group.name = cleanName;
+    }
     if (under !== undefined) {
       group.underId = under || null;
       group.section = under

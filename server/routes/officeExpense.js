@@ -28,6 +28,10 @@ const {
   unpostExpense,
   syncLedger,
 } = require('../utils/officeExpensePosting');
+const {
+  cleanMfsProvider,
+  paymentStatusFor,
+} = require('../utils/officeExpensePayment');
 const { serializeOfficeExpensePayload, parseProjectId } = require('../utils/officeExpenseDepartment');
 const { ensureOfficeExpenseColumns } = require('../utils/ensureOfficeExpenseColumns');
 
@@ -256,6 +260,7 @@ router.get('/budget-status', auth, async (req, res) => {
 // Must stay above '/:id'.
 router.get('/summary', auth, async (req, res) => {
   try {
+    await readyOfficeExpenseTable();
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(req.query.date || ''));
     const base = m
       ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
@@ -266,18 +271,37 @@ router.get('/summary', auth, async (req, res) => {
     const monthEnd = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + 1, 1));
     const notRejected = { status: { [Op.ne]: 'rejected' } };
 
-    const [todayTotal, todayCount, monthTotal, pendingTotal, pendingCount] = await Promise.all([
+    const [todayTotal, todayCount, monthTotal, pendingTotal, pendingCount, dueTotal, dueCount, methodRows] = await Promise.all([
       OfficeExpense.sum('amount', { where: { ...notRejected, date: { [Op.gte]: dayStart, [Op.lt]: dayEnd } } }),
       OfficeExpense.count({ where: { ...notRejected, date: { [Op.gte]: dayStart, [Op.lt]: dayEnd } } }),
       OfficeExpense.sum('amount', { where: { ...notRejected, date: { [Op.gte]: monthStart, [Op.lt]: monthEnd } } }),
       OfficeExpense.sum('amount', { where: { status: 'pending' } }),
       OfficeExpense.count({ where: { status: 'pending' } }),
+      OfficeExpense.sum('amount', { where: { ...notRejected, paymentStatus: 'due' } }),
+      OfficeExpense.count({ where: { ...notRejected, paymentStatus: 'due' } }),
+      OfficeExpense.findAll({
+        where: { ...notRejected, date: { [Op.gte]: dayStart, [Op.lt]: dayEnd } },
+        attributes: ['paymentMethod', [sequelize.fn('SUM', sequelize.col('amount')), 'total'], [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
+        group: ['paymentMethod'],
+        raw: true,
+      }),
     ]);
+
+    const byMethod = {};
+    (methodRows || []).forEach((row) => {
+      const key = cleanMethod(row.paymentMethod) || row.paymentMethod || 'Cash';
+      byMethod[key] = {
+        total: Number(row.total) || 0,
+        count: Number(row.count) || 0,
+      };
+    });
 
     res.json({
       today: { total: Number(todayTotal) || 0, count: todayCount },
       month: { total: Number(monthTotal) || 0 },
       pending: { total: Number(pendingTotal) || 0, count: pendingCount },
+      due: { total: Number(dueTotal) || 0, count: dueCount },
+      byMethod,
       autoApproveAdmin: AUTO_APPROVE_ADMIN,
     });
   } catch (err) {
@@ -455,8 +479,17 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
     const {
       title, budgetCategory, amount, reference, date,
       paidTo, billNo, paymentMethod, paymentRef, projectId,
+      mfsProvider, mfsAccount,
     } = req.body;
-    const { drAccount, crAccount, problems } = await applyAccountDefaults(req.body);
+    const method = cleanMethod(paymentMethod);
+    if (method === 'MFS' && !cleanMfsProvider(mfsProvider)) {
+      return res.status(400).json({ message: 'Choose bKash or Nagad for an MFS payment.' });
+    }
+    const { drAccount, crAccount, problems } = await applyAccountDefaults({
+      ...req.body,
+      paymentMethod: method,
+      mfsProvider: cleanMfsProvider(mfsProvider),
+    });
 
     if (!budgetCategory) {
       return res.status(400).json({ message: 'Office Budget Category is required' });
@@ -492,8 +525,11 @@ router.post('/', auth, upload.single('attachment'), async (req, res) => {
         attachment: req.file ? `/uploads/office-expenses/${req.file.filename}` : '',
         paidTo: cleanText(paidTo),
         billNo: cleanText(billNo),
-        paymentMethod: cleanMethod(paymentMethod),
+        paymentMethod: method,
         paymentRef: cleanText(paymentRef),
+        mfsProvider: method === 'MFS' ? cleanMfsProvider(mfsProvider) : '',
+        mfsAccount: method === 'MFS' ? cleanText(mfsAccount) : '',
+        paymentStatus: paymentStatusFor(method),
         projectId: parseProjectId(projectId) ?? null,
       }, { transaction: t });
 
@@ -618,6 +654,16 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
 
       if (req.body.paymentMethod !== undefined) {
         row.paymentMethod = cleanMethod(req.body.paymentMethod);
+        row.paymentStatus = paymentStatusFor(row.paymentMethod);
+      }
+      if (req.body.mfsProvider !== undefined) {
+        row.mfsProvider = row.paymentMethod === 'MFS' ? cleanMfsProvider(req.body.mfsProvider) : '';
+      }
+      if (req.body.mfsAccount !== undefined) {
+        row.mfsAccount = row.paymentMethod === 'MFS' ? cleanText(req.body.mfsAccount) : '';
+      }
+      if (row.paymentMethod === 'MFS' && !cleanMfsProvider(row.mfsProvider)) {
+        throw fail('Choose bKash or Nagad for an MFS payment.');
       }
 
       if (req.body.budgetCategory !== undefined) {
@@ -639,6 +685,7 @@ router.put('/:id', auth, upload.single('attachment'), async (req, res) => {
           crAccount: row.crAccount,
           budgetCategory: row.budgetCategoryId,
           paymentMethod: row.paymentMethod,
+          mfsProvider: row.mfsProvider,
         });
         if (filled.problems.length) throw fail(filled.problems.join(' '));
         row.drAccount = filled.drAccount;

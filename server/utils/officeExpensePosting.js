@@ -20,12 +20,16 @@ const {
   EmployeeAdvance,
 } = require('../models/associations');
 const OfficeAccountDefault = require('../models/OfficeAccountDefault');
+const {
+  PAYMENT_METHODS,
+  cleanMethod,
+  ensurePaymentCreditAccount,
+  defaultCreditNameFor,
+} = require('./officeExpensePayment');
 
 const VOUCHER_TYPE = 'Office Expense';
-const PAYMENT_METHODS = ['Cash', 'Bank', 'Cheque'];
 
 const cleanText = (v) => String(v ?? '').trim();
-const cleanMethod = (v) => (PAYMENT_METHODS.includes(v) ? v : '');
 
 // Error that carries an HTTP status so routes can answer with it directly.
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -179,11 +183,26 @@ async function resolveChartName(name, t) {
 // A default that is not in Chart of Accounts is ignored. When nothing usable
 // is found, `problems` holds a plain-language message for the user.
 async function applyAccountDefaults(body) {
+  const method = cleanMethod(body.paymentMethod) || 'Cash';
+  if (method === 'MFS' || method === 'Pay later') {
+    try {
+      await ensurePaymentCreditAccount({
+        paymentMethod: method,
+        mfsProvider: body.mfsProvider,
+      });
+    } catch (err) {
+      console.error('Payment ledger could not be ensured:', err.message);
+    }
+  }
+
   const all = await loadChartAccounts();
   const problems = [];
 
   let drAccount = cleanText(body.drAccount);
   let crAccount = cleanText(body.crAccount);
+  if (crAccount) {
+    crAccount = chartLookup(all, crAccount, { side: 'credit' }) || crAccount;
+  }
 
   if (!drAccount && body.budgetCategory) {
     const cat = await BudgetCategory.findByPk(body.budgetCategory);
@@ -202,15 +221,25 @@ async function applyAccountDefaults(body) {
     }
   }
 
+  if (crAccount && (method === 'MFS' || method === 'Pay later') && !chartLookup(all, crAccount, { side: 'credit' })) {
+    const ensured = await ensurePaymentCreditAccount({
+      paymentMethod: method,
+      mfsProvider: body.mfsProvider,
+    });
+    crAccount = ensured?.name || crAccount;
+  }
+
   if (!crAccount) {
     const d = await OfficeAccountDefault.findOne();
-    const method = cleanMethod(body.paymentMethod) || 'Cash';
-    const saved = (method === 'Cash'
-      ? d?.cashAccount
-      : method === 'Cheque'
-        ? d?.chequeAccount || d?.bankAccount
-        : d?.bankAccount) || '';
+    const saved = defaultCreditNameFor(method, d, body.mfsProvider);
     crAccount = chartLookup(all, saved, { side: 'credit' });
+    if (!crAccount && (method === 'MFS' || method === 'Pay later')) {
+      const ensured = await ensurePaymentCreditAccount({
+        paymentMethod: method,
+        mfsProvider: body.mfsProvider,
+      });
+      crAccount = ensured?.name || '';
+    }
     if (!crAccount) {
       problems.push(cleanText(saved)
         ? `The default ${method.toLowerCase()} account "${cleanText(saved)}" is not in Chart of Accounts. Ask an admin to fix it in Budget Categories > Default payment accounts, or pick one under Advanced.`
