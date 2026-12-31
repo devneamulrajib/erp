@@ -1,7 +1,7 @@
-// Fills missing Chart of Group sections and ledger accountType values.
-// Groups inherit from the parent chain, then from the dominant ledger type,
-// then default to Expense when the group is used for office expenses.
-// Safe to run more than once. The same ensure also runs on server boot.
+// Corrects Chart of Group sections and ledger accountType values.
+// Office-expense groups and ledgers are set to Expense. Invalid values such as
+// a group name stored in section are replaced. Valid stored types are kept.
+// Code prefixes are not used. Safe to run more than once. Also runs on boot.
 //
 // Run:  node migrate-coa-backfill-types.js
 const sequelize = require('./config/db');

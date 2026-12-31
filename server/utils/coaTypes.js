@@ -1,7 +1,19 @@
 // Resolves Asset / Liability / Equity / Income / Expense for chart groups
-// and ledgers. Production groups often store section = group name
-// ("Administration cost"), so the UI must inherit a real type.
-const { ChartOfAccount, ChartOfGroup, BudgetCategory } = require('../models/associations');
+// and ledgers.
+//
+// #46 regressions came from three places:
+//   1. chartofaccounts.accountType was filled from the ledger code prefix
+//      (4xxx -> Income, 1xxx -> Asset) even when the ledger is an office expense.
+//   2. resolveLedgerType trusted that new accountType before the group type.
+//   3. Groups whose section is a name (Miscellaneous) stayed blank when the
+//      code prefix was missing, and office-expense use was checked too late.
+//
+// Rules:
+//   - A ledger or group used by Office expense is Expense.
+//   - A valid stored type is kept. accountType must not override it with a default.
+//   - Code prefixes are never used for display or backfill.
+//   - Unresolved office-expense departments fall back to Expense.
+const { ChartOfAccount, ChartOfGroup, BudgetCategory, OfficeExpense } = require('../models/associations');
 const sequelize = require('../config/db');
 
 const TYPE_KEYS = ['asset', 'liability', 'equity', 'income', 'expense'];
@@ -12,8 +24,10 @@ const SECTION_BY_TYPE = {
   income: 'Income',
   expense: 'Expense',
 };
+const VALID_TYPE_LABEL = /^(assets?|liabilit(?:y|ies)|income|expenses?|equity|owner'?s equity|capital|revenue)$/i;
 
 const cleanText = (v) => String(v ?? '').trim();
+const normName = (v) => cleanText(v).replace(/\s+/g, ' ').toLowerCase();
 const asPlain = (row) => {
   if (!row) return row;
   return typeof row.get === 'function' ? row.get({ plain: true }) : row;
@@ -30,6 +44,9 @@ function typeFromText(value) {
   return '';
 }
 
+// Kept for callers that still import it. Display and backfill must not use
+// a code prefix when a stored valid type exists, and production codes often
+// do not match the real type, so this is no longer used by resolvers.
 function typeFromCode(code) {
   const raw = String(code || '').trim();
   if (!/^\d+$/.test(raw)) return '';
@@ -42,18 +59,15 @@ function typeFromCode(code) {
   return '';
 }
 
+function validStoredType(value) {
+  const text = cleanText(value);
+  if (!text) return '';
+  if (VALID_TYPE_LABEL.test(text)) return typeFromText(text);
+  return '';
+}
+
 function canonicalSection(type) {
   return SECTION_BY_TYPE[type] || '';
-}
-
-function ownGroupType(group) {
-  const row = asPlain(group) || {};
-  return typeFromText(row.section) || typeFromText(row.name);
-}
-
-function ownLedgerType(account) {
-  const row = asPlain(account) || {};
-  return typeFromText(row.accountType) || typeFromCode(row.code);
 }
 
 function groupsById(groups) {
@@ -77,88 +91,94 @@ function parentChain(group, byId) {
   return chain;
 }
 
-function dominantType(types) {
-  const counts = {};
-  (types || []).forEach((type) => {
-    if (!TYPE_KEYS.includes(type)) return;
-    counts[type] = (counts[type] || 0) + 1;
-  });
-  let best = '';
-  let bestCount = 0;
-  TYPE_KEYS.forEach((type) => {
-    if ((counts[type] || 0) > bestCount) {
-      best = type;
-      bestCount = counts[type];
-    }
-  });
-  return best;
-}
-
-function officeHeadNames(categories) {
+function officeHeadNames(categories, expenses) {
   const names = new Set();
   (categories || []).forEach((cat) => {
     const row = asPlain(cat) || {};
     [row.name, row.defaultDrAccount].forEach((value) => {
-      const key = cleanText(value).replace(/\s+/g, ' ').toLowerCase();
+      const key = normName(value);
       if (key) names.add(key);
     });
+  });
+  (expenses || []).forEach((expense) => {
+    const key = normName(asPlain(expense)?.drAccount);
+    if (key) names.add(key);
   });
   return names;
 }
 
-function groupUsedForOfficeExpense(group, accounts, officeNames) {
+function ledgerIsOfficeHead(account, officeNames) {
+  return officeNames.has(normName(asPlain(account)?.name));
+}
+
+function groupUsedForOfficeExpense(group, { accounts, officeNames }) {
   const gid = Number(asPlain(group)?.id);
   return (accounts || []).some((account) => {
     const row = asPlain(account) || {};
-    if (Number(row.chartOfGroupId) !== gid) return false;
-    const key = cleanText(row.name).replace(/\s+/g, ' ').toLowerCase();
-    return officeNames.has(key);
+    return Number(row.chartOfGroupId) === gid && ledgerIsOfficeHead(row, officeNames);
   });
 }
 
-function resolveGroupType(group, { groups, accounts, categories } = {}) {
+function storedGroupType(group) {
+  const row = asPlain(group) || {};
+  return validStoredType(row.section);
+}
+
+function resolveGroupType(group, { groups, accounts, categories, expenses } = {}) {
   const byId = groupsById(groups);
   const row = asPlain(group) || {};
-  const own = ownGroupType(row);
+  const officeNames = officeHeadNames(categories, expenses);
+
+  if (groupUsedForOfficeExpense(row, { accounts, officeNames })) {
+    return { type: 'expense', inherited: storedGroupType(row) !== 'expense', source: 'office' };
+  }
+
+  const own = storedGroupType(row);
   if (own) return { type: own, inherited: false, source: 'own' };
 
   const chain = parentChain(row, byId);
   for (let i = 1; i < chain.length; i += 1) {
-    const inherited = ownGroupType(chain[i]);
+    if (groupUsedForOfficeExpense(chain[i], { accounts, officeNames })) {
+      return { type: 'expense', inherited: true, source: 'office' };
+    }
+    const inherited = storedGroupType(chain[i]);
     if (inherited) return { type: inherited, inherited: true, source: 'parent' };
   }
-
-  const ledgerTypes = (accounts || [])
-    .filter((account) => Number(asPlain(account)?.chartOfGroupId) === Number(row.id))
-    .map((account) => ownLedgerType(account) || typeFromText(asPlain(account)?.name))
-    .filter(Boolean);
-  const dominant = dominantType(ledgerTypes);
-  if (dominant) return { type: dominant, inherited: true, source: 'ledgers' };
-
-  const officeNames = officeHeadNames(categories);
-  if (groupUsedForOfficeExpense(row, accounts, officeNames)) {
-    return { type: 'expense', inherited: true, source: 'office' };
-  }
-
-  const fromCode = typeFromCode(row.code);
-  if (fromCode) return { type: fromCode, inherited: true, source: 'code' };
 
   return { type: '', inherited: false, source: '' };
 }
 
-function resolveLedgerType(account, groupResolution) {
-  const own = ownLedgerType(account);
-  if (own) return { type: own, inherited: false, source: 'own' };
+function resolveLedgerType(account, groupResolution, context = {}) {
+  const row = asPlain(account) || {};
+  const officeNames = officeHeadNames(context.categories, context.expenses);
+  if (ledgerIsOfficeHead(row, officeNames) || groupResolution?.source === 'office') {
+    return { type: 'expense', inherited: validStoredType(row.accountType) !== 'expense', source: 'office' };
+  }
+
+  const groupType = validStoredType(context.groupSection) || groupResolution?.type || '';
+  const accountType = validStoredType(row.accountType);
+
+  // A valid group type wins over a defaulted accountType from the #46 backfill.
+  if (groupType) {
+    return {
+      type: groupType,
+      inherited: true,
+      source: 'group',
+    };
+  }
+  if (accountType) {
+    return { type: accountType, inherited: false, source: 'own' };
+  }
   if (groupResolution?.type) {
     return { type: groupResolution.type, inherited: true, source: 'group' };
   }
   return { type: '', inherited: false, source: '' };
 }
 
-function attachGroupTypes(groups, accounts, categories) {
+function attachGroupTypes(groups, accounts, categories, expenses) {
   return (groups || []).map((group) => {
     const plain = asPlain(group) || {};
-    const resolved = resolveGroupType(plain, { groups, accounts, categories });
+    const resolved = resolveGroupType(plain, { groups, accounts, categories, expenses });
     return {
       ...plain,
       effectiveType: resolved.type,
@@ -180,7 +200,7 @@ async function tableName(candidates) {
 
 async function columnInfo(table, column) {
   const [rows] = await sequelize.query(
-    `SELECT COLUMN_NAME AS name, IS_NULLABLE AS nullable FROM information_schema.COLUMNS
+    `SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
     { replacements: [table, column] },
   );
@@ -196,52 +216,72 @@ async function ensureAccountTypeColumn() {
   return { table, added: true };
 }
 
-function sectionNeedsFill(section) {
-  return !typeFromText(section);
+async function loadOfficeContext() {
+  const [groups, accounts, categories, expenses] = await Promise.all([
+    ChartOfGroup.findAll(),
+    ChartOfAccount.findAll(),
+    BudgetCategory.findAll().catch(() => []),
+    OfficeExpense.findAll({ attributes: ['drAccount'] }).catch(() => []),
+  ]);
+  return { groups, accounts, categories, expenses };
 }
 
 async function ensureCoaTypes() {
   await ensureAccountTypeColumn();
-  const [groups, accounts, categories] = await Promise.all([
-    ChartOfGroup.findAll(),
-    ChartOfAccount.findAll(),
-    BudgetCategory.findAll().catch(() => []),
-  ]);
+  const context = await loadOfficeContext();
+  const { groups, accounts, categories, expenses } = context;
 
   let groupsUpdated = 0;
   for (const group of groups) {
-    if (!sectionNeedsFill(group.section)) continue;
-    const resolved = resolveGroupType(group, { groups, accounts, categories });
-    const section = canonicalSection(resolved.type);
-    if (!section) continue;
-    group.section = section;
+    const resolved = resolveGroupType(group, { groups, accounts, categories, expenses });
+    const next = canonicalSection(resolved.type);
+    if (!next) continue;
+    const currentValid = validStoredType(group.section);
+    const needsFill = !currentValid;
+    const officeCorrection = resolved.source === 'office' && currentValid !== 'expense';
+    if (!needsFill && !officeCorrection) continue;
+    const previous = group.section;
+    group.section = next;
     // eslint-disable-next-line no-await-in-loop
     await group.save();
     groupsUpdated += 1;
+    console.log(`[coa-types] department ${group.id} "${group.name}": "${previous}" -> "${next}" (${resolved.source})`);
   }
 
-  const refreshedGroups = await ChartOfGroup.findAll();
+  const refreshed = await loadOfficeContext();
   let ledgersUpdated = 0;
-  for (const account of accounts) {
-    if (typeFromText(account.accountType)) continue;
-    const group = refreshedGroups.find((g) => Number(g.id) === Number(account.chartOfGroupId));
+  for (const account of refreshed.accounts) {
+    const group = refreshed.groups.find((g) => Number(g.id) === Number(account.chartOfGroupId));
     const groupType = group
-      ? resolveGroupType(group, { groups: refreshedGroups, accounts, categories })
+      ? resolveGroupType(group, refreshed)
       : { type: '' };
-    const resolved = resolveLedgerType(account, groupType);
-    const label = canonicalSection(resolved.type);
-    if (!label) continue;
-    account.accountType = label;
+    const resolved = resolveLedgerType(account, groupType, {
+      ...refreshed,
+      groupSection: group?.section,
+    });
+    const next = canonicalSection(resolved.type);
+    if (!next) continue;
+    const currentValid = validStoredType(account.accountType);
+    const needsFill = !currentValid;
+    const officeCorrection = resolved.source === 'office' && currentValid !== 'expense';
+    const contradictsGroup = currentValid && groupType.type && currentValid !== groupType.type && groupType.source !== 'office';
+    if (!needsFill && !officeCorrection && !contradictsGroup) continue;
+    // Do not replace a valid accountType with a weaker default when the group
+    // itself has no valid stored type and the ledger is not an office head.
+    if (currentValid && !officeCorrection && !groupType.type) continue;
+    const previous = account.accountType;
+    account.accountType = next;
     // eslint-disable-next-line no-await-in-loop
     await account.save();
     ledgersUpdated += 1;
+    console.log(`[coa-types] ledger ${account.id} "${account.name}": "${previous || ''}" -> "${next}" (${resolved.source})`);
   }
 
   return { groupsUpdated, ledgersUpdated };
 }
 
 function normalizeIncomingType(value) {
-  return typeFromText(value);
+  return validStoredType(value) || typeFromText(value);
 }
 
 module.exports = {
@@ -249,13 +289,13 @@ module.exports = {
   SECTION_BY_TYPE,
   typeFromText,
   typeFromCode,
+  validStoredType,
   canonicalSection,
-  ownGroupType,
-  ownLedgerType,
   resolveGroupType,
   resolveLedgerType,
   attachGroupTypes,
   ensureAccountTypeColumn,
   ensureCoaTypes,
   normalizeIncomingType,
+  loadOfficeContext,
 };

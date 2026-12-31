@@ -58,11 +58,9 @@ router.get('/', auth, async (req, res) => {
       include: [{ model: ChartOfGroup, as: 'Under', attributes: ['name'] }],
       order: [['code', 'ASC']],
     });
-    const [accounts, categories] = await Promise.all([
-      ChartOfAccount.findAll(),
-      BudgetCategory.findAll().catch(() => []),
-    ]);
-    const typed = attachGroupTypes(groups, accounts, categories);
+    const { loadOfficeContext, attachGroupTypes: attachTypes } = require('../utils/coaTypes');
+    const context = await loadOfficeContext();
+    const typed = attachTypes(groups, context.accounts, context.categories, context.expenses);
     const underById = new Map(groups.map((g) => [Number(g.id), g.Under]));
     res.json(typed.map((row) => ({ ...row, Under: underById.get(Number(row.id)) || row.Under || null })));
   } catch (err) {
