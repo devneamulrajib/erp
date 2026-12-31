@@ -7,7 +7,13 @@ import { getChartOfGroupOptions } from '../api/chartOfGroup';
 import {
   getChartOfAccounts, createChartOfAccount, updateChartOfAccount, deleteChartOfAccount,
 } from '../api/chartOfAccounts';
-import { Pencil, Trash2, Search, LayoutGrid, Plus, Tag } from 'lucide-react';
+import { Pencil, Trash2, Search, LayoutGrid, Plus } from 'lucide-react';
+import {
+  findNamedRow,
+  accountTypeOf,
+  TYPE_BADGE,
+  TYPE_LABEL,
+} from '../utils/accountNames';
 
 const COLUMNS = [
   { key: 'id', label: 'ID' },
@@ -15,19 +21,33 @@ const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'openingBalance', label: 'Opening Balance' },
   { key: 'under', label: 'Department' },
+  { key: 'type', label: 'Type' },
   { key: 'action', label: 'Action' },
 ];
 
-const ALL_VISIBLE = { id: true, code: true, name: true, openingBalance: true, under: true, action: true };
+const ALL_VISIBLE = {
+  id: true, code: true, name: true, openingBalance: true, under: true, type: true, action: true,
+};
 const CONTACT_TYPES = ['Others', 'Customer', 'Supplier'];
 const EMPTY_FORM = {
   chartOfGroup: '', code: '', name: '', isDefault: false, contactType: 'Others',
 };
+const TYPE_FILTERS = ['all', 'asset', 'liability', 'equity', 'income', 'expense'];
+
+function TypeBadge({ type }) {
+  if (!type) return <span className="text-xs text-slate-400">—</span>;
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${TYPE_BADGE[type] || 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+      {TYPE_LABEL[type] || type}
+    </span>
+  );
+}
 
 export default function ChartOfAccountsPage() {
   const [accounts, setAccounts] = useState([]);
   const [groupOptions, setGroupOptions] = useState([]);
   const [groupFilter, setGroupFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [pageSize, setPageSize] = useState(10);
@@ -39,6 +59,7 @@ export default function ChartOfAccountsPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,12 +81,22 @@ export default function ChartOfAccountsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, pageSize, groupFilter]);
+  }, [search, pageSize, groupFilter, typeFilter]);
+
+  const typeCounts = useMemo(() => {
+    const counts = { all: accounts.length, asset: 0, liability: 0, equity: 0, income: 0, expense: 0 };
+    accounts.forEach((account) => {
+      const type = accountTypeOf(account.chartOfGroup?.section, account.chartOfGroup?.name);
+      if (counts[type] != null) counts[type] += 1;
+    });
+    return counts;
+  }, [accounts]);
 
   function openAddModal() {
     setEditingId(null);
     setForm(EMPTY_FORM);
     setError('');
+    setFormError('');
     setModalOpen(true);
   }
 
@@ -79,6 +110,7 @@ export default function ChartOfAccountsPage() {
       contactType: account.contactType || 'Others',
     });
     setError('');
+    setFormError('');
     setModalOpen(true);
   }
 
@@ -89,8 +121,13 @@ export default function ChartOfAccountsPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (!form.chartOfGroup || !form.code || !form.name) return;
+    const clash = findNamedRow(accounts, form.name, editingId);
+    if (clash) {
+      setFormError(`An account named ${clash.name} already exists`);
+      return;
+    }
     setSaving(true);
-    setError('');
+    setFormError('');
     try {
       if (editingId) {
         await updateChartOfAccount(editingId, form);
@@ -100,7 +137,7 @@ export default function ChartOfAccountsPage() {
       setModalOpen(false);
       await load();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save chart of account');
+      setFormError(err.response?.data?.message || 'Failed to save chart of account');
     } finally {
       setSaving(false);
     }
@@ -122,38 +159,44 @@ export default function ChartOfAccountsPage() {
 
   const filteredRows = useMemo(() => {
     const q = search.toLowerCase();
-    return accounts.filter(
-      (a) => a.name?.toLowerCase().includes(q) || a.code?.toLowerCase().includes(q)
-    );
-  }, [accounts, search]);
+    return accounts.filter((account) => {
+      const type = accountTypeOf(account.chartOfGroup?.section, account.chartOfGroup?.name);
+      if (typeFilter !== 'all' && type !== typeFilter) return false;
+      return (
+        account.name?.toLowerCase().includes(q)
+        || account.code?.toLowerCase().includes(q)
+        || String(account.chartOfGroup?.name || '').toLowerCase().includes(q)
+      );
+    });
+  }, [accounts, search, typeFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const pagedRows = useMemo(
     () => filteredRows.slice((page - 1) * pageSize, page * pageSize),
-    [filteredRows, page, pageSize]
+    [filteredRows, page, pageSize],
   );
 
   return (
     <div className="min-h-screen w-full bg-slate-50 text-left">
       <Topbar />
 
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-4 mb-5 border-b border-slate-200 pb-5">
+      <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
           <div>
             <Breadcrumb
               items={[
                 { label: 'Home', to: '/dashboard' },
-                { label: 'Accounts Module', to: '/accounts-module/chart-of-accounts' },
+                { label: 'Accounts Module', to: '/accounts-module/chart-accounts' },
                 { label: 'Chart of Accounts' },
               ]}
             />
-            <h1 className="text-2xl font-semibold text-slate-900 mt-1 tracking-tight">Chart of Accounts</h1>
-            <p className="text-sm text-slate-500 mt-0.5">Manage the ledger accounts used across your transactions</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Chart of Accounts</h1>
+            <p className="mt-0.5 text-sm text-slate-500">Ledger accounts grouped by department, with type and parent shown on every row.</p>
           </div>
           <button
+            type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-medium px-4 py-2.5 rounded-lg shadow-sm shadow-indigo-600/20 transition-colors"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-forest px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-forest-900"
           >
             <Plus size={16} strokeWidth={2.5} />
             Add New Chart of Account
@@ -161,36 +204,38 @@ export default function ChartOfAccountsPage() {
         </div>
 
         {error && (
-          <div className="bg-red-50 border border-red-100 text-red-700 text-sm rounded-xl px-4 py-3 mb-5">{error}</div>
+          <div className="mb-5 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
         )}
 
-        {/* Summary strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Total Accounts</div>
-            <div className="text-xl font-semibold text-slate-900">{accounts.length}</div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 col-span-2 sm:col-span-2">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Matching Search</div>
-            <div className="text-xl font-semibold text-slate-900">{filteredRows.length}</div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3">
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Showing</div>
-            <div className="text-xl font-semibold text-slate-900">{pagedRows.length} / {filteredRows.length}</div>
-          </div>
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {TYPE_FILTERS.map((type) => (
+            <button
+              key={type}
+              type="button"
+              onClick={() => setTypeFilter(type)}
+              className={`cursor-pointer rounded-xl border px-3 py-3 text-left transition ${
+                typeFilter === type
+                  ? 'border-forest bg-forest-50'
+                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                {type === 'all' ? 'All' : TYPE_LABEL[type]}
+              </div>
+              <div className="mt-1 text-xl font-semibold text-slate-900">{typeCounts[type] || 0}</div>
+            </button>
+          ))}
         </div>
 
-        {/* Table panel */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          {/* Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/50 px-4 py-4 sm:px-5">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2 text-sm text-slate-500">
                 <span>Show</span>
                 <select
                   value={pageSize}
                   onChange={(e) => setPageSize(Number(e.target.value))}
-                  className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest/30"
                 >
                   {[10, 20, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
                 </select>
@@ -201,7 +246,7 @@ export default function ChartOfAccountsPage() {
                 <select
                   value={groupFilter}
                   onChange={(e) => setGroupFilter(e.target.value)}
-                  className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 max-w-[160px]"
+                  className="max-w-[180px] cursor-pointer rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest/30"
                 >
                   <option value="">All departments</option>
                   {groupOptions.map((g) => (
@@ -211,47 +256,81 @@ export default function ChartOfAccountsPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <SelectColumnsDropdown
                 columns={COLUMNS}
                 visible={visibleColumns}
                 onToggle={toggleColumn}
-                onClearAll={() => setVisibleColumns({ id: false, code: false, name: false, openingBalance: false, under: false, action: false })}
+                onClearAll={() => setVisibleColumns({
+                  id: false, code: false, name: false, openingBalance: false, under: false, type: false, action: false,
+                })}
                 onSelectAll={() => setVisibleColumns(ALL_VISIBLE)}
               />
-              <div className="relative">
+              <div className="relative min-w-[200px] flex-1 sm:flex-none">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search accounts..."
-                  className="border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm w-64 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+                  className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm transition focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20 sm:w-64"
                 />
               </div>
             </div>
           </div>
 
-          {/* Table */}
-          <div className="overflow-x-auto">
+          <div className="divide-y divide-slate-100 md:hidden">
+            {loading ? (
+              <p className="py-12 text-center text-sm text-slate-400">Loading...</p>
+            ) : pagedRows.length === 0 ? (
+              <p className="px-4 py-12 text-center text-sm text-slate-400">No chart of accounts found.</p>
+            ) : (
+              pagedRows.map((account) => {
+                const type = accountTypeOf(account.chartOfGroup?.section, account.chartOfGroup?.name);
+                return (
+                  <div key={account.id} className="space-y-2 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <button type="button" onClick={() => openEditModal(account)} className="cursor-pointer text-left">
+                        <p className="font-medium text-slate-900">{account.name}</p>
+                        <p className="font-mono text-xs text-slate-400">{account.code}</p>
+                      </button>
+                      <TypeBadge type={type} />
+                    </div>
+                    <p className="text-xs text-slate-500">{account.chartOfGroup?.name || 'No department'} · Opening {account.openingBalance ?? 0}</p>
+                    <div className="flex justify-end gap-1.5">
+                      <button type="button" onClick={() => openEditModal(account)} className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-slate-100 text-slate-500 hover:bg-forest-50 hover:text-forest" title="Edit">
+                        <Pencil size={14} />
+                      </button>
+                      <button type="button" onClick={() => handleDelete(account)} className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-slate-100 text-slate-500 hover:bg-red-100 hover:text-red-600" title="Delete">
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-slate-50 text-slate-500 whitespace-nowrap">
-                  {visibleColumns.id && <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">ID</th>}
-                  {visibleColumns.code && <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Code</th>}
-                  {visibleColumns.name && <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Name</th>}
-                  {visibleColumns.openingBalance && <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Opening Balance</th>}
-                  {visibleColumns.under && <th className="px-5 py-3 text-left font-medium text-xs uppercase tracking-wide">Department</th>}
-                  {visibleColumns.action && <th className="px-5 py-3 text-right font-medium text-xs uppercase tracking-wide">Action</th>}
+                <tr className="whitespace-nowrap bg-slate-50 text-slate-500">
+                  {visibleColumns.id && <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wide">ID</th>}
+                  {visibleColumns.code && <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wide">Code</th>}
+                  {visibleColumns.name && <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wide">Name</th>}
+                  {visibleColumns.openingBalance && <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wide">Opening Balance</th>}
+                  {visibleColumns.under && <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wide">Department</th>}
+                  {visibleColumns.type && <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wide">Type</th>}
+                  {visibleColumns.action && <th className="px-5 py-3 text-right text-xs font-medium uppercase tracking-wide">Action</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="text-center py-16 text-slate-400 text-sm">Loading...</td>
+                    <td colSpan={7} className="py-16 text-center text-sm text-slate-400">Loading...</td>
                   </tr>
                 ) : pagedRows.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="text-center py-16">
+                    <td colSpan={7} className="py-16 text-center">
                       <div className="flex flex-col items-center gap-2 text-slate-400">
                         <LayoutGrid size={28} strokeWidth={1.5} />
                         <p className="text-sm">No chart of accounts found. Try adjusting your search, or add one.</p>
@@ -259,90 +338,100 @@ export default function ChartOfAccountsPage() {
                     </td>
                   </tr>
                 ) : (
-                  pagedRows.map((account) => (
-                    <tr key={account.id} className="hover:bg-slate-50/70 transition-colors whitespace-nowrap">
-                      {visibleColumns.id && <td className="px-5 py-3.5 text-slate-400 font-mono text-xs">#{account.id}</td>}
-                      {visibleColumns.code && (
-                        <td className="px-5 py-3.5">
-                          <span className="inline-flex items-center rounded-full bg-indigo-50 text-indigo-600 px-2.5 py-1 text-xs font-mono font-medium ring-1 ring-inset ring-indigo-600/10">
-                            {account.code}
-                          </span>
-                        </td>
-                      )}
-                      {visibleColumns.name && (
-                        <td className="px-5 py-3.5">
-                          <button
-                            onClick={() => openEditModal(account)}
-                            className="inline-flex items-center gap-2 text-indigo-600 hover:text-indigo-700 font-medium hover:underline underline-offset-2"
-                          >
-                            <Tag size={13} className="text-slate-400" />
-                            {account.name}
-                          </button>
-                        </td>
-                      )}
-                      {visibleColumns.openingBalance && (
-                        <td className="px-5 py-3.5 text-slate-700">{account.openingBalance ?? 0}</td>
-                      )}
-                      {visibleColumns.under && (
-                        <td className="px-5 py-3.5 text-indigo-600">{account.chartOfGroup?.name || '-'}</td>
-                      )}
-                      {visibleColumns.action && (
-                        <td className="px-5 py-3.5">
-                          <div className="flex items-center justify-end gap-1.5">
+                  pagedRows.map((account) => {
+                    const type = accountTypeOf(account.chartOfGroup?.section, account.chartOfGroup?.name);
+                    return (
+                      <tr key={account.id} className="whitespace-nowrap transition-colors hover:bg-slate-50/70">
+                        {visibleColumns.id && <td className="px-5 py-3.5 font-mono text-xs text-slate-400">#{account.id}</td>}
+                        {visibleColumns.code && (
+                          <td className="px-5 py-3.5">
+                            <span className="inline-flex items-center rounded-full bg-forest-50 px-2.5 py-1 font-mono text-xs font-medium text-forest ring-1 ring-inset ring-forest/10">
+                              {account.code}
+                            </span>
+                          </td>
+                        )}
+                        {visibleColumns.name && (
+                          <td className="px-5 py-3.5">
                             <button
+                              type="button"
                               onClick={() => openEditModal(account)}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-500 hover:text-indigo-600 transition-colors"
-                              title="Edit"
+                              className="cursor-pointer font-medium text-forest hover:underline"
                             >
-                              <Pencil size={14} />
+                              {account.name}
                             </button>
-                            <button
-                              onClick={() => handleDelete(account)}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-red-100 text-slate-500 hover:text-red-600 transition-colors"
-                              title="Delete"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))
+                          </td>
+                        )}
+                        {visibleColumns.openingBalance && (
+                          <td className="px-5 py-3.5 text-slate-700">{account.openingBalance ?? 0}</td>
+                        )}
+                        {visibleColumns.under && (
+                          <td className="px-5 py-3.5 text-slate-700">{account.chartOfGroup?.name || '—'}</td>
+                        )}
+                        {visibleColumns.type && (
+                          <td className="px-5 py-3.5"><TypeBadge type={type} /></td>
+                        )}
+                        {visibleColumns.action && (
+                          <td className="px-5 py-3.5">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(account)}
+                                className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition-colors hover:bg-forest-50 hover:text-forest"
+                                title="Edit"
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(account)}
+                                className="flex size-8 cursor-pointer items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition-colors hover:bg-red-100 hover:text-red-600"
+                                title="Delete"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
 
-          {/* Pagination */}
-          <div className="flex items-center justify-between px-5 py-4 border-t border-slate-100">
+          <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <span className="text-sm text-slate-500">
               Showing <span className="font-medium text-slate-700">{filteredRows.length === 0 ? 0 : (page - 1) * pageSize + 1}</span> to{' '}
               <span className="font-medium text-slate-700">{Math.min(page * pageSize, filteredRows.length)}</span> of{' '}
               <span className="font-medium text-slate-700">{filteredRows.length}</span> entries
             </span>
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <button
+                type="button"
                 disabled={page === 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="px-3 py-1.5 rounded-lg text-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white transition-colors"
+                className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-500 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Previous
               </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
+              {Array.from({ length: totalPages }, (_, i) => i + 1).slice(Math.max(0, page - 3), page + 2).map((n) => (
                 <button
                   key={n}
+                  type="button"
                   onClick={() => setPage(n)}
-                  className={`w-9 h-9 rounded-lg text-sm font-medium transition-colors ${
-                    n === page ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-50'
+                  className={`size-9 cursor-pointer rounded-lg text-sm font-medium transition-colors ${
+                    n === page ? 'bg-forest text-white' : 'border border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
                   }`}
                 >
                   {n}
                 </button>
               ))}
               <button
+                type="button"
                 disabled={page === totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="px-3 py-1.5 rounded-lg text-sm bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white transition-colors"
+                className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-500 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Next
               </button>
@@ -353,19 +442,19 @@ export default function ChartOfAccountsPage() {
 
       <Modal open={modalOpen} title={editingId ? 'Edit Chart of Account' : 'Chart Of Account Add'} onClose={closeModal}>
         <form onSubmit={handleSubmit}>
-          {error && (
-            <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-              {error}
+          {formError && (
+            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600">
+              {formError}
             </div>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+          <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">Department</label>
+              <label className="mb-1.5 block text-xs font-medium text-slate-500">Department</label>
               <select
                 required
                 value={form.chartOfGroup}
                 onChange={(e) => setForm((f) => ({ ...f, chartOfGroup: e.target.value }))}
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+                className="w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest/20"
               >
                 <option value="">Select value</option>
                 {groupOptions.map((g) => (
@@ -374,33 +463,38 @@ export default function ChartOfAccountsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">Chart of Accounts Code</label>
+              <label className="mb-1.5 block text-xs font-medium text-slate-500">Chart of Accounts Code</label>
               <input
                 required
                 placeholder="Chart of Accounts Code"
                 value={form.code}
                 onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-forest/20"
               />
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+          <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">Chart of Accounts Name</label>
+              <label className="mb-1.5 block text-xs font-medium text-slate-500">Chart of Accounts Name</label>
               <input
                 required
                 placeholder="Enter Chart of Accounts Name"
                 value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+                onChange={(e) => {
+                  const name = e.target.value;
+                  setForm((f) => ({ ...f, name }));
+                  const clash = findNamedRow(accounts, name, editingId);
+                  setFormError(clash ? `An account named ${clash.name} already exists` : '');
+                }}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest/20"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">Set Default Account</label>
+              <label className="mb-1.5 block text-xs font-medium text-slate-500">Set Default Account</label>
               <select
                 value={form.isDefault ? 'yes' : 'no'}
                 onChange={(e) => setForm((f) => ({ ...f, isDefault: e.target.value === 'yes' }))}
-                className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+                className="w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest/20"
               >
                 <option value="no">No</option>
                 <option value="yes">Yes</option>
@@ -408,29 +502,29 @@ export default function ChartOfAccountsPage() {
             </div>
           </div>
           <div className="mb-5">
-            <label className="block text-xs font-medium text-slate-500 mb-1.5">
-              Contact Type <span className="text-slate-400 font-normal">Select the Contact Type to view</span>
+            <label className="mb-1.5 block text-xs font-medium text-slate-500">
+              Contact Type <span className="font-normal text-slate-400">Select the Contact Type to view</span>
             </label>
             <select
               value={form.contactType}
               onChange={(e) => setForm((f) => ({ ...f, contactType: e.target.value }))}
-              className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+              className="w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-forest/20"
             >
               {CONTACT_TYPES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
-          <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
             <button
               type="button"
               onClick={closeModal}
-              className="px-4 py-2.5 rounded-lg text-sm font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
+              className="cursor-pointer rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-200"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={saving}
-              className="px-4 py-2.5 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 shadow-sm shadow-indigo-600/20 transition-colors"
+              disabled={saving || !!formError}
+              className="cursor-pointer rounded-lg bg-forest px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-forest-900 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Submit'}
             </button>

@@ -55,7 +55,7 @@ async function findNameClash(name, excludeId) {
 }
 
 const clashMessage = (clash) =>
-  `An account named "${clash.name}"${clash.code ? ` (code ${clash.code})` : ''} already exists. Use a different name, for example add the area, project or phone number.`;
+  `An account named ${clash.name} already exists`;
 
 router.get('/', auth, async (req, res) => {
   try {

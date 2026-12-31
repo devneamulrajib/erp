@@ -24,6 +24,8 @@ import {
   Wallet,
   Landmark,
   BookOpen,
+  Smartphone,
+  Clock3,
 } from 'lucide-react';
 import Topbar from '../components/Topbar';
 import Breadcrumb from '../components/Breadcrumb';
@@ -47,6 +49,11 @@ import {
   departmentIdForCategory,
   departmentNameForExpense,
 } from '../utils/officeExpenseDepartments';
+import {
+  findNamedRow,
+  departmentClashMessage,
+  categoryClashMessage,
+} from '../utils/accountNames';
 import { getContacts } from '../api/contactAccounts';
 import {
   getBudgetCategories,
@@ -60,7 +67,17 @@ const METHODS = [
   { id: 'Cash', label: 'Cash' },
   { id: 'Bank', label: 'Bank Transfer' },
   { id: 'Cheque', label: 'Cheque' },
+  { id: 'MFS', label: 'MFS' },
+  { id: 'Pay later', label: 'Pay later' },
 ];
+
+const METHOD_STYLE = {
+  Cash: { idle: 'border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:border-emerald-300 hover:bg-emerald-50', on: 'border-emerald-600 bg-emerald-600 text-white' },
+  Bank: { idle: 'border-sky-200 bg-sky-50/70 text-sky-800 hover:border-sky-300 hover:bg-sky-50', on: 'border-sky-700 bg-sky-700 text-white' },
+  Cheque: { idle: 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white', on: 'border-slate-700 bg-slate-700 text-white' },
+  MFS: { idle: 'border-pink-200 bg-pink-50/70 text-pink-800 hover:border-pink-300 hover:bg-pink-50', on: 'border-pink-600 bg-pink-600 text-white' },
+  'Pay later': { idle: 'border-amber-200 bg-amber-50/80 text-amber-900 hover:border-amber-300 hover:bg-amber-50', on: 'border-amber-600 bg-amber-600 text-white' },
+};
 
 const LAST_METHOD_KEY = 'officeExpense:lastMethod';
 const LAST_CREDIT_KEY = 'officeExpense:lastCreditByMethod';
@@ -71,9 +88,9 @@ const inputClass =
 const labelClass = 'mb-2 block text-[13px] font-medium text-slate-700';
 const cardClass = 'rounded-2xl border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]';
 const btnOutline =
-  'inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-3.5 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 disabled:opacity-60';
+  'inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-3.5 text-sm font-semibold text-slate-700 transition hover:border-stone-300 hover:bg-stone-50 active:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60';
 const btnPrimary =
-  'inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-forest px-4 text-sm font-semibold text-white transition hover:bg-forest-900 disabled:opacity-60';
+  'inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-forest px-4 text-sm font-semibold text-white transition hover:bg-forest-900 active:bg-forest-900 disabled:cursor-not-allowed disabled:opacity-60';
 const filterInput =
   'h-9 w-full rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-slate-700 outline-none focus:border-forest/40 focus:ring-4 focus:ring-forest/10 md:w-auto';
 
@@ -154,8 +171,19 @@ function fmtDateTime(value) {
 
 function accountsForMethod(method, accounts) {
   if (!method) return accounts;
+  if (method === 'MFS') return accounts.filter((a) => /bkash|nagad|mfs|rocket|upay/i.test(a.name || ''));
+  if (method === 'Pay later') {
+    return accounts.filter((a) => /payable|accrued|due|creditor|liabilit/i.test(`${a.name || ''} ${a.chartOfGroup?.name || ''} ${a.chartOfGroup?.section || ''}`));
+  }
   const pattern = method === 'Cash' ? /cash/i : /bank/i;
   return accounts.filter((a) => pattern.test(a.name || ''));
+}
+
+function paymentLabel(row) {
+  const method = row?.paymentMethod || '';
+  if (method === 'MFS') return row?.mfsProvider ? `MFS · ${row.mfsProvider}` : 'MFS';
+  if (method === 'Pay later') return 'Pay later (due)';
+  return method || '—';
 }
 
 // Finds an account in the loaded Chart of Accounts ignoring case and extra
@@ -192,6 +220,8 @@ function defaultCreditFor(method, defs) {
   if (!defs) return '';
   if (method === 'Cash') return defs.cashAccount || '';
   if (method === 'Cheque') return defs.chequeAccount || defs.bankAccount || '';
+  if (method === 'Bank') return defs.bankAccount || '';
+  if (method === 'Pay later') return 'Office Expense Payable';
   return defs.bankAccount || '';
 }
 
@@ -288,6 +318,8 @@ export default function OfficeExpensePage() {
   const [billNo, setBillNo] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paymentRef, setPaymentRef] = useState('');
+  const [mfsProvider, setMfsProvider] = useState('bKash');
+  const [mfsAccount, setMfsAccount] = useState('');
 
   const [drTouched, setDrTouched] = useState(false);
   const [drSource, setDrSource] = useState(''); // '' | 'default' | 'history' | 'manual'
@@ -414,6 +446,8 @@ export default function OfficeExpensePage() {
       setBillNo(e.billNo || '');
       setPaymentMethod(e.paymentMethod || '');
       setPaymentRef(e.paymentRef || '');
+      setMfsProvider(e.mfsProvider || 'bKash');
+      setMfsAccount(e.mfsAccount || '');
       setDrTouched(true);
     }).catch((err) => {
       console.error(err);
@@ -486,13 +520,16 @@ export default function OfficeExpensePage() {
     setPaymentMethod(method);
     writeStore(LAST_METHOD_KEY, method);
     if (method === 'Cash') setPaymentRef('');
+    if (method !== 'MFS') {
+      setMfsAccount('');
+    }
 
-    const saved = defaultCreditFor(method, defs);
+    const saved = method === 'MFS' ? mfsProvider : defaultCreditFor(method, defs);
     const fromDefault = chartName(accountList, saved);
     const options = accountsForMethod(method, accountList);
     const remembered = chartName(options, readLastCredits()[method]);
     const fromHistory = remembered;
-    const pick = fromDefault || fromHistory || options[0]?.name;
+    const pick = fromDefault || fromHistory || options[0]?.name || (method === 'MFS' ? mfsProvider : '') || (method === 'Pay later' ? 'Office Expense Payable' : '');
     if (pick) setCrAccount(pick);
   }
 
@@ -576,6 +613,10 @@ export default function OfficeExpensePage() {
       ? 'Cash Ledger'
       : paymentMethod === 'Cheque'
       ? 'Bank Cheque Account'
+      : paymentMethod === 'MFS'
+      ? `${mfsProvider || 'MFS'} account`
+      : paymentMethod === 'Pay later'
+      ? 'Payable / accrued account'
       : 'Bank Account';
 
   const amt = Number(amount) || 0;
@@ -584,7 +625,7 @@ export default function OfficeExpensePage() {
     budgetCategories.find((c) => String(c.id) === String(budgetCategory))?.name || '-';
   const sameAccount = !!drAccount && drAccount === crAccount;
   const entryReady = !!drAccount && !!crAccount && !sameAccount && amt > 0;
-  const needsRef = paymentMethod === 'Bank' || paymentMethod === 'Cheque';
+  const needsRef = paymentMethod === 'Bank' || paymentMethod === 'Cheque' || paymentMethod === 'MFS';
   const creditIsDefault =
     !!crAccount && crAccount === defaultCreditFor(paymentMethod, accountDefaults);
   const statusKey = String(status || '').toLowerCase();
@@ -597,11 +638,13 @@ export default function OfficeExpensePage() {
   const showAdvanced = showDebitEdit || drProblem || crProblem;
 
   const departmentOptions = useMemo(
-    () => headGroups.map((g) => ({
-      value: String(g.id),
-      label: g.name,
-      group: g.underId ? (headGroups.find((p) => String(p.id) === String(g.underId))?.name || '') : '',
-    })),
+    () => [...headGroups]
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }))
+      .map((g) => ({
+        value: String(g.id),
+        label: g.name,
+        group: g.underId ? (headGroups.find((p) => String(p.id) === String(g.underId))?.name || '') : '',
+      })),
     [headGroups],
   );
 
@@ -692,6 +735,7 @@ export default function OfficeExpensePage() {
     setPaidTo('');
     setBillNo('');
     setPaymentRef('');
+    setMfsAccount('');
     setAttachmentFile(null);
     setFileKey((k) => k + 1);
     setBudgetCategory('');
@@ -736,10 +780,17 @@ export default function OfficeExpensePage() {
   }
 
   async function handleCreateDepartmentInline(name) {
-    const clean = String(name || '').trim();
+    const clean = String(name || '').trim().replace(/\s+/g, ' ');
     if (!clean) {
       setFieldErrors((prev) => ({ ...prev, department: 'Enter a name for the new department.' }));
       return;
+    }
+    const existing = findNamedRow(headGroups, clean);
+    if (existing) {
+      const message = departmentClashMessage(existing.name);
+      setFieldErrors((prev) => ({ ...prev, department: message }));
+      setError(message);
+      throw new Error(message);
     }
     setCreatingHead(true);
     setError('');
@@ -771,6 +822,13 @@ export default function OfficeExpensePage() {
     if (!clean) {
       setFieldErrors((prev) => ({ ...prev, head: 'Enter a name for the new expense category.' }));
       throw new Error('Category name required');
+    }
+    const existingCategory = findNamedRow(budgetCategories, clean) || findNamedRow(accounts, clean);
+    if (existingCategory) {
+      const message = categoryClashMessage(existingCategory.name);
+      setFieldErrors((prev) => ({ ...prev, head: message }));
+      setError(message);
+      throw new Error(message);
     }
     setCreatingHead(true);
     setError('');
@@ -808,9 +866,16 @@ export default function OfficeExpensePage() {
   }
 
   async function handleCreateGroup() {
-    const clean = newGroupName.trim();
+    const clean = newGroupName.trim().replace(/\s+/g, ' ');
     if (!clean) {
       setFieldErrors((prev) => ({ ...prev, head: 'Enter a name for the new expense group.' }));
+      return;
+    }
+    const existing = findNamedRow(headGroups, clean);
+    if (existing) {
+      const message = departmentClashMessage(existing.name);
+      setFieldErrors((prev) => ({ ...prev, department: message }));
+      setError(message);
       return;
     }
     setCreatingHead(true);
@@ -838,9 +903,16 @@ export default function OfficeExpensePage() {
 
   async function handleCreateHead(e) {
     e?.preventDefault?.();
-    const clean = newHeadName.trim();
+    const clean = newHeadName.trim().replace(/\s+/g, ' ');
     if (!clean) {
       setFieldErrors((prev) => ({ ...prev, head: 'Enter a name for the new expense category.' }));
+      return;
+    }
+    const existingCategory = findNamedRow(budgetCategories, clean) || findNamedRow(accounts, clean);
+    if (existingCategory) {
+      const message = categoryClashMessage(existingCategory.name);
+      setFieldErrors((prev) => ({ ...prev, head: message }));
+      setError(message);
       return;
     }
     setCreatingHead(true);
@@ -896,10 +968,14 @@ export default function OfficeExpensePage() {
     } else if (!drAccount) {
       errs.accounts = 'Choose an expense account in Advanced. This category has none that is in Chart of Accounts.';
     } else if (!crAccount) {
-      errs.accounts = 'Choose the account the money is paid from in Advanced.';
+      errs.accounts = paymentMethod === 'Pay later'
+        ? 'A payable account is needed for Pay later. Save again after the payable ledger is created, or pick one in Advanced.'
+        : 'Choose the account the money is paid from in Advanced.';
+    } else if (paymentMethod === 'MFS' && !mfsProvider) {
+      errs.accounts = 'Choose bKash or Nagad.';
     } else if (accounts.length > 0 && !chartName(accounts, drAccount)) {
       errs.accounts = `Expense account "${drAccount}" is not in Chart of Accounts. Choose one in Advanced.`;
-    } else if (accounts.length > 0 && !chartName(accounts, crAccount)) {
+    } else if (accounts.length > 0 && !chartName(accounts, crAccount) && paymentMethod !== 'MFS' && paymentMethod !== 'Pay later') {
       errs.accounts = `Paid-from account "${crAccount}" is not in Chart of Accounts. Choose one in Advanced.`;
     }
     setFieldErrors(errs);
@@ -926,6 +1002,8 @@ export default function OfficeExpensePage() {
         billNo: billNo.trim(),
         paymentMethod,
         paymentRef: paymentRef.trim(),
+        mfsProvider: paymentMethod === 'MFS' ? mfsProvider : '',
+        mfsAccount: paymentMethod === 'MFS' ? mfsAccount.trim() : '',
         projectId: projectId || '',
         attachmentFile,
       };
@@ -956,6 +1034,7 @@ export default function OfficeExpensePage() {
       );
       getNextOfficeExpenseCode().then(setReference).catch(() => {});
       refreshAll();
+      getChartOfAccounts().then((res) => setAccounts(res?.data ?? res ?? [])).catch(() => {});
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Failed to save office expense');
@@ -1151,7 +1230,7 @@ export default function OfficeExpensePage() {
                 <FactTile label="Department" value={departmentName || '—'} />
                 <FactTile label="Expense category" value={budgetCategoryName} accent />
                 <FactTile label="Project / Cost center" value={projectName} />
-                <FactTile label="Paid method" value={paymentMethod || 'Cash'} hint={crAccount} />
+                <FactTile label="Paid method" value={paymentLabel({ paymentMethod, mfsProvider })} hint={crAccount} />
                 <FactTile label="Paid to" value={paidTo || '-'} hint={billNo ? `Bill #${billNo}` : ''} />
               </div>
 
@@ -1207,8 +1286,8 @@ export default function OfficeExpensePage() {
           <>
             <form onSubmit={handleSubmit}>
               <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-                <div className={`${cardClass} lg:col-span-8`}>
-                  <section className="px-5 py-6 sm:px-7">
+                <div className={`${cardClass} overflow-hidden border-t-4 border-t-forest lg:col-span-8`}>
+                  <section className="bg-forest-50/30 px-5 py-6 sm:px-7">
                     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <h2 className="text-base font-semibold text-slate-950">New Expense Entry</h2>
@@ -1276,20 +1355,19 @@ export default function OfficeExpensePage() {
                         />
                       </Field>
                       <Field label="Payment method">
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
                           {METHODS.map((m) => {
-                            const Icon = m.id === 'Cash' ? Wallet : m.id === 'Bank' ? Landmark : BookOpen;
+                            const Icon = m.id === 'Cash' ? Wallet : m.id === 'Bank' ? Landmark : m.id === 'MFS' ? Smartphone : m.id === 'Pay later' ? Clock3 : BookOpen;
                             const on = paymentMethod === m.id;
+                            const tone = METHOD_STYLE[m.id] || METHOD_STYLE.Cheque;
                             return (
                               <button
                                 key={m.id}
                                 type="button"
                                 aria-pressed={on}
                                 onClick={() => applyMethod(m.id, accounts)}
-                                className={`flex h-11 items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition-colors ${
-                                  on
-                                    ? 'border-forest bg-forest text-white'
-                                    : 'border-stone-200 bg-white text-slate-700 hover:bg-stone-50'
+                                className={`flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition-colors active:scale-[0.99] ${
+                                  on ? tone.on : tone.idle
                                 }`}
                               >
                                 <Icon className="size-3.5 shrink-0" />
@@ -1327,13 +1405,57 @@ export default function OfficeExpensePage() {
                           </p>
                         )}
                       </div>
+                      {paymentMethod === 'MFS' && (
+                        <>
+                          <Field label="MFS provider" required>
+                            <div className="grid grid-cols-2 gap-2">
+                              {['bKash', 'Nagad'].map((provider) => {
+                                const on = mfsProvider === provider;
+                                return (
+                                  <button
+                                    key={provider}
+                                    type="button"
+                                    aria-pressed={on}
+                                    onClick={() => {
+                                      setMfsProvider(provider);
+                                      const match = chartName(accounts, provider);
+                                      if (match) setCrAccount(match);
+                                      else setCrAccount(provider);
+                                    }}
+                                    className={`flex h-11 cursor-pointer items-center justify-center rounded-lg border text-sm font-medium transition-colors ${
+                                      on
+                                        ? 'border-pink-600 bg-pink-600 text-white'
+                                        : 'border-pink-200 bg-white text-pink-800 hover:bg-pink-50'
+                                    }`}
+                                  >
+                                    {provider}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </Field>
+                          <Field label="MFS account / number">
+                            <input
+                              value={mfsAccount}
+                              onChange={(e) => setMfsAccount(e.target.value)}
+                              className={inputClass}
+                              placeholder="Optional wallet or mobile number"
+                            />
+                          </Field>
+                        </>
+                      )}
+                      {paymentMethod === 'Pay later' && (
+                        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 md:col-span-2">
+                          This expense is bought now and paid later. It is marked due and posts to a payable account, not cash.
+                        </p>
+                      )}
                       {needsRef && (
-                        <Field label={paymentMethod === 'Cheque' ? 'Cheque leaf number' : 'Transaction ref / ID'}>
+                        <Field label={paymentMethod === 'Cheque' ? 'Cheque leaf number' : paymentMethod === 'MFS' ? 'Transaction ID' : 'Transaction ref / ID'}>
                           <input
                             value={paymentRef}
                             onChange={(e) => setPaymentRef(e.target.value)}
                             className={inputClass}
-                            placeholder={paymentMethod === 'Cheque' ? 'e.g. CQ-9920141' : 'Bank txn ID'}
+                            placeholder={paymentMethod === 'Cheque' ? 'e.g. CQ-9920141' : paymentMethod === 'MFS' ? 'MFS transaction ID' : 'Bank txn ID'}
                           />
                         </Field>
                       )}
@@ -1433,7 +1555,7 @@ export default function OfficeExpensePage() {
                     </button>
                   </section>
 
-                  <section className="border-t border-stone-100 px-5 py-6 sm:px-7">
+                  <section className="border-t border-stone-100 bg-amber-50/30 px-5 py-6 sm:px-7">
                     <div className="mb-5">
                       <h2 className="text-base font-semibold text-slate-950">Supporting Information</h2>
                       <p className="mt-0.5 text-xs text-slate-500">Vendor, bill number, description, and the receipt file.</p>
@@ -1642,51 +1764,71 @@ export default function OfficeExpensePage() {
                 </div>
 
                 <aside className="space-y-4 lg:sticky lg:top-28 lg:col-span-4 lg:self-start">
-                  <div className={`${cardClass} px-5 py-5`}>
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Summary</p>
-                      {reference && <p className="font-mono text-[11px] font-semibold text-forest">{reference}</p>}
+                  <div className="border border-black bg-white px-5 py-5 font-mono text-black shadow-none">
+                    <div className="border-b border-black pb-3 text-center">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.22em]">Office expense receipt</p>
+                      <p className="mt-1 text-xs">Voucher {reference || '—'}</p>
+                      <p className="text-xs">{fmtInputDate(date)}</p>
                     </div>
-                    <p className="mt-3 text-[28px] font-semibold tabular-nums tracking-tight text-slate-950">
-                      ৳ {amt > 0 ? money(amt) : '0.00'}
-                    </p>
-                    {words && <p className="mt-1.5 text-xs leading-snug text-slate-500">{words}</p>}
-                    <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4">
-                      <PreviewFact label="Department" value={departmentName || '—'} />
-                      <PreviewFact label="Category" value={budgetCategory ? budgetCategoryName : '—'} />
-                      <PreviewFact label="Project" value={projectName} />
-                      <PreviewFact label="Paid to" value={paidTo || '—'} />
-                      <PreviewFact label="Method" value={paymentMethod || '—'} />
-                      <PreviewFact label="Date" value={fmtInputDate(date)} />
-                    </dl>
-                    <div className="mt-5 space-y-2 border-t border-stone-100 pt-4 text-sm">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <p className="min-w-0 truncate text-slate-700">
-                          <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">On</span>
-                          {drAccount || 'Expense account not selected'}
-                        </p>
-                        <p className="shrink-0 tabular-nums text-slate-900">{amt > 0 ? money0(amt) : '—'}</p>
-                      </div>
-                      <div className="flex items-baseline justify-between gap-3">
-                        <p className="min-w-0 truncate text-slate-700">
-                          <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">From</span>
-                          {crAccount || 'Paid-from account not selected'}
-                        </p>
-                        <p className="shrink-0 tabular-nums text-slate-900">{amt > 0 ? money0(amt) : '—'}</p>
-                      </div>
-                      {sameAccount && (
-                        <p className="flex items-center gap-1.5 pt-1 text-xs font-medium text-rose-600">
-                          <AlertCircle size={12} /> The expense account and paid-from account cannot be the same.
-                        </p>
+                    <dl className="mt-3 space-y-1.5 text-xs">
+                      <div className="flex justify-between gap-3"><dt>Department</dt><dd className="text-right">{departmentName || '—'}</dd></div>
+                      <div className="flex justify-between gap-3"><dt>Paid to</dt><dd className="text-right">{paidTo || '—'}</dd></div>
+                      <div className="flex justify-between gap-3"><dt>Project</dt><dd className="text-right">{projectName}</dd></div>
+                      <div className="flex justify-between gap-3"><dt>Payment</dt><dd className="text-right">{paymentLabel({ paymentMethod, mfsProvider }) || '—'}</dd></div>
+                      {paymentMethod === 'MFS' && mfsAccount && (
+                        <div className="flex justify-between gap-3"><dt>MFS no.</dt><dd className="text-right">{mfsAccount}</dd></div>
                       )}
+                      {paymentRef && (
+                        <div className="flex justify-between gap-3"><dt>Txn / ref</dt><dd className="text-right">{paymentRef}</dd></div>
+                      )}
+                    </dl>
+                    <div className="mt-3 border-y border-dashed border-black py-2 text-xs">
+                      <div className="mb-1 flex justify-between font-semibold uppercase tracking-wide">
+                        <span>Item</span>
+                        <span>Amount</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="min-w-0 truncate">{budgetCategory ? budgetCategoryName : 'Expense category'}</span>
+                        <span>{amt > 0 ? money(amt) : '0.00'}</span>
+                      </div>
+                      {title && <p className="mt-1 text-[11px]">{title}</p>}
                     </div>
+                    <div className="mt-3 space-y-1 text-xs">
+                      <div className="flex justify-between gap-3"><span>Debit</span><span className="truncate">{drAccount || '—'}</span></div>
+                      <div className="flex justify-between gap-3"><span>Credit</span><span className="truncate">{crAccount || '—'}</span></div>
+                    </div>
+                    <div className="mt-3 flex items-baseline justify-between border-t border-black pt-3">
+                      <span className="text-xs font-semibold uppercase tracking-wide">Total</span>
+                      <span className="text-lg font-semibold tabular-nums">৳ {amt > 0 ? money(amt) : '0.00'}</span>
+                    </div>
+                    {words && <p className="mt-2 text-[11px] leading-snug">{words}</p>}
+                    {paymentMethod === 'Pay later' && (
+                      <p className="mt-2 border border-black px-2 py-1 text-center text-[11px] font-semibold uppercase tracking-wide">Unpaid / due</p>
+                    )}
+                    {sameAccount && (
+                      <p className="mt-2 text-[11px]">The expense account and paid-from account cannot be the same.</p>
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
                     <SpendStat label="Today" value={summary ? `৳${money0(summary.today.total)}` : '—'} hint={summary?.today?.count != null ? `${summary.today.count} entries` : ''} />
                     <SpendStat label="This Month" value={summary ? `৳${money0(summary.month.total)}` : '—'} />
                     <SpendStat label="Pending" value={summary ? `৳${money0(summary.pending.total)}` : '—'} hint={summary?.pending?.count != null ? `${summary.pending.count} waiting` : ''} />
+                    <SpendStat label="Due" value={summary ? `৳${money0(summary.due?.total || 0)}` : '—'} hint={summary?.due?.count != null ? `${summary.due.count} unpaid` : ''} />
                   </div>
+                  {summary?.byMethod && (
+                    <div className={`${cardClass} px-4 py-3 text-xs text-slate-600`}>
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Today by payment</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {['Cash', 'Bank', 'Cheque', 'MFS', 'Pay later'].map((method) => (
+                          <div key={method} className="flex justify-between gap-2">
+                            <span>{method}</span>
+                            <span className="tabular-nums font-medium text-slate-800">৳{money0(summary.byMethod?.[method]?.total || 0)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className={`${cardClass} px-5 py-4`}>
                     <div className="mb-2 flex items-center justify-between">
@@ -1889,7 +2031,7 @@ export default function OfficeExpensePage() {
                         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                           <span>{fmtDate(r.date)}</span>
                           <span>·</span>
-                          <span>{r.paymentMethod || '—'}</span>
+                          <span>{paymentLabel(r)}</span>
                           <span className="font-mono text-forest">{r.reference || ''}</span>
                         </div>
                         <StatusBadge status={r.status} />
@@ -1934,7 +2076,7 @@ export default function OfficeExpensePage() {
                           <td className="px-4 py-2.5 text-slate-800">{r.budgetCategory?.name || '—'}</td>
                           <td className="px-4 py-2.5 text-slate-600">{r.paidTo || '—'}</td>
                           <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-950">{money0(r.amount)}</td>
-                          <td className="px-4 py-2.5 text-slate-600">{r.paymentMethod || '—'}</td>
+                          <td className="px-4 py-2.5 text-slate-600">{paymentLabel(r)}</td>
                           <td className="px-4 py-2.5 font-mono text-xs text-forest">{r.reference || '—'}</td>
                           <td className="px-4 py-2.5"><StatusBadge status={r.status} /></td>
                           <td className="px-4 py-2.5">{renderRowActions(r)}</td>
@@ -2245,7 +2387,7 @@ function Picker({
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => (open ? close() : openMenu())}
-          className="flex h-full min-w-0 flex-1 items-center px-3 text-left text-sm"
+          className="flex h-full min-w-0 flex-1 cursor-pointer items-center px-3 text-left text-sm"
         >
           <span className={`truncate ${selected ? 'text-slate-800' : 'text-slate-400'}`}>
             {selected ? selected.label : placeholder}
@@ -2307,7 +2449,7 @@ function Picker({
                       data-active={isActive ? 'true' : 'false'}
                       onMouseEnter={() => setActive(i)}
                       onClick={() => choose(opt)}
-                      className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm ${
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-sm ${
                         opt.child ? 'pl-6' : ''
                       } ${
                         isSelected
@@ -2657,15 +2799,6 @@ function FactTile({ label, value, hint, accent }) {
       <p className="text-[11px] font-medium text-slate-500">{label}</p>
       <p className={`mt-1 truncate text-base font-semibold ${accent ? 'text-forest' : 'text-slate-950'}`}>{value}</p>
       {hint && <p className="mt-0.5 truncate text-[11px] text-slate-400" title={hint}>{hint}</p>}
-    </div>
-  );
-}
-
-function PreviewFact({ label, value }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-[11px] font-medium text-slate-400">{label}</dt>
-      <dd className="truncate text-sm font-medium text-slate-800">{value}</dd>
     </div>
   );
 }

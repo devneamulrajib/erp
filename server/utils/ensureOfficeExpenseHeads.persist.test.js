@@ -125,6 +125,7 @@ describe('office expense heads from Chart of Accounts', () => {
       app.use(express.json());
       app.use(express.urlencoded({ extended: true }));
       app.use('/api/chart-of-accounts', require('../routes/chartOfAccounts'));
+      app.use('/api/chart-of-group', require('../routes/chartOfGroup'));
       app.use('/api/budget-categories', require('../routes/budgetCategory'));
       app.use('/api/office-expenses', require('../routes/officeExpense'));
       server = http.createServer(app);
@@ -380,5 +381,111 @@ describe('office expense heads from Chart of Accounts', () => {
     const reportHead = (report.body?.categories || []).find((c) => c.name === name);
     assert.ok(reportHead, 'budget report should include the new head');
     assert.ok(Number(reportHead.spentAmount) >= 250);
+  });
+
+  it('lists every chart group as a department, including non-expense groups', async (t) => {
+    if (!ready) {
+      t.skip('MySQL is not available');
+      return;
+    }
+    const groups = await request(server, { method: 'GET', path: '/api/budget-categories/head-groups' });
+    assert.equal(groups.status, 200, groups.body?.message);
+    const names = (groups.body?.groups || []).map((g) => g.name);
+    assert.ok(names.includes('Cash in Hand') || names.some((n) => /cash/i.test(n)), 'asset groups must appear as departments');
+    assert.ok((groups.body?.groups || []).some((g) => Number(g.id) === Number(transportGroupId)));
+    const all = await request(server, { method: 'GET', path: '/api/chart-of-group' });
+    assert.equal(all.status, 200, all.body?.message);
+    assert.equal((groups.body?.groups || []).length, (all.body || []).length);
+  });
+
+  it('rejects a duplicate department or expense category with 409', async (t) => {
+    if (!ready) {
+      t.skip('MySQL is not available');
+      return;
+    }
+    const stamp = Date.now().toString().slice(-6);
+    const dept = `Dup Dept ${stamp}`;
+    const cat = `Dup Cat ${stamp}`;
+    const createdDept = await request(server, {
+      method: 'POST',
+      path: '/api/budget-categories/quick-group',
+      body: { name: dept },
+    });
+    assert.equal(createdDept.status, 201, createdDept.body?.message);
+    const dupDept = await request(server, {
+      method: 'POST',
+      path: '/api/chart-of-group',
+      body: { code: `D${stamp}`, name: `  ${dept.toUpperCase()}  ` },
+    });
+    assert.equal(dupDept.status, 409);
+    assert.match(String(dupDept.body?.message || ''), /department named/i);
+
+    const createdCat = await request(server, {
+      method: 'POST',
+      path: '/api/budget-categories/quick-head',
+      body: { name: cat, chartOfGroupId: createdDept.body.id },
+    });
+    assert.equal(createdCat.status, 201, createdCat.body?.message);
+    const dupCat = await request(server, {
+      method: 'POST',
+      path: '/api/budget-categories/quick-head',
+      body: { name: cat.toLowerCase(), chartOfGroupId: createdDept.body.id },
+    });
+    assert.equal(dupCat.status, 409);
+    assert.match(String(dupCat.body?.message || ''), /expense category named/i);
+  });
+
+  it('saves MFS bKash and Pay later expenses and posts them', async (t) => {
+    if (!ready) {
+      t.skip('MySQL is not available');
+      return;
+    }
+    const stamp = Date.now().toString().slice(-6);
+    const name = `MFS Head ${stamp}`;
+    const head = await request(server, {
+      method: 'POST',
+      path: '/api/budget-categories/quick-head',
+      body: { name },
+    });
+    assert.equal(head.status, 201, head.body?.message);
+
+    const mfs = await request(server, {
+      method: 'POST',
+      path: '/api/office-expenses',
+      body: {
+        title: `bKash ${stamp}`,
+        budgetCategory: head.body.id,
+        amount: 180,
+        date: '2026-12-29',
+        paymentMethod: 'MFS',
+        mfsProvider: 'bKash',
+        mfsAccount: '01700000000',
+        paymentRef: `TX${stamp}`,
+        drAccount: name,
+      },
+    });
+    assert.equal(mfs.status, 201, mfs.body?.message);
+    assert.equal(mfs.body.paymentMethod, 'MFS');
+    assert.equal(mfs.body.mfsProvider, 'bKash');
+    assert.equal(mfs.body.crAccount, 'bKash');
+    assert.equal(mfs.body.paymentStatus, 'paid');
+
+    const later = await request(server, {
+      method: 'POST',
+      path: '/api/office-expenses',
+      body: {
+        title: `Due ${stamp}`,
+        budgetCategory: head.body.id,
+        amount: 90,
+        date: '2026-12-29',
+        paymentMethod: 'Pay later',
+        drAccount: name,
+      },
+    });
+    assert.equal(later.status, 201, later.body?.message);
+    assert.equal(later.body.paymentMethod, 'Pay later');
+    assert.equal(later.body.paymentStatus, 'due');
+    assert.ok(later.body.crAccount, 'Pay later should credit a payable ledger');
+    assert.notEqual(later.body.crAccount, cashName);
   });
 });

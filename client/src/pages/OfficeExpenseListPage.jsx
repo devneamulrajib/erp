@@ -770,6 +770,22 @@ export default function OfficeExpenseListPage() {
                     <span className="text-[10px] text-slate-400 uppercase font-medium">Project</span>
                     <p className="text-xs font-semibold text-slate-800 mt-0.5 truncate">{textValue(viewing.projectName || 'Head Office')}</p>
                   </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[10px] text-slate-400 uppercase font-medium">Payment</span>
+                    <p className="text-xs font-semibold text-slate-800 mt-0.5 truncate">
+                      {viewing.paymentMethod === 'MFS'
+                        ? `MFS${viewing.mfsProvider ? ` · ${viewing.mfsProvider}` : ''}`
+                        : viewing.paymentMethod === 'Pay later'
+                          ? 'Pay later (due)'
+                          : textValue(viewing.paymentMethod)}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[10px] text-slate-400 uppercase font-medium">Paid status</span>
+                    <p className="text-xs font-semibold text-slate-800 mt-0.5 truncate">
+                      {viewing.paymentStatus === 'due' || viewing.paymentMethod === 'Pay later' ? 'Due' : 'Paid'}
+                    </p>
+                  </div>
                 </div>
               </div>
 

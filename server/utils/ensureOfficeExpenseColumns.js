@@ -12,6 +12,9 @@ const COLUMNS = [
   ['paymentMethod', "`paymentMethod` VARCHAR(255) NULL DEFAULT ''"],
   ['paymentRef', "`paymentRef` VARCHAR(255) NULL DEFAULT ''"],
   ['attachment', "`attachment` VARCHAR(255) NULL DEFAULT ''"],
+  ['mfsProvider', "`mfsProvider` VARCHAR(32) NULL DEFAULT ''"],
+  ['mfsAccount', "`mfsAccount` VARCHAR(64) NULL DEFAULT ''"],
+  ['paymentStatus', "`paymentStatus` VARCHAR(32) NULL DEFAULT 'paid'"],
 ];
 
 async function findMysqlTable(candidates) {
